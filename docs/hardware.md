@@ -91,9 +91,11 @@ code/data log):
   The game sets `$2012 = 0`, and the four 16 KiB copies at `$00000-$0FFFF`
   are identical, so the 2-bit attribute values the map code writes
   (`MetatilePalettes`) make no visible difference.
-- **Sprites**: 4 bits per pixel, packed, base `$2016 × $8000` = `$20000`
-  (`$2016 = 4`).  See [graphics.md](graphics.md) for the tile size and
-  the colour maths.
+- **Sprites**: also 8 bits per pixel, 8×8, 64 bytes per tile, at
+  `$2016 × $8000 + tile × 64` = `$20000 + tile × 64` (`$2016 = 4`).  The
+  tile number's bits 8-10 come from attribute bits 2-4.  Pixel byte 0 is
+  transparent; there is no sprite palette number.  See
+  [graphics.md](graphics.md#sprites).
 - `$2013-$2015` and `$2017` are written too but do not affect addressing in
   this mode, and `$2020-$2023` are never written.
 
@@ -102,8 +104,9 @@ bytes, little-endian `0RRRRRGGGGGBBBBB` (5 bits per channel).  Entries 0-255
 (`$3C00`) are the background colours and entries 256-511 (`$3E00`) the
 sprite colours.  The game fills it by DMA from bank `$20` (see Fast DMA).
 `LoadPalette` (`3D:A5B0`) still writes an NES-style 32-byte palette to
-`$3F00`, which in this mode lands in sprite entries 384-399; see
-[graphics.md](graphics.md).
+`$3F00`.  In this mode that is palette RAM entries 384-399, i.e. sprite
+colours `$80-$8F`, so those 32 bytes are read as sixteen 15-bit colours and
+do show on sprites; see [graphics.md](graphics.md#sprites).
 
 `tools/render_gfx.py` renders raw tile data; `tools/extract_all.py` (`make
 extract`) writes every palette, tile sheet, metatile, stage map, sprite frame

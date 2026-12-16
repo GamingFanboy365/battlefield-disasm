@@ -79,7 +79,7 @@ comment = "Task $06: builds the sprite buffer at $0200 every scheduler pass.\nCo
 addr = "3E:C251"
 name = "DrawMetasprites"
 type = "sub"
-comment = "Expand the SpriteList entries at (SprListPtr) into hardware sprites at\n(OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition\n(count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset\nset] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a\npalette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1\nbecome attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when\nthe page is full."
+comment = "Expand the SpriteList entries at (SprListPtr) into hardware sprites at\n(OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition\n(count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset\nset] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a\npalette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1\nbecome attribute bits 6/7 (H/V flip).  CopyOamToDmaPage later drops the\npalette bits (no visible effect) and turns H flip into tile + $100.  Stops at the $FF terminator or when\nthe page is full."
 
 [[label]]
 addr = "3E:C32F"
@@ -133,7 +133,7 @@ type = "ptr"
 [[label]]
 addr = "3E:CE07"
 name = "SprPaletteTable"
-comment = "Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile."
+comment = "Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile.  An NES\nleftover: the palette bits are dropped by CopyOamToDmaPage, so all five give\nthe same picture."
 
 [[range]]
 start = "3E:CE07"

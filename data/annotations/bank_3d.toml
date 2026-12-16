@@ -399,7 +399,7 @@ comment = "Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20,\ni
 addr = "3D:A5B0"
 name = "LoadPalette"
 type = "sub"
-comment = "Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte\nalso goes to BackdropColor.  Turns NMIs and rendering off while writing."
+comment = "Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte\nalso goes to BackdropColor.  An NES-style palette, but on the VT369 $3F00 is\npalette RAM entries 384-399, so the bytes become sprite colours $80-$8F\n(15-bit words) and do show.  Turns NMIs and rendering off while writing."
 
 [[label]]
 addr = "3D:A5C6"
@@ -413,7 +413,7 @@ per_line = 16
 [[label]]
 addr = "3D:A5E6"
 name = "StagePaletteAlt"
-comment = "Palette of the last 4 stages (ScrollScreen $20-$01)."
+comment = "Palette of the last 4 stages (ScrollScreen $20-$01); changes sprite\ncolours $81, $82 and $89."
 
 [[range]]
 start = "3D:A5E6"

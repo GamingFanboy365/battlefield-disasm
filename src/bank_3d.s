@@ -850,7 +850,9 @@ LoadStagePalette_Alt:              ; 3D:A5A8
     sta ClearPtr
 
 ; Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte
-; also goes to BackdropColor.  Turns NMIs and rendering off while writing.
+; also goes to BackdropColor.  An NES-style palette, but on the VT369 $3F00 is
+; palette RAM entries 384-399, so the bytes become sprite colours $80-$8F
+; (15-bit words) and do show.  Turns NMIs and rendering off while writing.
 LoadPalette:                       ; 3D:A5B0
     lda #$20
     sta SleepFrames+1
@@ -867,7 +869,8 @@ StagePalette:                      ; 3D:A5C6
     .byte $02,$12,$38,$10,$02,$38,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
     .byte $02,$16,$10,$00,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10
 
-; Palette of the last 4 stages (ScrollScreen $20-$01).
+; Palette of the last 4 stages (ScrollScreen $20-$01); changes sprite
+; colours $81, $82 and $89.
 StagePaletteAlt:                   ; 3D:A5E6
     .byte $02,$12,$1A,$0F,$02,$37,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
     .byte $02,$16,$10,$0F,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10

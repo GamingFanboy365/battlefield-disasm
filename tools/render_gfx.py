@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Render ROM regions as VT369 4bpp tiles (for inspecting graphics, used or not).
+"""Render ROM regions as VT369 tiles, raw colour numbers (for inspecting graphics, used or not).
 
     python3 tools/render_gfx.py START END out.png [--cols 32] [--cdl] [--scale 2]
 
 START/END are ROM offsets (hex, PRG only, header excluded).
   --bpp 4  VT369 packed 4bpp: a tile row is 4 bytes, two pixels per byte (low
-           nibble = left pixel), 32 bytes per 8x8 tile (sprites).
-  --bpp 8  one byte per pixel (palette index), 64 bytes per 8x8 tile; the game
-           runs the background in this mode ($201C = $22).
+           nibble = left pixel), 32 bytes per 8x8 tile (not used by this game;
+           the other game's sprites at $CE000 are in this format).
+  --bpp 8  one byte per pixel (palette index), 64 bytes per 8x8 tile; the
+           game's background and sprites are both in this format.
 Colours are a fixed ramp (pixel values, not the game's palette); with --cdl, tiles the PPU fetched in the recorded play are tinted green and
 never-fetched tiles red (coverage/merged.cdl.gz).
 

@@ -100,8 +100,8 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3D:A417` | `SoundStreamPtrAddr` | Address of SoundStreamPtr ($0735), loaded into SndStreamPtrs by SoundInit. |
 | `3D:A419` | `SoundStreams` | Stream of each sound id 0-$16.  A stream is a 4-byte header (type, $4000, $4001, $4003) followed by events (see Sound_NextEvent). Sounds 0/1/2 are a silent note on pulse 1/pulse 2/triangle (used to mute the channels when pausing).  Sounds 4, 6, $0C and $0D do not start with a valid header (their first byte is $43/$33/$43/$71), so the driver uses note bytes as the header; they look like headerless streams (data bug?). Sound $12 has no terminator and runs into sound $13's data. |
 | `3D:A594` | `LoadStagePalette` | Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20, i.e. in the last 4 of the 32 stages. |
-| `3D:A5B0` | `LoadPalette` | Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte also goes to BackdropColor.  Turns NMIs and rendering off while writing. |
-| `3D:A5E6` | `StagePaletteAlt` | Palette of the last 4 stages (ScrollScreen $20-$01). |
+| `3D:A5B0` | `LoadPalette` | Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte also goes to BackdropColor.  An NES-style palette, but on the VT369 $3F00 is palette RAM entries 384-399, so the bytes become sprite colours $80-$8F (15-bit words) and do show.  Turns NMIs and rendering off while writing. |
+| `3D:A5E6` | `StagePaletteAlt` | Palette of the last 4 stages (ScrollScreen $20-$01); changes sprite colours $81, $82 and $89. |
 | `3D:A606` | `Inc16_ClearPtr` | Unused maths helpers ($A606-$A689, nothing calls them). ClearPtr += 1. |
 | `3D:A60E` | `Inc16_VramAddr` | Unused.  VramAddr += 1. |
 | `3D:A616` | `Double16_ClearPtr` | Unused.  ClearPtr *= 2. |
@@ -228,7 +228,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:C1A1` | `TaskEntry` | Per task slot: entry point - 1 (tasks are started with rts).  Slot 0 unused. |
 | `3E:C1C1` | `SpriteTask` | Task $06: builds the sprite buffer at $0200 every scheduler pass. Collects every object whose ObjFlags bit 7 is set into SpriteList as (ObjScreenY, ObjFrame, ObjPalette, ObjScreenX), at most 29 entries, ends the list with $FF, then draws the metasprites with DrawMetasprites starting at $0230 ($0240 on the READY screen, $0264 on the results screen; the first sprites are kept for HUD/text sprites) and hides the rest of the page ($FF) up to $02FF.  Yields and loops forever. |
 | `3E:C1EF` | `SpriteTask_EndList` | Write 4 x $FF after the last entry (terminator). |
-| `3E:C251` | `DrawMetasprites` | Expand the SpriteList entries at (SprListPtr) into hardware sprites at (OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1 become attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when the page is full. |
+| `3E:C251` | `DrawMetasprites` | Expand the SpriteList entries at (SprListPtr) into hardware sprites at (OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1 become attribute bits 6/7 (H/V flip).  CopyOamToDmaPage later drops the palette bits (no visible effect) and turns H flip into tile + $100.  Stops at the $FF terminator or when the page is full. |
 | `3E:C25A` | `DrawMetasprites_Entry` | Look up the frame's definition (MetaspriteTable), offset set (SprOffsetTable) and palette list (SprPaletteTable); the table addresses are hard-coded. |
 | `3E:C31D` | `DrawMetasprites_SkipTile` | Tile $FF: no sprite, just advance the definition, palette and offset pointers. |
 | `3E:C32F` | `IncSprListPtr` | 16-bit increment of SprListPtr.  Unused: nothing calls it. |
@@ -417,7 +417,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:CBF5` | `Spr_C5` | frame $C5: 3 tiles, offset set $2D |
 | `3E:CBFD` | `Spr_C6` | frame $C6: 3 tiles, offset set $2D |
 | `3E:CC05` | `SprOffsetTable` | Per offset set: list of (X, Y) signed tile offsets, one pair per tile of a metasprite. |
-| `3E:CE07` | `SprPaletteTable` | Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile. |
+| `3E:CE07` | `SprPaletteTable` | Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile.  An NES leftover: the palette bits are dropped by CopyOamToDmaPage, so all five give the same picture. |
 | `3E:CE51` | `SprPalette4` | First tile palette 1, the others palette 2. |
 | `3E:CE61` | `PlayerTask` | Task $08: the player's plane (object 0) and the side fighters (1, 2). Puts the plane on the carrier (world X $0102, Y page 1 line $50) and, on a fresh start (StageState = 0), plays the take-off: frames $A0..$A8 while moving up with PlayerTakeoffStep, sounds $0A/$15, then the stage music ($0E/$16). After a death (StageState != 0) it starts in the air.  Then runs PlayerTask_Loop forever. |
 | `3E:CEAC` | `PlayerTask_TakeoffStart` | Also entered from PlayerLand once the next stage begins. |

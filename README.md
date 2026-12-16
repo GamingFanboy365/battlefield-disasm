@@ -9,7 +9,7 @@ A disassembly of **Battle Field**, a vertical-scrolling World War II air shooter
 | SHA-1 | `bc3faf961afef1b5c6df7a901b3b1634c2c1c78b` |
 | CRC32 (PRG) | `09885887` |
 | Format | NES 2.0, mapper 256 (OneBus), submapper 13 (Cube Tech), console type VT369, NTSC |
-| Program | 48 KiB of 6502 code in banks `$3A`-`$3F`; the rest is graphics (8 bpp backgrounds, 4 bpp sprites), ADPCM samples and empty fill |
+| Program | 48 KiB of 6502 code in banks `$3A`-`$3F`; the rest is graphics (8 bpp backgrounds and sprites), ADPCM samples and empty fill |
 
 `make` assembles the sources back into a ROM that is **byte-for-byte identical**
 to the original, and checks it.

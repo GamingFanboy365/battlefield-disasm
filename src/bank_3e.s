@@ -419,7 +419,8 @@ SpriteTask_Yield:                  ; 3E:C24B
 ; (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset
 ; set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a
 ; palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1
-; become attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when
+; become attribute bits 6/7 (H/V flip).  CopyOamToDmaPage later drops the
+; palette bits (no visible effect) and turns H flip into tile + $100.  Stops at the $FF terminator or when
 ; the page is full.
 DrawMetasprites:                   ; 3E:C251
     ldy #$01
@@ -1656,7 +1657,9 @@ SprOffs_2C:                        ; 3E:CDF1
 SprOffs_2E:                        ; 3E:CDF7
     .byte $00,$00,$08,$00,$10,$00,$18,$00,$20,$00,$28,$00,$30,$00,$38,$00
 
-; Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile.
+; Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile.  An NES
+; leftover: the palette bits are dropped by CopyOamToDmaPage, so all five give
+; the same picture.
 SprPaletteTable:                   ; 3E:CE07
     .word SprPalette0
     .word SprPalette1

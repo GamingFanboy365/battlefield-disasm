@@ -18,7 +18,7 @@
 "0x04A7" = { name = "ObjScreenY", size = 25, comment = "per object: screen Y" }
 "0x04C0" = { name = "ObjScreenX", size = 25, comment = "per object: screen X" }
 "0x04D9" = { name = "ObjFrame", size = 25, comment = "per object: metasprite number (MetaspriteTable); also selects the hit box" }
-"0x04F2" = { name = "ObjPalette", size = 25, comment = "per object: SprPaletteTable index" }
+"0x04F2" = { name = "ObjPalette", size = 25, comment = "per object: SprPaletteTable index (no visible effect on the VT369)" }
 "0x050B" = { name = "ObjDir", size = 25, comment = "per object: direction 0-15 (0 up, 4 right, 8 down, $C left)" }
 "0x0524" = { name = "ObjYHi", size = 25, comment = "per object: world Y page (240-line pages)" }
 "0x053D" = { name = "ObjYLo", size = 25, comment = "per object: world Y" }

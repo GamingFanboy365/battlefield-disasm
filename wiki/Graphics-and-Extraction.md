@@ -51,9 +51,13 @@ the screen halves; `$40A32`, 512 tile numbers).  They look like converter
 output that was included with the palettes.
 
 `LoadPalette` (`3D:A5B0`) still writes an NES-style 32-byte palette
-(`StagePalette`, `StagePaletteAlt`, `TitlePalette`) to `$3F00`.  In this
-video mode that address is palette RAM entries 384-399, which no tile uses
-(see Sprites), so these palettes have no effect.
+(`StagePalette`, `StagePaletteAlt` in the last four stages, `TitlePalette`)
+to `$3F00`.  In this video mode that address is palette RAM entries 384-399,
+which are sprite colours `$80-$8F`, so the bytes are read as 15-bit colours:
+`$02,$12` becomes colour `$1202`, and so on.  Many sprite tiles use those
+colour numbers, and frames rendered with the ROM palette alone differ from
+the emulator in 6-90 pixels; with `StagePalette` laid over them every frame
+matches.  The background never uses them.  In the last four stages `StagePaletteAlt` changes sprite colours `$81`, `$82`, `$89`.
 
 ## Background tiles
 
@@ -83,4 +87,35 @@ sprites and the row being streamed in, every pixel matches.
 
 ## Sprites
 
-See the section below, written from `tools/extract_sprites.py`.
+All checked against the emulator: 103 frames of recorded play (from power-on,
+since the emulator's save states do not keep `$2012-$2017`), 80,025 sprite
+pixels, every one the right colour, and the OAM rebuilt from `SpriteList`
+equal byte for byte to the game's.
+
+- **Tiles**: 8×8 pixels, 8 bpp, 64 bytes, at `$20000 + tile × 64`.  The
+  tile number is OAM byte 1 plus attribute bits 2-4 as bits 8-10.
+- **Colour**: pixel byte 0 is transparent; any other byte `b` is sprite
+  colour `256 + b` (PPU `$3E00 + 2b`).  There is no palette number.
+- **Flips**: `DrawMetasprites` puts the definition's flip bits into OAM
+  attribute bits 6 (H) and 7 (V); `CopyOamToDmaPage` then moves bit 6 to bit
+  2 and drops bits 0, 1 and 5.  A horizontal flip therefore picks tile
+  `+$100`: tiles `$100-$1FF` (`$24000`) are ready-mirrored copies of
+  `$000-$0FF`, all except `$1E8`, which is different art.  Vertical flips
+  are done by the hardware.
+- **Order**: a sprite appears one line below its OAM Y; lower-numbered
+  sprites and the first tile of a metasprite are in front.
+- **Reachable tiles**: `$000-$1FF` only.  `$200-$233` (`$28000`) would need
+  attribute bit 3, which nothing sets (see [unused.md](Unused-Content#graphics-never-fetched)).
+
+Metasprites (bank `$3E`): `MetaspriteTable` (`3E:C35C`) has 199 frame
+numbers pointing to 179 definitions (count, offset set, then a tile number
+and flip bits per tile; tile `$FF` = no sprite).  `SprOffsetTable`
+(`3E:CC05`) gives each tile's signed X and Y offset.  `ObjPalette` and
+`SprPaletteTable` only produce attribute bits 0-1, which the NMI copy
+throws away, so they have no visible effect (all five values give identical
+hardware sprites for all 199 frames): another NES leftover.
+
+`tools/extract_sprites.py` writes the tile sheet, one PNG per frame, a
+contact sheet and `metasprites.txt` (definition address, offset set, tiles,
+size and the object's origin within each PNG).  `--overlay stage|alt|title|none`
+chooses which `LoadPalette` palette covers colours 384-399.

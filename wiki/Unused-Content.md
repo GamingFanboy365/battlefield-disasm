@@ -223,6 +223,28 @@ of the stage graphics.
 The title palette block (`$40000`, used by `UploadTitlePalette`) is all zero:
 restored, the title screen draws everything in black.
 
+## Sprite leftovers
+
+From `tools/extract_sprites.py` and the code/data log:
+
+* **Sprite palettes do nothing.**  `ObjPalette` and `SprPaletteTable` give each
+  sprite an NES palette number, but `CopyOamToDmaPage` drops those bits before
+  the hardware sees them, and on the VT369 the pixel byte is the colour.  All
+  five palette lists give identical sprites for all 199 frames.
+* **Offset sets never used:** `SprOffsetTable` has 47 sets; no metasprite
+  definition uses sets `$21`, `$23-$26` or `$2C` (33, 35-38 and 44).
+* **Sprite tiles never used:** `$00F`, `$013`, `$014`, `$023`, `$026`,
+  `$068-$06B` and `$153` are drawn in the ROM but used by no metasprite
+  definition and never fetched in play.
+* **Tile `$1E8`** is not the mirror image of `$0E8`, unlike every other tile
+  of the mirrored set.
+* **Frames not seen in play:** 67 of the 199 frame numbers were never read in
+  the recorded play: `$0B`, `$0C`, `$0E`, `$0F`, `$18-$1F`, `$28-$2B`,
+  `$30-$41`, `$47`, `$4D-$4F`, `$58-$5F`, `$68-$6F`, `$75-$78`, `$7E`, `$7F`,
+  `$9F`, `$A9`, `$B2`, `$C2`, `$C4-$C6`.  Some are probably rare animation
+  phases or scores, so this is not proof that they are unused; see
+  `build/extracted/sprites/metasprites.png` after `make extract`.
+
 ## Not reached in play
 
 Reachable but never seen in the recorded play (which, with an invincibility

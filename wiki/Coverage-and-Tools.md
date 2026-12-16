@@ -57,6 +57,14 @@ gzip -9 -c merged.cdl > coverage/merged.cdl.gz
 
 then `make disasm && make && make progress`.
 
+**Save states lose the tile base registers.**  Furbtendulator's VT369 save
+state does not store `$2012-$2017`, so after `--load-state` they read 0 until
+the game calls `SetupGameVideo` again.  Sprites are then fetched from the
+background tiles and show as garbage (black blocks), and the log records PPU
+fetches at the wrong addresses.  Record coverage and check graphics from
+power-on (with the cheats in `tools/cheats/` to get far quickly), not from a
+loaded state.
+
 ## Dummy reads
 
 The 6502 reads some bytes it does not use, and the log records them as data

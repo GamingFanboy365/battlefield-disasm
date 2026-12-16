@@ -136,7 +136,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$04A7` | 25 | `ObjScreenY` | per object: screen Y |
 | `$04C0` | 25 | `ObjScreenX` | per object: screen X |
 | `$04D9` | 25 | `ObjFrame` | per object: metasprite number (MetaspriteTable); also selects the hit box |
-| `$04F2` | 25 | `ObjPalette` | per object: SprPaletteTable index |
+| `$04F2` | 25 | `ObjPalette` | per object: SprPaletteTable index (no visible effect on the VT369) |
 | `$050B` | 25 | `ObjDir` | per object: direction 0-15 (0 up, 4 right, 8 down, $C left) |
 | `$0524` | 25 | `ObjYHi` | per object: world Y page (240-line pages) |
 | `$053D` | 25 | `ObjYLo` | per object: world Y |
