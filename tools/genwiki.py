@@ -10,6 +10,7 @@ import re, pathlib
 REPO = "https://github.com/GamingFanboy365/battlefield-disasm/blob/main/"
 PAGES = {  # docs file -> wiki page title
     "hardware.md": "Hardware",
+    "graphics.md": "Graphics and Extraction",
     "rom_map.md": "ROM Map",
     "program.md": "Program Structure",
     "ram_map.md": "RAM Map",

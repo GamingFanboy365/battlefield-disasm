@@ -51,6 +51,7 @@ make
 | `make` | build and compare |
 | `make disasm` | regenerate `src/bank_*.s` and `src/labels.inc` from `data/annotations.toml` |
 | `make progress` | recompute the progress figures (README and [PROGRESS.md](PROGRESS.md)) |
+| `make extract` | write every palette, tile sheet, metatile, stage map, sprite frame and sample to `build/extracted/` ([docs/graphics.md](docs/graphics.md)) |
 
 ## Layout
 
@@ -62,13 +63,14 @@ make
 | `src/labels.inc` | hardware registers and RAM names |
 | `data/annotations.toml` | names, comments and data-table types; the source of the labels in `src/` |
 | `coverage/merged.cdl.gz` | code/data log recorded in the emulator (which bytes ran, were read, were drawn) |
-| `tools/` | disassembler, asset extractor, progress tracker, emulator CDL patch; `render_gfx.py` (tiles), `render_unused_screen.py` and `export_samples.py` (ADPCM samples to WAV) |
+| `tools/` | disassembler, progress tracker, emulator CDL patch; asset extractors: `extract_all.py` (`make extract`: everything below into `build/extracted/`), `extract_maps.py` (palettes, tiles, metatiles, stage maps), `extract_sprites.py` (sprite tiles, metasprite frames), `export_samples.py` (ADPCM samples to WAV), `render_unused_screen.py`, `render_gfx.py` (raw tiles) |
 | `docs/` | technical documentation |
 | `wiki/` | GitHub wiki pages (mostly generated from `docs/` by `tools/genwiki.py`) |
 
 ## Documentation
 
 - [docs/hardware.md](docs/hardware.md): the VT369 console, Cube Tech opcode scrambling, banking and DMA
+- [docs/graphics.md](docs/graphics.md): tile, palette, metatile, map and sprite formats, and how to extract them (`make extract`)
 - [docs/rom_map.md](docs/rom_map.md): what is where in the 1 MiB ROM
 - [docs/ram_map.md](docs/ram_map.md): RAM variables
 - [docs/program.md](docs/program.md): how the program is organised (boot, NMI, main loop, tasks)

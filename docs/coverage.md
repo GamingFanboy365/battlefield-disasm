@@ -16,7 +16,7 @@ Uncompressed, the file is `2 × 1048576` bytes:
    | `$01` | fetched as an opcode by the main CPU |
    | `$02` | read by the main CPU as data (includes operand bytes and the 6502's dummy reads) |
    | `$04` | fetched by the PPU as pattern (tile) data |
-   | `$08` | read by the VT369 fast DMA (graphics/nametable uploads) |
+   | `$08` | read by the VT369 fast DMA (palette uploads) |
    | `$10` | read by the sound hardware as ADPCM sample data |
    | `$20` | read by the sprite DMA |
 

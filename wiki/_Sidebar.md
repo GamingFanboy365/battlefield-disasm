@@ -7,6 +7,7 @@
 **Technical**
 
 - [[Hardware]]
+- [[Graphics and Extraction]]
 - [[ROM Map]]
 - [[Program Structure]]
 - [[RAM Map]]

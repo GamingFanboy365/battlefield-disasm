@@ -2,6 +2,7 @@
 #   make          assemble build/battlefield.nes and check it matches the original
 #   make assets   extract graphics/samples from baserom.nes (done automatically)
 #   make disasm   regenerate src/bank_*.s from data/annotations.toml
+#   make extract  write PNG/WAV/palette files of all graphics, maps and sounds to build/extracted
 #   make progress update PROGRESS.md, the README badge, generated docs and wiki/
 
 CA65  ?= ca65
@@ -12,7 +13,7 @@ SHA1  := bc3faf961afef1b5c6df7a901b3b1634c2c1c78b
 ROM   := build/battlefield.nes
 SRC   := $(wildcard src/*.s src/*.inc)
 
-.PHONY: all compare assets disasm progress clean
+.PHONY: all compare assets extract disasm progress clean
 
 all: compare
 
@@ -31,6 +32,9 @@ $(ROM): build/battlefield.o battlefield.cfg
 
 compare: $(ROM)
 	@echo "$(SHA1)  $(ROM)" | sha1sum -c -
+
+extract:
+	$(PY) tools/extract_all.py --rom baserom.nes --out build/extracted
 
 disasm:
 	$(PY) tools/disasm.py

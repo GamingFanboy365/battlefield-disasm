@@ -428,7 +428,7 @@ comment = "ClearPtr = nametable address of the row being built: $2000 + (Y/8)*32
 addr = "3C:82B9"
 name = "Map_UpdateAttribute"
 type = "sub"
-comment = "Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit\nfield of the attribute shadow byte for MapCursor: AttrBuf0 for even map\nscreens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU.\nScratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits)."
+comment = "Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit\nfield of the attribute shadow byte for MapCursor: AttrBuf0 for even map\nscreens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU.\nIn the VT369 8 bpp mode the attribute only picks one of four identical\ncopies of the tiles, so it has no visible effect.\nScratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits)."
 
 [[label]]
 addr = "3C:8336"
@@ -683,7 +683,7 @@ type = "byte"
 [[label]]
 addr = "3C:9EDB"
 name = "MetatilePalettes"
-comment = "Background palette number (0-3) of each metatile."
+comment = "Attribute value (0-3) of each metatile, an NES-style palette number.  In the\nVT369 8 bpp mode it selects one of four identical tile copies, so it has no\nvisible effect."
 
 [[range]]
 start = "3C:9EDB"

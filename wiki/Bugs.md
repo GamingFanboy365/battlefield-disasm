@@ -21,7 +21,7 @@ In the original design `PlayerButtonLatch` (`$0388`) worked as a "button still
 held" latch, cleared by `Title_NoStart` once Start was released.  Because the
 patch makes Start look held forever, `Title_NoStart` never runs.  If the latch
 was not zero when the last life was lost (bit 0 = A, the loop button, was held),
-the game never starts again.  Every pass also calls `UploadGameGraphics`, so the
+the game never starts again.  Every pass also calls `SetupGameVideo`, so the
 screen shows garbage (a repeated text tile and the plane sprite) and the
 program loops for ever.
 

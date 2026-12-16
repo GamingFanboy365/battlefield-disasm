@@ -62,13 +62,13 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3C:8246` | `Map_ReadMetatile` | MapMetatile = A = (MapScreenPtr)[MapCursor]. |
 | `3C:824F` | `Map_GetMetatileTiles` | ClearPtr = MetatileTiles + MapMetatile*4 (the metatile's 4 tile numbers: top-left, top-right, bottom-left, bottom-right). |
 | `3C:826C` | `Map_CalcRowVramAddr` | ClearPtr = nametable address of the row being built: $2000 + (Y/8)*32 + X/8 from $039A/$0397, + $0800 (lower nametable pair) when the row's screen $0399 is odd. |
-| `3C:82B9` | `Map_UpdateAttribute` | Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit field of the attribute shadow byte for MapCursor: AttrBuf0 for even map screens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU. Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits). |
+| `3C:82B9` | `Map_UpdateAttribute` | Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit field of the attribute shadow byte for MapCursor: AttrBuf0 for even map screens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU. In the VT369 8 bpp mode the attribute only picks one of four identical copies of the tiles, so it has no visible effect. Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits). |
 | `3C:8336` | `Map_GetMetatileAtObject` | UNUSED (no caller anywhere): look up the map metatile under object X, using the object position tables $0588/$056F (X), $053D (Y, +4) and $0524 (screen).  Same arithmetic as Map_SetScreen but with its own zero-page pointer ($DD/$DE) and $03AC as the metatile index; returns the metatile in A.  Perhaps a leftover ground-collision lookup. |
 | `3C:83AE` | `Unused_StepByDirection` | UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them by 8 pixels according to a joypad-style direction in the low nibble of $89 (1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor leftover.  Broken: direction 1 jumps to $0004 (zero page) instead of $8431, and some diagonal cases move the wrong way. |
 | `3C:844B` | `StageScreenTable` | Map screen sequence: layout number (MapScreen00..16) of each map screen, indexed by map screen number (-ScrollScreen).  8 screens per stage, one line per stage, 32 stages.  Every stage starts with layout 0 then 1 (open sea); every 4th stage is open sea only.  All 23 layouts are used. |
 | `3C:854B` | `MapScreen00` | Screen layouts: 23 x 240 bytes, metatile numbers, 15 rows of 16 from the top.  Addressed as $854B + layout*240 (not through these labels). |
 | `3C:9ADB` | `MetatileTiles` | 256 metatiles x 4 tile numbers (top-left, top-right, bottom-left, bottom-right); four metatiles per line.  Metatiles $5E, $5F, $83 and $86 are not used by any screen layout. |
-| `3C:9EDB` | `MetatilePalettes` | Background palette number (0-3) of each metatile. |
+| `3C:9EDB` | `MetatilePalettes` | Attribute value (0-3) of each metatile, an NES-style palette number.  In the VT369 8 bpp mode it selects one of four identical tile copies, so it has no visible effect. |
 | `3C:9FDB` | `Sound_Init` | Reset the APU sound engine (the engine itself is in bank $3D). Sets its pointers $75/$76 = $074C, $77/$78 = $0752, $79/$7A = $0735 (from 3D:A417), $7B/$7C = $4000 (APU), clears the 6 slot flags at $074C and the slot records, writes $70 to $4000/$4004/$4008 (pulse 1/2 constant volume 0, triangle), clears the request bits $0741-$0745, marks the 6 sound slots $0746-$074B free ($FF), clears $0735-$0740 and sets up the noise channel ($400C-$400F = 0,0,0,$FF, 3D:A0D0).  The body runs on into bank $3D at $A000. |
 
 ## Bank $3D
@@ -620,16 +620,16 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:FD7A` | `EnemyPath_28` | path for type $28: start X hi/lo, Y hi/lo, then waypoints, $FF end |
 | `3F:FD82` | `EnemyPath_29` | path for type $29..$30: start X hi/lo, Y hi/lo, then waypoints, $FF end |
 | `3F:FDA3` | `Reset` | RESET vector.  Disables Cube Tech opcode scrambling first ($4169 = 1), then sets up the VT369 and jumps into the game. |
-| `3F:FE1F` | `NMI_Alt` | NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics bank via DMA, then continues with the normal NMI. |
-| `3F:FE2A` | `EnterAltGraphics` | Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E00 (UploadAltGraphics) and switch the NMI to NMI_Alt (NmiMode = 1). |
-| `3F:FE36` | `UploadAltGraphics` | DMA the graphics set at source index 6 to PPU $3C00 and $3E00 (DMA_UploadBank), then page the code banks back in. |
+| `3F:FE1F` | `NMI_Title` | NMI used while NmiMode = 1 (title screen): sets $201C = $22 again, hides all sprites, then continues with the normal NMI. |
+| `3F:FE2A` | `EnterTitlePalette` | Title screen: hide all sprites, load the title palette into both halves of palette RAM (UploadTitlePalette) and switch the NMI to NMI_Title (NmiMode = 1). |
+| `3F:FE36` | `UploadTitlePalette` | DMA 512 bytes of the title palette (ROM $40002) to palette RAM at PPU $3C00 (background colours) and again to $3E00 (sprite colours), then page the code banks back in. |
 | `3F:FE48` | `RestoreCodeBanks` | Page the program banks back in: $8000 = $3C, $A000 = $3D. |
-| `3F:FE53` | `UploadGameGraphics` | NmiMode = 0, DMA sets 0 and 2 to PPU $3C00/$3E00, then the VT369 sprite / background bank registers $2012-$2017 from DmaChrBank / DmaChrBankSpr. |
-| `3F:FE92` | `DMA_UploadBank` | Copy graphics from ROM to the PPU with the VT369 fast DMA. In:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte. Pages the source bank pair into $8000/$A000, points $2006 at Y00, sets $4034 = 1 (DMA target $2007) and fires $4014 twice. |
+| `3F:FE53` | `SetupGameVideo` | Gameplay video setup: NmiMode = 0, DMA the game palette (ROM $40204) to palette RAM $3C00 and its copy (ROM $4083E) to $3E00, then set the tile base registers $2012-$2015 = 0-3 (TileBankBgTable) and $2016/$2017 = 4/6 (TileBankSprTable).  Only $2012 (background, x 32 KiB = ROM $00000) and $2016 (sprites, ROM $20000) matter in this video mode. |
+| `3F:FE92` | `DmaToPpu` | Copy 512 bytes (two pages) from ROM to the PPU with the VT369 fast DMA; the game only uses it to load palette RAM ($3C00/$3E00). In:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte. Pages the source bank pair into $8000/$A000, points $2006 at Y00, sets $4034 = 1 (DMA target $2007) and fires $4014 twice. |
 | `3F:FEC3` | `HideAllSprites` | Y = $F0 for all 64 sprites of the $0200 buffer. |
 | `3F:FED1` | `CopyOamToDmaPage` | Called by the NMI: copy the sprite buffer $0200 to the DMA page $0A00, converting the attribute byte to the VT369 format: H flip (bit 6) moves to bit 2, V flip (bit 7) and priority (bit 5) stay, the palette bits are dropped. |
-| `3F:FF0F` | `DmaSrcAddr` | Per DMA set (X = 0, 2, 4, 6): source address word. |
-| `3F:FF17` | `DmaSrcBank` | Per DMA set: ROM bank paged at $8000 (+1 at $A000). |
+| `3F:FF0F` | `DmaSrcAddr` | Per DMA set (X = 0, 2, 4, 6): CPU address of the source minus 2 (DmaToPpu adds 2, skipping the palette block's colour-count word). |
+| `3F:FF17` | `DmaSrcBank` | Per DMA set: ROM bank paged at $8000 (+1 at $A000).  Set 0 = game palette, 2 = its sprite copy, 6 = title palette, all in bank $20; set 4 is unused. |
 | `3F:FF27` | `ClearRam3000` | Zero $3000-$33FF (called when Start is pressed on the title screen). What the VT369 maps there is not established. |
 | `3F:FF74` | `PlaySoundSample` | Sound ids that use ADPCM samples: A = $06, $0C..$14, $18, $1A, $1E, $22..$2C plays sample 0..$0E through the bank $3B player (3B:6000/600D/601A/6027 = channel 0..3).  Other ids return at once.  Called by the sound code (3D:A154). |
 | `3F:FFDB` | `Padding_FFDB` | A stray rts ($60, never reached) and zero fill up to the vectors. |

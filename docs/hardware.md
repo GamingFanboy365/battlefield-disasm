@@ -81,11 +81,33 @@ A RAM marker at `$0FFF` = `$55` skips the power-on part on a soft reset.
 
 ## Graphics
 
-There is no CHR-ROM.  The PPU fetches pattern data directly from PRG-ROM at an
-address built from the tile number, the `$2012-$2017` bank registers and the
-VT369 base registers `$2020-$2023`.  The background uses **8 bits per pixel**
-(64 bytes per 8×8 tile); sprites use the 4 bpp packed format (two pixels per
-byte, 32 bytes per tile).  `tools/render_gfx.py` renders either format.
+There is no CHR-ROM.  The PPU fetches pattern data directly from PRG-ROM.  In
+the mode the game sets (`$201C = $22`, `$201E = $18`) the addresses are
+(Furbtendulator `OneBus_VT369.cpp`, checked against its frame output and the
+code/data log):
+
+- **Background**: 8 bits per pixel, one byte per pixel = colour index, 64
+  bytes per 8×8 tile, at `$2012 × $8000 + attribute × $4000 + tile × 64`.
+  The game sets `$2012 = 0`, and the four 16 KiB copies at `$00000-$0FFFF`
+  are identical, so the 2-bit attribute values the map code writes
+  (`MetatilePalettes`) make no visible difference.
+- **Sprites**: 4 bits per pixel, packed, base `$2016 × $8000` = `$20000`
+  (`$2016 = 4`).  See [graphics.md](graphics.md) for the tile size and
+  the colour maths.
+- `$2013-$2015` and `$2017` are written too but do not affect addressing in
+  this mode, and `$2020-$2023` are never written.
+
+**Colours** come from palette RAM at PPU `$3C00-$3FFF`: 512 entries of two
+bytes, little-endian `0RRRRRGGGGGBBBBB` (5 bits per channel).  Entries 0-255
+(`$3C00`) are the background colours and entries 256-511 (`$3E00`) the
+sprite colours.  The game fills it by DMA from bank `$20` (see Fast DMA).
+`LoadPalette` (`3D:A5B0`) still writes an NES-style 32-byte palette to
+`$3F00`, which in this mode lands in sprite entries 384-399; see
+[graphics.md](graphics.md).
+
+`tools/render_gfx.py` renders raw tile data; `tools/extract_all.py` (`make
+extract`) writes every palette, tile sheet, metatile, stage map, sprite frame
+and sample to `build/extracted/`.
 
 ## Fast DMA
 
@@ -93,10 +115,13 @@ The VT369 DMA unit (`$4014`/`$4024`/`$4034`) is used two ways:
 
 - **Sprites**, every NMI: `$4034 = 0` (target `$2004`), `$4024 = 0`, `$4014 = $0A`
   copies 256 bytes from RAM page `$0A` to OAM.
-- **Graphics/nametable uploads** (`DMA_UploadBank`, `3F:FE92`): banks `$20`/`$21`
-  are paged into `$8000`/`$A000`, `$2006` is pointed at the destination,
-  `$4034 = 1` selects `$2007` as the target and two writes to `$4014` copy two
-  pages; then `RestoreCodeBanks` pages `$3C`/`$3D` back in.
+- **Palette uploads** (`DmaToPpu`, `3F:FE92`): banks `$20`/`$21` are paged
+  into `$8000`/`$A000`, `$2006` is pointed at the destination, `$4034 = 1`
+  selects `$2007` as the target and two writes to `$4014` copy 512 bytes; then
+  `RestoreCodeBanks` pages `$3C`/`$3D` back in.  Writes through `$2007` to
+  `$3C00-$3FFF` go to palette RAM.  `SetupGameVideo` loads the game palette
+  (ROM `$40204` to `$3C00`, `$4083E` to `$3E00`); `UploadTitlePalette` loads
+  the title palette (`$40002`) into both halves.
 
 ## Sound
 

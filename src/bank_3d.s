@@ -3088,7 +3088,7 @@ Title_CheckStart:                  ; 3D:B593
     and #$10
     beq Title_NoStart
     jsr ClearRam3000
-    jsr UploadGameGraphics
+    jsr SetupGameVideo
     lda PlayerButtonLatch
     bne Title_Blink
     jmp Title_StartGame
@@ -3558,7 +3558,7 @@ Title_Draw_AttrBuf2:               ; 3D:B892
     sta SleepFrames+1
     jsr WritePpuBlock
 Title_Draw_Graphics:               ; 3D:B941
-    jsr EnterAltGraphics
+    jsr EnterTitlePalette
     lda #$BA
     sta ClearPtr+1
     lda #$2A
@@ -4157,7 +4157,7 @@ NMI:                               ; 3D:BDFC
     lda NmiMode
     cmp #$01
     bne NMI_Game
-    jmp NMI_Alt
+    jmp NMI_Title
 
 
 ; Normal in-game NMI: sprite DMA, VRAM update buffer, one nametable row

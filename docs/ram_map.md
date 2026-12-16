@@ -197,7 +197,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$07C7` | 1 | `AimedFireTimer` |  |
 | `$07FF` | 1 | `BackdropColor` | written to palette entry $3F00 every NMI |
 | `$0810` | 1 | `Unused0810` | cleared by Reset; never read |
-| `$0811` | 1 | `NmiMode` | 1 = NMI_Alt (graphics re-upload), 0 = normal |
+| `$0811` | 1 | `NmiMode` | 1 = NMI_Title (title screen), 0 = normal |
 | `$0820` | 1 | `OamAttrTemp` |  |
 | `$0A00` | 256 | `OamDmaPage` | sprite DMA source page, filled from OamBuf by CopyOamToDmaPage |
 | `$0FFF` | 1 | `PowerOnSig` | Reset skips VT369_InitHardware when this is $55; nothing in the program writes it (perhaps set by an external boot menu) |

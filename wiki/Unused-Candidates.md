@@ -209,7 +209,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$3C000` | `$3DFFF` | 8192 |
 | `$3E002` | `$3FFFF` | 8190 |
 
-### Banks $20-$20 (data): palettes / VRAM upload data read by DMA
+### Banks $20-$20 (data): 15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002) and two never-read name tables
 
 1536 of 8192 bytes fetched; 1583 non-zero bytes never fetched.
 

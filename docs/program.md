@@ -107,7 +107,8 @@ Two engines are used side by side:
    `ReadJoypads`, increments `FrameCounter` and counts down the timers of
    sleeping tasks, waking those that reach zero.
 
-`NmiMode = 1` selects `NMI_Alt` (`3F:FE1F`), used while graphics are re-uploaded.
+`NmiMode = 1` selects `NMI_Title` (`3F:FE1F`), set by `EnterTitlePalette` for the
+title screen: it hides all sprites and then runs `NMI_Game`.
 
 ## Title screen (disabled)
 

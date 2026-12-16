@@ -3711,34 +3711,35 @@ Reset_WarmBoot:                    ; 3F:FE0A
     jmp GameStart
 
 
-; NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics
-; bank via DMA, then continues with the normal NMI.
-NMI_Alt:                           ; 3F:FE1F
+; NMI used while NmiMode = 1 (title screen): sets $201C = $22 again, hides
+; all sprites, then continues with the normal NMI.
+NMI_Title:                         ; 3F:FE1F
     lda #$22
     sta VT_201C
     jsr HideAllSprites
     jmp NMI_Game
 
 
-; Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E00
-; (UploadAltGraphics) and switch the NMI to NMI_Alt (NmiMode = 1).
-EnterAltGraphics:                  ; 3F:FE2A
+; Title screen: hide all sprites, load the title palette into both halves of
+; palette RAM (UploadTitlePalette) and switch the NMI to NMI_Title (NmiMode = 1).
+EnterTitlePalette:                 ; 3F:FE2A
     jsr HideAllSprites
-    jsr UploadAltGraphics
+    jsr UploadTitlePalette
     lda #$01
     sta NmiMode
     rts
 
 
-; DMA the graphics set at source index 6 to PPU $3C00 and $3E00
-; (DMA_UploadBank), then page the code banks back in.
-UploadAltGraphics:                 ; 3F:FE36
+; DMA 512 bytes of the title palette (ROM $40002) to palette RAM at PPU
+; $3C00 (background colours) and again to $3E00 (sprite colours), then page
+; the code banks back in.
+UploadTitlePalette:                ; 3F:FE36
     ldx #$06
     ldy #$3C
-    jsr DMA_UploadBank
+    jsr DmaToPpu
     ldx #$06
     ldy #$3E
-    jsr DMA_UploadBank
+    jsr DmaToPpu
     jsr RestoreCodeBanks
     rts
 
@@ -3752,21 +3753,24 @@ RestoreCodeBanks:                  ; 3F:FE48
     rts
 
 
-; NmiMode = 0, DMA sets 0 and 2 to PPU $3C00/$3E00, then the VT369 sprite /
-; background bank registers $2012-$2017 from DmaChrBank / DmaChrBankSpr.
-UploadGameGraphics:                ; 3F:FE53
+; Gameplay video setup: NmiMode = 0, DMA the game palette (ROM $40204) to
+; palette RAM $3C00 and its copy (ROM $4083E) to $3E00, then set the tile base
+; registers $2012-$2015 = 0-3 (TileBankBgTable) and $2016/$2017 = 4/6
+; (TileBankSprTable).  Only $2012 (background, x 32 KiB = ROM $00000) and
+; $2016 (sprites, ROM $20000) matter in this video mode.
+SetupGameVideo:                    ; 3F:FE53
     lda #$22
     sta VT_201C
     lda #$00
     sta NmiMode
     ldx #$00
     ldy #$3C
-    jsr DMA_UploadBank
+    jsr DmaToPpu
     ldx #$02
     ldy #$3E
-    jsr DMA_UploadBank
+    jsr DmaToPpu
     ldx #$00
-    lda DmaChrBank,x
+    lda TileBankBgTable,x
     tax
     stx VT_2012
     inx
@@ -3776,7 +3780,7 @@ UploadGameGraphics:                ; 3F:FE53
     inx
     stx VT_2015
     ldx #$00
-    lda DmaChrBankSpr,x
+    lda TileBankSprTable,x
     tax
     stx VT_2016
     inx
@@ -3786,11 +3790,12 @@ UploadGameGraphics:                ; 3F:FE53
     rts
 
 
-; Copy graphics from ROM to the PPU with the VT369 fast DMA.
+; Copy 512 bytes (two pages) from ROM to the PPU with the VT369 fast DMA;
+; the game only uses it to load palette RAM ($3C00/$3E00).
 ; In:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte.
 ; Pages the source bank pair into $8000/$A000, points $2006 at Y00, sets
 ; $4034 = 1 (DMA target $2007) and fires $4014 twice.
-DMA_UploadBank:                    ; 3F:FE92
+DmaToPpu:                          ; 3F:FE92
     lda DmaSrcBank,x
     sta VT_4107
     clc
@@ -3862,19 +3867,21 @@ CopyOamToDmaPage_Loop:             ; 3F:FED3
     bne CopyOamToDmaPage_Loop
     rts
 
-DmaChrBankSpr:                     ; 3F:FF03
+TileBankSprTable:                  ; 3F:FF03
     .byte $04,$00,$04,$00,$04,$00
-DmaChrBank:                        ; 3F:FF09
+TileBankBgTable:                   ; 3F:FF09
     .byte $00,$00,$00,$00,$00,$00
 
-; Per DMA set (X = 0, 2, 4, 6): source address word.
+; Per DMA set (X = 0, 2, 4, 6): CPU address of the source minus 2 (DmaToPpu
+; adds 2, skipping the palette block's colour-count word).
 DmaSrcAddr:                        ; 3F:FF0F
     .word $8202
     .word $883C
     .word $0000
     .word $8000
 
-; Per DMA set: ROM bank paged at $8000 (+1 at $A000).
+; Per DMA set: ROM bank paged at $8000 (+1 at $A000).  Set 0 = game palette,
+; 2 = its sprite copy, 6 = title palette, all in bank $20; set 4 is unused.
 DmaSrcBank:                        ; 3F:FF17
     .byte $20,$00,$20,$00,$00,$00,$20,$00,$00,$00,$00,$00,$00,$00,$00,$00
 

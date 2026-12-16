@@ -12,7 +12,7 @@ the share of bytes the recorded play touched (see [coverage.md](coverage.md)).
 | `$2C000-$2DFFF` | `$16` | graphics, similar in layout to bank `$14` | 0% |
 | `$2E000-$2FFFF` | `$17` | empty | |
 | `$30000-$3FFFF` | `$18-$1F` | exact copy of `$10000-$1FFFF` | 0% |
-| `$40000-$41FFF` | `$20` | nametable / attribute data uploaded by DMA (`DMA_UploadBank`) | 19% |
+| `$40000-$41FFF` | `$20` | three 15-bit palettes uploaded by DMA (`DmaToPpu`: game `$40204`, its sprite copy `$4083E`, title `$40002`), each after a colour-count word; two never-read name tables (`$403F8`, `$40A32`) between them; see [graphics.md](graphics.md) | 19% |
 | `$42000-$73FFF` | `$21-$39` | empty | |
 | `$74000-$75FFF` | `$3A` | code: power-on VT369 setup (rest of the bank is `$00`) | |
 | `$76000-$77FFF` | `$3B` | code at `$6000`: ADPCM sample player and the sound-CPU program it uploads | |

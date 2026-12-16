@@ -527,7 +527,7 @@ SpreadFireTimer          = $07C6
 AimedFireTimer           = $07C7
 BackdropColor            = $07FF        ; written to palette entry $3F00 every NMI
 Unused0810               = $0810        ; cleared by Reset; never read
-NmiMode                  = $0811        ; 1 = NMI_Alt (graphics re-upload), 0 = normal
+NmiMode                  = $0811        ; 1 = NMI_Title (title screen), 0 = normal
 OamAttrTemp              = $0820
 OamDmaPage               = $0A00        ; sprite DMA source page, filled from OamBuf by CopyOamToDmaPage
 PowerOnSig               = $0FFF        ; Reset skips VT369_InitHardware when this is $55; nothing in the program writes it (perhaps set by an external boot menu)

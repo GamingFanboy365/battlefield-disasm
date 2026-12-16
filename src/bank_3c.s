@@ -416,6 +416,8 @@ Map_CalcRowVramAddr_Done:          ; 3C:82B8
 ; Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit
 ; field of the attribute shadow byte for MapCursor: AttrBuf0 for even map
 ; screens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU.
+; In the VT369 8 bpp mode the attribute only picks one of four identical
+; copies of the tiles, so it has no visible effect.
 ; Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits).
 Map_UpdateAttribute:               ; 3C:82B9
     lda MapScreenNum
@@ -1144,7 +1146,9 @@ MetatileTiles:                     ; 3C:9ADB
     .byte $7D,$7B,$7A,$7F,$2E,$2E,$2E,$2E,$2E,$2E,$2E,$2E,$1A,$84,$84,$19
     .byte $84,$19,$19,$1A,$1A,$84,$84,$19,$84,$1A,$1A,$19,$FF,$FF,$FF,$FF
 
-; Background palette number (0-3) of each metatile.
+; Attribute value (0-3) of each metatile, an NES-style palette number.  In the
+; VT369 8 bpp mode it selects one of four identical tile copies, so it has no
+; visible effect.
 MetatilePalettes:                  ; 3C:9EDB
     .byte $00,$00,$00,$00,$00,$01,$01,$01,$01,$01,$01,$01,$03,$03,$03,$03
     .byte $03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03

@@ -23,7 +23,7 @@ REGIONS = [
     (0x16, 0x16, 'gfx',     'gfx',   'graphics set C (cont.)'),
     (0x17, 0x17, 'blank',   None,    'empty'),
     (0x18, 0x1F, 'gfx',     'gfx',   'copy of graphics set B'),
-    (0x20, 0x20, 'data',    'data',  'palettes / VRAM upload data read by DMA'),
+    (0x20, 0x20, 'data',    'data',  '15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002) and two never-read name tables'),
     (0x21, 0x39, 'blank',   None,    'empty'),
     (0x3A, 0x3F, 'code',    None,    '6502 program'),
     (0x40, 0x5E, 'sound',   'sound', 'VT369 ADPCM sample data'),

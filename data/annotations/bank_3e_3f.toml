@@ -1072,21 +1072,21 @@ type = "ptr"
 # ---------------------------------------------------------------- system
 [[label]]
 addr = "3F:FE2A"
-name = "EnterAltGraphics"
+name = "EnterTitlePalette"
 type = "sub"
-comment = "Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E00\n(UploadAltGraphics) and switch the NMI to NMI_Alt (NmiMode = 1)."
+comment = "Title screen: hide all sprites, load the title palette into both halves of\npalette RAM (UploadTitlePalette) and switch the NMI to NMI_Title (NmiMode = 1)."
 
 [[label]]
 addr = "3F:FE36"
-name = "UploadAltGraphics"
+name = "UploadTitlePalette"
 type = "sub"
-comment = "DMA the graphics set at source index 6 to PPU $3C00 and $3E00\n(DMA_UploadBank), then page the code banks back in."
+comment = "DMA 512 bytes of the title palette (ROM $40002) to palette RAM at PPU\n$3C00 (background colours) and again to $3E00 (sprite colours), then page\nthe code banks back in."
 
 [[label]]
 addr = "3F:FE53"
-name = "UploadGameGraphics"
+name = "SetupGameVideo"
 type = "sub"
-comment = "NmiMode = 0, DMA sets 0 and 2 to PPU $3C00/$3E00, then the VT369 sprite /\nbackground bank registers $2012-$2017 from DmaChrBank / DmaChrBankSpr."
+comment = "Gameplay video setup: NmiMode = 0, DMA the game palette (ROM $40204) to\npalette RAM $3C00 and its copy (ROM $4083E) to $3E00, then set the tile base\nregisters $2012-$2015 = 0-3 (TileBankBgTable) and $2016/$2017 = 4/6\n(TileBankSprTable).  Only $2012 (background, x 32 KiB = ROM $00000) and\n$2016 (sprites, ROM $20000) matter in this video mode."
 
 [[label]]
 addr = "3F:FEC3"
@@ -1102,7 +1102,7 @@ comment = "Called by the NMI: copy the sprite buffer $0200 to the DMA page $0A00
 
 [[label]]
 addr = "3F:FF03"
-name = "DmaChrBankSpr"
+name = "TileBankSprTable"
 
 [[range]]
 start = "3F:FF03"
@@ -1110,7 +1110,7 @@ end = "FF08"
 
 [[label]]
 addr = "3F:FF09"
-name = "DmaChrBank"
+name = "TileBankBgTable"
 
 [[range]]
 start = "3F:FF09"
@@ -1119,7 +1119,7 @@ end = "FF0E"
 [[label]]
 addr = "3F:FF0F"
 name = "DmaSrcAddr"
-comment = "Per DMA set (X = 0, 2, 4, 6): source address word."
+comment = "Per DMA set (X = 0, 2, 4, 6): CPU address of the source minus 2 (DmaToPpu\nadds 2, skipping the palette block's colour-count word)."
 
 [[range]]
 start = "3F:FF0F"
@@ -1129,7 +1129,7 @@ type = "word"
 [[label]]
 addr = "3F:FF17"
 name = "DmaSrcBank"
-comment = "Per DMA set: ROM bank paged at $8000 (+1 at $A000)."
+comment = "Per DMA set: ROM bank paged at $8000 (+1 at $A000).  Set 0 = game palette,\n2 = its sprite copy, 6 = title palette, all in bank $20; set 4 is unused."
 
 [[range]]
 start = "3F:FF17"

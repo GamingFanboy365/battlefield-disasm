@@ -47,15 +47,15 @@ comment = "Normal in-game NMI: sprite DMA, VRAM update buffer, one nametable row
 
 [[label]]
 addr = "3F:FE1F"
-name = "NMI_Alt"
+name = "NMI_Title"
 type = "loc"
-comment = "NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics\nbank via DMA, then continues with the normal NMI."
+comment = "NMI used while NmiMode = 1 (title screen): sets $201C = $22 again, hides\nall sprites, then continues with the normal NMI."
 
 [[label]]
 addr = "3F:FE92"
-name = "DMA_UploadBank"
+name = "DmaToPpu"
 type = "sub"
-comment = "Copy graphics from ROM to the PPU with the VT369 fast DMA.\nIn:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte.\nPages the source bank pair into $8000/$A000, points $2006 at Y00, sets\n$4034 = 1 (DMA target $2007) and fires $4014 twice."
+comment = "Copy 512 bytes (two pages) from ROM to the PPU with the VT369 fast DMA;\nthe game only uses it to load palette RAM ($3C00/$3E00).\nIn:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte.\nPages the source bank pair into $8000/$A000, points $2006 at Y00, sets\n$4034 = 1 (DMA target $2007) and fires $4014 twice."
 
 [[label]]
 addr = "3F:FE48"
@@ -81,4 +81,4 @@ comment = "Page the program banks back in: $8000 = $3C, $A000 = $3D."
 "0x078F" = { name = "VramBuf", comment = "VRAM update list: addr hi, addr lo, count, bytes..., 0" }
 "0x07BD" = { name = "WarmBootSig", size = 2, comment = "$55,$AA once RAM has been initialised" }
 "0x07FF" = { name = "BackdropColor", comment = "written to palette entry $3F00 every NMI" }
-"0x0811" = { name = "NmiMode", comment = "1 = NMI_Alt (graphics re-upload), 0 = normal" }
+"0x0811" = { name = "NmiMode", comment = "1 = NMI_Title (title screen), 0 = normal" }
