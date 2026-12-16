@@ -36,6 +36,7 @@ disasm:
 	$(PY) tools/disasm.py
 
 progress:
+	$(PY) tools/gendocs.py
 	$(PY) tools/progress.py
 
 clean:
