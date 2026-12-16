@@ -37,6 +37,7 @@ disasm:
 
 progress:
 	$(PY) tools/gendocs.py
+	$(PY) tools/find_unused.py
 	$(PY) tools/progress.py
 
 clean:
