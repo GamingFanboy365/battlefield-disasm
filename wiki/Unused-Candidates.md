@@ -15,14 +15,14 @@ Instruction runs reached only by static flow analysis.
 | `3B:60BA` | `3B:60E1` | 17 | `Adpcm_StopChannel` |
 | `3B:6183` | `3B:6186` | 2 |  |
 | `3C:8298` | `3C:82A3` | 7 |  |
-| `3C:8336` | `3C:83FD` | 90 | `Map_GetMetatileAtObject` |
-| `3C:8438` | `3C:8438` | 1 | `Unused_StepByDirection_RightStep` |
-| `3C:8445` | `3C:8445` | 1 | `Unused_StepByDirection_LeftStep` |
+| `3C:8336` | `3C:844A` | 134 | `Map_GetMetatileAtObject` |
 | `3D:A14A` | `3D:A14A` | 1 |  |
 | `3D:A22A` | `3D:A22A` | 1 |  |
 | `3D:A23A` | `3D:A23A` | 1 |  |
 | `3D:A338` | `3D:A36D` | 31 | `Sound_CmdDuty` |
 | `3D:A606` | `3D:A689` | 74 | `Inc16_ClearPtr` |
+| `3D:A73C` | `3D:A745` | 5 |  |
+| `3D:A76B` | `3D:A827` | 92 |  |
 | `3D:A9BC` | `3D:A9BE` | 2 |  |
 | `3D:A9C5` | `3D:A9C7` | 2 |  |
 | `3D:A9D7` | `3D:A9D9` | 2 |  |
@@ -82,11 +82,11 @@ Instruction runs reached only by static flow analysis.
 | `3F:F787` | `3F:F787` | 1 | `EnemyExplodeMedium_Pal0` |
 | `3F:FF44` | `3F:FF49` | 3 | `PlaySoundSample_00` |
 
-554 instructions in 70 blocks.
+693 instructions in 70 blocks.
 
 ## 2. Code-bank bytes never executed or read
 
-Non-zero runs of at least 4 bytes (1038 bytes in all; 14941 more are `$00` fill).
+Non-zero runs of at least 4 bytes (945 bytes in all; 14941 more are `$00` fill).
 
 | Start | End | Bytes | First bytes |
 |---|---|---:|---|
@@ -100,7 +100,6 @@ Non-zero runs of at least 4 bytes (1038 bytes in all; 14941 more are `$00` fill)
 | `3D:A3F3` | `3D:A3FE` | 12 | `01 02 03 01 02 02 03 04` |
 | `3D:A419` | `3D:A420` | 8 | `47 A4 4E A4 55 A4 5C A4` |
 | `3D:A447` | `3D:A472` | 44 | `01 70 7F 58 0F 01 FF 02` |
-| `3D:A7CC` | `3D:A828` | 93 | `90 03 4C 24 A8 A5 86 38` |
 | `3D:A844` | `3D:A849` | 6 | `20 12 AF 20 3B AF` |
 | `3D:AA3A` | `3D:AA41` | 8 | `11 09 05 05 09 11 05 05` |
 | `3D:AA46` | `3D:AA4D` | 8 | `11 09 05 05 09 11 05 05` |

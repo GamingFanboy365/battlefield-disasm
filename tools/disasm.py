@@ -87,6 +87,7 @@ class Disasm:
         self.comments = defaultdict(list)
         self.block_comments = defaultdict(list)
         self.ranges = []        # annotated data ranges: (start, end, type, opts)
+        self.code_ranges = set()  # offsets forced to be treated as code
         self.noreturn = set()
         self.conflicts = []
         self.static_code = set()
@@ -182,6 +183,11 @@ class Disasm:
             s = self.off(b, c)
             e = self.off(b, int(item['end'], 16)) + 1
             self.ranges.append((s, e, item.get('type', 'byte'), item))
+        # code ranges: bytes the CDL marks as read (e.g. by a stray data pointer)
+        # that are nevertheless code; static tracing ignores their data flags
+        for item in a.get('coderange', []):
+            b, c = parse_addr(item['start'])
+            self.code_ranges.update(range(self.off(b, c), self.off(b, int(item['end'], 16)) + 1))
         for item in a.get('bankhint', []):
             b, c = parse_addr(item['addr'])
             self.bank_hint[self.off(b, c)] = int(item['bank'], 16)
@@ -266,7 +272,7 @@ class Disasm:
                     # (the 6502 does a dummy read of the byte after a branch or an implied
                     # instruction, so a data flag on the first fallthrough byte means nothing)
                     bad = any((self.cdl[o + k] & (F_DATA | F_DMA | F_OAM)) and not (self.cdl[o + k] & F_OP)
-                              and not self.dummy_read(o + k)
+                              and not self.dummy_read(o + k) and (o + k) not in self.code_ranges
                               for k in range(1 if fallthrough else 0, size)) or self.in_annotated_data(o)
                     if bad:
                         break

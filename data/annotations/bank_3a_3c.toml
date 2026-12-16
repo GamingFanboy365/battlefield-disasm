@@ -347,7 +347,7 @@ comment = "Copy bytes straight to the PPU (outside the NMI).\nIn: $89/$88 = PPU 
 addr = "3C:804C"
 name = "Scroll_Update"
 type = "sub"
-comment = "Apply this frame's scroll deltas and clear them.\nX: ScrollXFrac/ScrollXPixel += ScrollDX (8.8).\nY: ScrollYFrac/ScrollYPixel += ScrollDY (8.8); the pixel value is kept in\n0..$EF; going above the top decrements ScrollScreen (going below the\nbottom would increment it, never seen).  The previous Y is kept in\nPrevScrollY/PrevScrollScreen.  When Y crosses an 8-pixel boundary a new\ntile row is queued with Map_BuildRowUpdate.  Finally sets ScrollXShadow,\nScrollYShadow and the vertical nametable bit (PpuCtrlShadow bit 1 =\nScrollScreen bit 0)."
+comment = "Apply this frame's scroll deltas and clear them.\nX: ScrollXFrac/ScrollXPixel += ScrollDX (8.8).\nY: ScrollYFrac/ScrollYPixel += ScrollDY (8.8); the pixel value is kept in\n0..$EF; going above the top decrements ScrollScreen (going below the\nbottom increments it, e.g. while a boss scrolls the screen back).  The previous Y is kept in\nPrevScrollY/PrevScrollScreen.  When Y crosses an 8-pixel boundary a new\ntile row is queued with Map_BuildRowUpdate.  Finally sets ScrollXShadow,\nScrollYShadow and the vertical nametable bit (PpuCtrlShadow bit 1 =\nScrollScreen bit 0)."
 
 [[label]]
 addr = "3C:808F"
@@ -368,7 +368,7 @@ type = "loc"
 addr = "3C:80DA"
 name = "Map_BuildRowUpdate"
 type = "sub"
-comment = "Queue one row of 34 background tiles in VramBuf.\nThe row is at Y+4 (top edge) when scrolling up (ScrollDY+2 negative), else\nat Y-18, i.e. the bottom edge (never seen).  Row screen/Y go to $0399/$039A,\nrow start X (ScrollXPixel - 8) to $0397.  Looks up the map screen\n(Map_SetRowScreen), the PPU address (Map_CalcRowVramAddr) and writes\n[addr hi, addr lo, count, tiles...] entries, starting a second entry in the\nhorizontally adjacent nametable (addr hi xor 4) when the row crosses the\n256-pixel edge.  Each metatile also updates the attribute shadow\n(Map_UpdateAttribute).  Sets VramBufPending = $FF.\nScratch: SleepFrames/SleepFrames+1 (tile count / index of the count byte),\n$88 (tiles in the current entry), MapCursor, MapMetatile."
+comment = "Queue one row of 34 background tiles in VramBuf.\nThe row is at Y+4 (top edge) when scrolling up (ScrollDY+2 negative), else\nat Y-18, i.e. the bottom edge.  Row screen/Y go to $0399/$039A,\nrow start X (ScrollXPixel - 8) to $0397.  Looks up the map screen\n(Map_SetRowScreen), the PPU address (Map_CalcRowVramAddr) and writes\n[addr hi, addr lo, count, tiles...] entries, starting a second entry in the\nhorizontally adjacent nametable (addr hi xor 4) when the row crosses the\n256-pixel edge.  Each metatile also updates the attribute shadow\n(Map_UpdateAttribute).  Sets VramBufPending = $FF.\nScratch: SleepFrames/SleepFrames+1 (tile count / index of the count byte),\n$88 (tiles in the current entry), MapCursor, MapMetatile."
 
 [[label]]
 addr = "3C:814C"

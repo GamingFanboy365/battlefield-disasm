@@ -485,7 +485,7 @@ comment = "Shot-down percentage for the game-over screen:\n100 * TotalKills / To
 addr = "3D:A704"
 name = "CalcStageKillPercent"
 type = "sub"
-comment = "Unused.  Same as CalcKillPercent for the current stage\n(StageKills / StageEnemies)."
+comment = "Same as CalcKillPercent for the current stage (StageKills / StageEnemies);\nused by StageClear for the results screen."
 
 [[label]]
 addr = "3D:A71C"

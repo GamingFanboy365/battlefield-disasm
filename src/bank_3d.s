@@ -1067,8 +1067,8 @@ CalcKillPercent:                   ; 3D:A6E9
     jmp CalcPercent
 
 
-; Unused.  Same as CalcKillPercent for the current stage
-; (StageKills / StageEnemies).
+; Same as CalcKillPercent for the current stage (StageKills / StageEnemies);
+; used by StageClear for the results screen.
 CalcStageKillPercent:              ; 3D:A704
     lda StageKills
     sta PosBX
@@ -1097,7 +1097,12 @@ CalcPercent:                       ; 3D:A71C
     sta VramAddr
     ora PosAXHi
     bne CalcPercent_Divide
-    .byte $A9,$00,$85,$8B,$85,$8A,$8D,$8B,$03,$60
+    lda #$00                        ; [static]
+    sta ClearPtr+1                  ; [static]
+    sta ClearPtr                    ; [static]
+    sta Math24Hi                    ; [static]
+    rts                             ; [static]
+
 CalcPercent_Divide:                ; 3D:A746
     lda PosAXHi
     sta VramAddr+1
@@ -1118,56 +1123,148 @@ CalcPercent_ToDecimal:             ; 3D:A759
     sec
     sbc #$0A
     bcc CalcPercent_ToDecimal
-    .byte $85,$8B,$EE,$8B,$03,$4C,$59,$A7
+    sta ClearPtr+1                  ; [static]
+    inc Math24Hi                    ; [static]
+    jmp CalcPercent_ToDecimal       ; [static]
+
 CalcPercent_Done:                  ; 3D:A773
     rts
 
 
 ; Unused.  Turn background and sprites off (PpuMaskShadow) and TaskYield.
 HideScreenAndYield:                ; 3D:A774
-    .byte $A5,$8D,$29,$E7,$85,$8D,$4C,$6C,$C0
+    lda PpuMaskShadow               ; [static]
+    and #$E7                        ; [static]
+    sta PpuMaskShadow               ; [static]
+    jmp TaskYield                   ; [static]
+
 
 ; Unused.  Turn background and sprites on (PpuMaskShadow).
 ShowScreen:                        ; 3D:A77D
-    .byte $A5,$8D,$09,$18,$85,$8D,$60
+    lda PpuMaskShadow               ; [static]
+    ora #$18                        ; [static]
+    sta PpuMaskShadow               ; [static]
+    rts                             ; [static]
+
 
 ; Unused.  Move the point SleepFrames/SleepFrames+1 by BoxTemp in direction
 ; A (0-6; 7 falls through to the case-6 tail) and clamp it to 3..$FA /
 ; 3..$EA.  Out: C = 1 if it hit the edge.
 MovePoint8Way:                     ; 3D:A784
-    .byte $C9,$00,$D0,$03,$4C,$0B,$A8
+    cmp #$00                        ; [static]
+    bne MovePoint8Way_Chk1          ; [static]
+    jmp MovePoint8Way_Case0         ; [static]
+
 MovePoint8Way_Chk1:                ; 3D:A78B
-    .byte $C9,$01,$D0,$03,$4C,$C3,$A7
+    cmp #$01                        ; [static]
+    bne MovePoint8Way_Chk2          ; [static]
+    jmp MovePoint8Way_Case1         ; [static]
+
 MovePoint8Way_Chk2:                ; 3D:A792
-    .byte $C9,$02,$D0,$03,$4C,$D1,$A7
+    cmp #$02                        ; [static]
+    bne MovePoint8Way_Chk3          ; [static]
+    jmp MovePoint8Way_Case2         ; [static]
+
 MovePoint8Way_Chk3:                ; 3D:A799
-    .byte $C9,$03,$D0,$03,$4C,$B5,$A7
+    cmp #$03                        ; [static]
+    bne MovePoint8Way_Chk4          ; [static]
+    jmp MovePoint8Way_Case3         ; [static]
+
 MovePoint8Way_Chk4:                ; 3D:A7A0
-    .byte $C9,$04,$D0,$03,$4C,$19,$A8
+    cmp #$04                        ; [static]
+    bne MovePoint8Way_Chk5          ; [static]
+    jmp MovePoint8Way_Case4         ; [static]
+
 MovePoint8Way_Chk5:                ; 3D:A7A7
-    .byte $C9,$05,$D0,$03,$4C,$E1,$A7
+    cmp #$05                        ; [static]
+    bne MovePoint8Way_Chk6          ; [static]
+    jmp MovePoint8Way_Case5         ; [static]
+
 MovePoint8Way_Chk6:                ; 3D:A7AE
-    .byte $C9,$06,$D0,$4B,$4C,$EF,$A7
+    cmp #$06                        ; [static]
+    bne MovePoint8Way_AddY          ; [static]
+    jmp MovePoint8Way_Case6         ; [static]
+
 MovePoint8Way_Case3:               ; 3D:A7B5
-    .byte $A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$11,$4C,$24,$A8
+    lda SleepFrames+1               ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_Case2         ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_Case1:               ; 3D:A7C3
-    .byte $A5,$87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$03,$4C,$24,$A8
+    lda SleepFrames+1               ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$FA                        ; [static]
+    bcc MovePoint8Way_Case2         ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_Case2:               ; 3D:A7D1
-    .byte $A5,$86,$38,$E5,$B0,$90,$4C,$85,$86,$C9,$03,$B0,$48,$4C,$24,$A8
+    lda SleepFrames                 ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    bcc MovePoint8Way_Out           ; [static]
+    sta SleepFrames                 ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_In            ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_Case5:               ; 3D:A7E1
-    .byte $A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$11,$4C,$24,$A8
+    lda SleepFrames+1               ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_AddY          ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_Case6:               ; 3D:A7EF
-    .byte $A5,$87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$03,$4C,$24,$A8
+    lda SleepFrames+1               ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$FA                        ; [static]
+    bcc MovePoint8Way_AddY          ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_AddY:                ; 3D:A7FD
-    .byte $A5,$86,$18,$65,$B0,$85,$86,$C9,$EA,$90,$1E,$4C,$24,$A8
+    lda SleepFrames                 ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames                 ; [static]
+    cmp #$EA                        ; [static]
+    bcc MovePoint8Way_In            ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_Case0:               ; 3D:A80B
-    .byte $A5,$87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$10,$4C,$24,$A8
+    lda SleepFrames+1               ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$FA                        ; [static]
+    bcc MovePoint8Way_In            ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
 MovePoint8Way_Case4:               ; 3D:A819
-    .byte $A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$02
+    lda SleepFrames+1               ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_In            ; [static]
 MovePoint8Way_Out:                 ; 3D:A824
-    .byte $38,$60
+    sec                             ; [static]
+    rts                             ; [static]
+
 MovePoint8Way_In:                  ; 3D:A826
-    .byte $18,$60,$60
+    clc                             ; [static]
+    rts                             ; [static]
+
+    .byte $60
 
 ; C = 1 if object X is within -$50..+$4F horizontally and -$20..+$1F
 ; vertically of the player (object 0).  Loads PosA = object X, PosB = player.

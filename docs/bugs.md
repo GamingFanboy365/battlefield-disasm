@@ -64,6 +64,11 @@ them all and change the stage state.  Not seen in play.
 
 ## Smaller oddities
 
+* In the long full-game runs the background code reads bytes `3C:8400`-`854A`
+  as map data.  That is the end of the program code, just before the first
+  screen layout `MapScreen00` (`$854B`), so some rows are built from code
+  bytes.  It first shows up in runs that reach the boss fights (when the
+  screen also scrolls back down); the exact path has not been traced yet.
 * `ClearSpawnQueue` (`3E:DC8B`) fills 61 bytes (`ldx #$3C` ... `dex`/`bpl`) but
   `SpawnQueue` (`$06CD`) is 60 bytes long, so `StageTimerSel` (`$0709`) is
   overwritten with `$FF` until the stage script sets it again.

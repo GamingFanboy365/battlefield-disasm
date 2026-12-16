@@ -61,7 +61,7 @@ WritePpuBlock_Loop:                ; 3C:8038
 ; X: ScrollXFrac/ScrollXPixel += ScrollDX (8.8).
 ; Y: ScrollYFrac/ScrollYPixel += ScrollDY (8.8); the pixel value is kept in
 ; 0..$EF; going above the top decrements ScrollScreen (going below the
-; bottom would increment it, never seen).  The previous Y is kept in
+; bottom increments it, e.g. while a boss scrolls the screen back).  The previous Y is kept in
 ; PrevScrollY/PrevScrollScreen.  When Y crosses an 8-pixel boundary a new
 ; tile row is queued with Map_BuildRowUpdate.  Finally sets ScrollXShadow,
 ; ScrollYShadow and the vertical nametable bit (PpuCtrlShadow bit 1 =
@@ -133,7 +133,7 @@ Scroll_Update_SetShadows:          ; 3C:80AB
 
 ; Queue one row of 34 background tiles in VramBuf.
 ; The row is at Y+4 (top edge) when scrolling up (ScrollDY+2 negative), else
-; at Y-18, i.e. the bottom edge (never seen).  Row screen/Y go to $0399/$039A,
+; at Y-18, i.e. the bottom edge.  Row screen/Y go to $0399/$039A,
 ; row start X (ScrollXPixel - 8) to $0397.  Looks up the map screen
 ; (Map_SetRowScreen), the PPU address (Map_CalcRowVramAddr) and writes
 ; [addr hi, addr lo, count, tiles...] entries, starting a second entry in the
@@ -604,27 +604,67 @@ Unused_StepByDirection_UpRight:    ; 3C:83EF
 
 Unused_StepByDirection_UpLeft:     ; 3C:83FD
     lda SleepFrames+1               ; [static]
-    .byte $C9,$F8,$B0,$05,$18,$69,$08,$85,$87
+    cmp #$F8                        ; [static]
+    bcs Unused_StepByDirection_Up   ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
 Unused_StepByDirection_Up:         ; 3C:8408
-    .byte $A5,$86,$38,$E9,$08,$85,$86,$60
+    lda SleepFrames                 ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames                 ; [static]
+    rts                             ; [static]
+
 Unused_StepByDirection_DownLeft:   ; 3C:8410
-    .byte $A5,$87,$C9,$08,$90,$13,$38,$E9,$08,$85,$87,$4C,$29,$84
+    lda SleepFrames+1               ; [static]
+    cmp #$08                        ; [static]
+    bcc Unused_StepByDirection_Down ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    jmp Unused_StepByDirection_Down ; [static]
+
 Unused_StepByDirection_DownRight:  ; 3C:841E
-    .byte $A5,$87,$C9,$F8,$B0,$05,$18,$69,$08,$85,$87
+    lda SleepFrames+1               ; [static]
+    cmp #$F8                        ; [static]
+    bcs Unused_StepByDirection_Down ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
 Unused_StepByDirection_Down:       ; 3C:8429
-    .byte $A5,$86,$38,$E9,$08,$85,$86,$60
+    lda SleepFrames                 ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames                 ; [static]
+    rts                             ; [static]
+
 
 ; Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp $0004
 ; above was presumably meant to reach).
-    .byte $A5,$87,$C9,$F8,$90,$01,$60
+    lda SleepFrames+1               ; [static]
+    cmp #$F8                        ; [static]
+    bcc Unused_StepByDirection_RightStep; [static]
+    rts                             ; [static]
+
 Unused_StepByDirection_RightStep:  ; 3C:8438
     clc                             ; [static]
-    .byte $69,$08,$85,$87,$60
+    adc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    rts                             ; [static]
+
 Unused_StepByDirection_Left:       ; 3C:843E
-    .byte $A5,$87,$C9,$08,$B0,$01,$60
+    lda SleepFrames+1               ; [static]
+    cmp #$08                        ; [static]
+    bcs Unused_StepByDirection_LeftStep; [static]
+    rts                             ; [static]
+
 Unused_StepByDirection_LeftStep:   ; 3C:8445
     sec                             ; [static]
-    .byte $E9,$08,$85,$87,$60
+    sbc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    rts                             ; [static]
+
 
 ; Map screen sequence: layout number (MapScreen00..16) of each map screen,
 ; indexed by map screen number (-ScrollScreen).  8 screens per stage, one
