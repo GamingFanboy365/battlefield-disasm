@@ -358,12 +358,52 @@ JoyTemp                  = $94
 JoyTemp2                 = $95
 JoyHeld                  = $98          ; controller 1 buttons held (controller 2 at +2)
 JoyPressed               = $99          ; controller 1 buttons, A only on a new press (controller 2 at +2)
+MapScreenNum             = $CA          ; map screen number being drawn (0..255)
+MapScreenLayout          = $CB          ; its layout number (StageScreenTable)
+MapScreenPtr             = $CC          ; pointer to the layout's 240 metatile numbers
 RowVramAddr              = $D0          ; PPU address of the next nametable row to stream
 RowSrcPtr                = $D2          ; source of the next nametable row
+AttrShadow0              = $0300        ; 64 bytes: attribute table of the even map screens' nametable ($23C0)
+AttrShadow1              = $0340        ; 64 bytes: attribute table of the odd map screens' nametable ($2BC0)
+ScrollInRowsLeft         = $038E        ; Map_ScrollInScreen: rows still to scroll in
+ScrollXFrac              = $039C        ; horizontal scroll position, fraction
+ScrollXPixel             = $039D        ; horizontal scroll position, pixels (-> ScrollXShadow)
+ScrollYFrac              = $039F        ; vertical scroll position, fraction
+ScrollYPixel             = $03A0        ; vertical scroll position in the screen, 0..$EF (-> ScrollYShadow)
+ScrollScreen             = $03A1        ; screen counter: -1 per 240 px scrolled up; map screen = -this, stage = -this/8
+PrevScrollY              = $03A2        ; ScrollYPixel before the last Scroll_Update
+PrevScrollScreen         = $03A3        ; ScrollScreen before the last Scroll_Update
+ScrollDX                 = $03A4        ; X delta for Scroll_Update: fraction, pixels (+2 cleared, unused); reset after use
+ScrollDY                 = $03A7        ; Y delta for Scroll_Update: fraction, pixels, sign ($FF = up); reset after use
+MapCursor                = $03AA        ; metatile index in the current map screen: row*16 + column
+MapMetatile              = $03AB        ; metatile number at MapCursor
 VramBufPending           = $03AE        ; non-zero: NMI copies VramBuf to the PPU
 NmiSavedSP               = $072C
 VramBuf                  = $078F        ; VRAM update list: addr hi, addr lo, count, bytes..., 0
 WarmBootSig              = $07BD        ; $55,$AA once RAM has been initialised
 BackdropColor            = $07FF        ; written to palette entry $3F00 every NMI
 NmiMode                  = $0811        ; 1 = NMI_Alt (graphics re-upload), 0 = normal
+SndChHeader              = $4800        ; ADPCM channel state, 8 bytes per channel (X*8): +0 frame header
+SndChData                = $4801        ; +1 current data byte (two nibbles)
+SndChVolume              = $4802        ; +2 volume $00-$7F
+SndChPrevOut             = $4803        ; +3 decoder: previous output
+SndChOut                 = $4804        ; +4 decoder: last output
+SndChNibblePos           = $4805        ; +5 nibble position in the frame, $30 = fetch a new frame
+SndOutCh0                = $4820        ; decoded output of channel 0 (lo, hi); ch 1-3 follow
+SndOutCh1                = $4822
+SndOutCh2                = $4824
+SndOutCh3                = $4826
+SndChBit                 = $4828        ; 8 bytes: 1,2,4..$80 (channel bit masks)
+SndChAddr                = $4830        ; per channel (X*4): current 24-bit ROM read address
+SndTimerLo               = $483B        ; sound timer period, low byte
+SndTimerHi               = $483F        ; sound timer period, high byte
+SndStartMask             = $484C        ; main -> sound: start request bit per channel
+SndActiveMask            = $484D        ; sound -> main: channels playing
+SndStopMask              = $484E        ; main -> sound: stop request bit per channel
+SndChStart               = $4860        ; per channel (X*4): 24-bit start address (loop restart)
+SndTickCount             = $48F6        ; incremented by every sound timer IRQ
+SndChLoop                = $48FC        ; per channel: loop flag
+SndProgramBuf            = $4900        ; $4900-$4CFF: upload buffer for SndProgram (sound $1900)
+SndLoaderBuf             = $4F60        ; upload target of SndCpuLoader (sound $1F60)
+SndVectorBuf             = $4FF4        ; $4FF4-$4FFF: sound CPU vectors
 

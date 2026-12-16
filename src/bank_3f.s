@@ -16,10 +16,10 @@ loc_E007:                          ; 3F:E007
     lda #$00
     sec
     sbc SleepFrames
-    sta $03A1
+    sta ScrollScreen
     sta $0435
     lda #$00
-    sta $03A0
+    sta ScrollYPixel
     jsr sub_C0FD
     lda #$00
     sta $0385
@@ -1821,7 +1821,7 @@ loc_F83B:                          ; 3F:F83B
 
 loc_F83C:                          ; 3F:F83C
     inc $07C7
-    lda $03A1
+    lda ScrollScreen
     lsr a
     lsr a
     cmp $07C7
@@ -1937,7 +1937,7 @@ loc_F90B:                          ; 3F:F90B
 
 loc_F90C:                          ; 3F:F90C
     inc $07C6
-    lda $03A1
+    lda ScrollScreen
     lsr a
     lsr a
     lsr a
@@ -1955,7 +1955,7 @@ loc_F90C:                          ; 3F:F90C
 loc_F92C:                          ; 3F:F92C
     lda #$00
     sec
-    sbc $03A1
+    sbc ScrollScreen
     rol a
     rol a
     and #$01
@@ -2058,7 +2058,7 @@ loc_F9B7:                          ; 3F:F9B7
     lda $056F,y                     ; [static]
     sbc #$00                        ; [static]
     sta $056F,y                     ; [static]
-    lda $03A0                       ; [static]
+    lda ScrollYPixel                ; [static]
     and #$0F                        ; [static]
     clc                             ; [static]
     adc $0588,y                     ; [static]
@@ -2206,13 +2206,13 @@ Reset:                             ; 3F:FDA3
     lda #$00
     sta VT_41B4
 loc_FE0A:                          ; 3F:FE0A
-    jsr sub_60E2
+    jsr Adpcm_Init
     lda #$3C
     sta VT_4107
     lda #$00
     sta $0810
     lda #$04
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     jmp GameStart
 
 
@@ -2390,34 +2390,34 @@ loc_FF44:                          ; 3F:FF44
     .byte $A9,$00,$20,$00,$60,$60
 loc_FF4A:                          ; 3F:FF4A
     lda #$01
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     rts
 
 loc_FF50:                          ; 3F:FF50
     lda #$02
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     rts
 
 loc_FF56:                          ; 3F:FF56
     lda #$03
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     rts
 
 loc_FF5C:                          ; 3F:FF5C
     lda #$04
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     rts
 
 loc_FF62:                          ; 3F:FF62
     lda #$05
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     rts
 
 loc_FF68:                          ; 3F:FF68
     .byte $A9,$06,$20,$00,$60,$60
 loc_FF6E:                          ; 3F:FF6E
     lda #$07                        ; [static]
-    jsr sub_6000                    ; [static]
+    jsr Adpcm_PlayOnCh0             ; [static]
     rts                             ; [static]
 
 
@@ -2456,34 +2456,34 @@ sub_FF74:                          ; 3F:FF74
 
 loc_FFB1:                          ; 3F:FFB1
     lda #$08
-    jsr sub_6000
+    jsr Adpcm_PlayOnCh0
     rts
 
 loc_FFB7:                          ; 3F:FFB7
     .byte $A9,$09,$20,$0D,$60,$60
 loc_FFBD:                          ; 3F:FFBD
     lda #$0A
-    jsr sub_601A
+    jsr Adpcm_PlayOnCh2
     rts
 
 loc_FFC3:                          ; 3F:FFC3
     lda #$0B
-    jsr sub_6027
+    jsr Adpcm_PlayOnCh3
     rts
 
 loc_FFC9:                          ; 3F:FFC9
     lda #$0C
-    jsr sub_6027
+    jsr Adpcm_PlayOnCh3
     rts
 
 loc_FFCF:                          ; 3F:FFCF
     lda #$0D
-    jsr sub_600D
+    jsr Adpcm_PlayOnCh1
     rts
 
 loc_FFD5:                          ; 3F:FFD5
     lda #$0E
-    jsr sub_601A
+    jsr Adpcm_PlayOnCh2
     rts
 
     .byte $60,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00

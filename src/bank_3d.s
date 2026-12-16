@@ -631,7 +631,7 @@ dat_A419:                          ; 3D:A419
     .byte $0B,$73,$06,$43,$05,$73,$06,$F0,$0F,$01,$FF
 
 sub_A594:                          ; 3D:A594
-    lda $03A1
+    lda ScrollScreen
     beq loc_A59D
     cmp #$21
     bcc loc_A5A8
@@ -658,7 +658,7 @@ sub_A5B0:                          ; 3D:A5B0
     ldy #$00
     lda (ClearPtr),y
     sta BackdropColor
-    jmp sub_3C_801B
+    jmp WritePpuBlock
 
     .byte $02,$12,$38,$10,$02,$38,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
     .byte $02,$16,$10,$00,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10
@@ -2012,7 +2012,7 @@ loc_B2E9:                          ; 3D:B2E9
     sty SleepFrames+1               ; [static]
     lda #$00                        ; [static]
     sec                             ; [static]
-    sbc $03A1                       ; [static]
+    sbc ScrollScreen                ; [static]
     lsr a                           ; [static]
     lsr a                           ; [static]
     lsr a                           ; [static]
@@ -2407,11 +2407,11 @@ sub_B62B:                          ; 3D:B62B
     bne loc_B63D
     jsr sub_B84D
     lda #$01
-    sta $03A1
+    sta ScrollScreen
     lda #$00
-    sta $03A0
+    sta ScrollYPixel
 loc_B63D:                          ; 3D:B63D
-    jsr sub_3C_9FDB
+    jsr Sound_Init
     lda #$FF
     sta $0385
     lda #$08
@@ -2484,9 +2484,9 @@ loc_B6CC:                          ; 3D:B6CC
     lda $07BC
     bne loc_B6E1
     lda #$01
-    sta $03A1
+    sta ScrollScreen
     lda #$00
-    sta $03A0
+    sta ScrollYPixel
 loc_B6E1:                          ; 3D:B6E1
     lda #$00
     ldy #$11
@@ -2632,7 +2632,7 @@ sub_B7D4:                          ; 3D:B7D4
 loc_B7E8:                          ; 3D:B7E8
     lda #$20
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     clc
     lda $88
     adc #$20
@@ -2655,7 +2655,7 @@ loc_B7E8:                          ; 3D:B7E8
 loc_B814:                          ; 3D:B814
     lda #$20
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     clc
     lda $88
     adc #$20
@@ -2710,13 +2710,13 @@ sub_B87A:                          ; 3D:B87A
     ldy #$3F
 loc_B887:                          ; 3D:B887
     lda dat_B9DC,y
-    sta $0300,y
+    sta AttrShadow0,y
     dey
     bpl loc_B887
     ldy #$3F
 loc_B892:                          ; 3D:B892
     lda dat_B9DC,y
-    sta $0340,y
+    sta AttrShadow1,y
     dey
     bpl loc_B892
     lda #$B9
@@ -2729,7 +2729,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$40
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$BA
     sta ClearPtr+1
     lda #$1C
@@ -2740,7 +2740,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$03
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$04
     sta ClearPtr+1
     lda #$4A
@@ -2751,7 +2751,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$06
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$BA
     sta ClearPtr+1
     lda #$22
@@ -2762,7 +2762,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$08
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$07
     sta ClearPtr+1
     lda #$BF
@@ -2773,7 +2773,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$06
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda $0381
     beq loc_B941
     lda #$BA
@@ -2786,7 +2786,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$03
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$04
     sta ClearPtr+1
     lda #$6B
@@ -2797,7 +2797,7 @@ loc_B892:                          ; 3D:B892
     sta $88
     lda #$06
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
 loc_B941:                          ; 3D:B941
     jsr sub_FE2A
     lda #$BA
@@ -2810,7 +2810,7 @@ loc_B941:                          ; 3D:B941
     sta $89
     lda #$00
     sta $88
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$BA
     sta ClearPtr+1
     lda #$2B
@@ -2821,7 +2821,7 @@ loc_B941:                          ; 3D:B941
     sta $88
     lda #$09
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$BA
     sta ClearPtr+1
     lda #$34
@@ -2832,7 +2832,7 @@ loc_B941:                          ; 3D:B941
     sta $88
     lda #$09
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda $07C5
     beq loc_B9A5
     lda #$BA
@@ -2845,7 +2845,7 @@ loc_B941:                          ; 3D:B941
     sta $88
     lda #$08
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
 loc_B9A5:                          ; 3D:B9A5
     lda #$BA
     sta ClearPtr+1
@@ -2857,7 +2857,7 @@ loc_B9A5:                          ; 3D:B9A5
     sta $89
     lda #$09
     sta $88
-    jmp sub_3C_801B
+    jmp WritePpuBlock
 
     .byte $0F,$20,$20,$20,$0F,$20,$29,$09,$0F,$35,$26,$06,$0F,$16,$16,$16
     .byte $0F,$16,$2C,$1C,$0F,$17,$2B,$21,$0F,$15,$28,$35,$0F,$18,$14,$38
@@ -2917,7 +2917,7 @@ sub_BA8B:                          ; 3D:BA8B
     lda #$01
     sta SleepFrames+1
     sta SleepFrames
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     jsr sub_BA86
     jsr sub_BA7B
     inc $DD
@@ -2950,7 +2950,7 @@ sub_BABD:                          ; 3D:BABD
     ldy #$3F
     lda #$00
 loc_BADE:                          ; 3D:BADE
-    sta $0300,y
+    sta AttrShadow0,y
     dey
     bpl loc_BADE
     lda #$B9
@@ -2963,7 +2963,7 @@ loc_BADE:                          ; 3D:BADE
     sta $88
     lda #$40
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda PpuCtrlShadow
     and #$EF
     ora #$08
@@ -3009,7 +3009,7 @@ loc_BB37:                          ; 3D:BB37
     sta $88
     lda #$03
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$04
     sta ClearPtr+1
     lda #$4A
@@ -3020,7 +3020,7 @@ loc_BB37:                          ; 3D:BB37
     sta $88
     lda #$06
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$BC
     sta ClearPtr+1
     lda #$E1
@@ -3031,7 +3031,7 @@ loc_BB37:                          ; 3D:BB37
     sta $88
     lda #$08
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$07
     sta ClearPtr+1
     lda #$BF
@@ -3042,7 +3042,7 @@ loc_BB37:                          ; 3D:BB37
     sta $88
     lda #$06
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda $0381
     beq loc_BBC9
     lda #$BC
@@ -3055,7 +3055,7 @@ loc_BB37:                          ; 3D:BB37
     sta $88
     lda #$03
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$04
     sta ClearPtr+1
     lda #$6B
@@ -3066,7 +3066,7 @@ loc_BB37:                          ; 3D:BB37
     sta $88
     lda #$06
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
 loc_BBC9:                          ; 3D:BBC9
     lda #$BD
     sta $DE
@@ -3143,7 +3143,7 @@ loc_BC18:                          ; 3D:BC18
     sta $88
     lda #$09
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$FF
     sta $0723
     lda #$00
@@ -3178,7 +3178,7 @@ loc_BCA2:                          ; 3D:BCA2
     sta $88
     lda #$08
     sta SleepFrames+1
-    jsr sub_3C_801B
+    jsr WritePpuBlock
     lda #$00
     sta SleepFrames+1
     lda #$80
@@ -3318,7 +3318,7 @@ loc_BDC7:                          ; 3D:BDC7
     sta RowVramAddr
     lda #$23
     sta RowVramAddr+1
-    jsr sub_3C_9FDB
+    jsr Sound_Init
     lda #$01
     sta $072B
     lda #$06

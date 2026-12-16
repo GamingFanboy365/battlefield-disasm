@@ -10,58 +10,57 @@
 ; Power-on only (bank $3A is paged in by Reset when RAM $0FFF != $55).
 ; Writes the VT369 configuration registers $2040-$2049 and friends.
 VT369_InitHardware:                ; 3A:8000
-    jsr sub_3A_8058
-    jsr sub_3A_8011
+    jsr VT369_InitIo
+    jsr VT369_InitLcdRegs
     rts
 
-dat_3A_8007:                       ; 3A:8007
-    .byte $00
-dat_3A_8008:                       ; 3A:8008
-    .byte $F0
-dat_3A_8009:                       ; 3A:8009
-    .byte $00
-dat_3A_800A:                       ; 3A:800A
-    .byte $00
-dat_3A_800B:                       ; 3A:800B
-    .byte $A0
-dat_3A_800C:                       ; 3A:800C
-    .byte $10
-dat_3A_800D:                       ; 3A:800D
-    .byte $FA
-dat_3A_800E:                       ; 3A:800E
-    .byte $FF
-dat_3A_800F:                       ; 3A:800F
-    .byte $68
-dat_3A_8010:                       ; 3A:8010
-    .byte $01
 
-sub_3A_8011:                       ; 3A:8011
-    lda dat_3A_8007
+; Values for the VT369 display registers $2040-$2049, one byte each, in
+; register order (written by VT369_InitLcdRegs).  On the VT369 these set up
+; the LCD output (timing / aperture); $2049 is written last and latches the
+; setting.  Values $00,$F0,$00,$00,$A0,$10,$FA,$FF,$68,$01 select the normal
+; (non-small-LCD) mode in the reference emulator.
+LcdRegValues:                      ; 3A:8007
+    .byte $00,$F0,$00,$00,$A0,$10,$FA,$FF,$68,$01
+
+; Copy LcdRegValues to the VT369 display registers $2040-$2049.
+VT369_InitLcdRegs:                 ; 3A:8011
+    lda LcdRegValues
     sta $2040
-    lda dat_3A_8008
+    lda LcdRegValues+1
     sta $2041
-    lda dat_3A_8009
+    lda LcdRegValues+2
     sta $2042
-    lda dat_3A_800A
+    lda LcdRegValues+3
     sta $2043
-    lda dat_3A_800B
+    lda LcdRegValues+4
     sta $2044
-    lda dat_3A_800C
+    lda LcdRegValues+5
     sta $2045
-    lda dat_3A_800D
+    lda LcdRegValues+6
     sta $2046
-    lda dat_3A_800E
+    lda LcdRegValues+7
     sta $2047
-    lda dat_3A_800F
+    lda LcdRegValues+8
     sta $2048
-    lda dat_3A_8010
+    lda LcdRegValues+9
     sta $2049
     rts
 
-dat_3A_804E:                       ; 3A:804E
+
+; Ten bytes sent through $4189 by VT369_InitIo, two per loop pass (five
+; pairs, perhaps register/value).  The
+; receiving device is not known (an external display/audio controller is
+; likely); the emulator does not model it.
+SerialInitBytes:                   ; 3A:804E
     .byte $05,$57,$00,$0F,$01,$94,$00,$0F,$03,$40
 
-sub_3A_8058:                       ; 3A:8058
+; Power-on I/O setup: GPIO port registers ($4144-$415E, four 8-register
+; ports), $41E4/$41E8, then $4188 = $D0, $9C and the ten SerialInitBytes
+; through the serial data port $4189, waiting for bit 2 of $418A (ready)
+; before every byte.  Meaning of the GPIO values and of the serial device
+; is unknown.
+VT369_InitIo:                      ; 3A:8058
     lda #$F0
     sta VT_4144
     lda #$70
@@ -87,22 +86,22 @@ sub_3A_8058:                       ; 3A:8058
     lda #$9C
     sta VT_4188
     ldy #$00
-loc_3A_8098:                       ; 3A:8098
-    lda VT_418A
+VT369_InitIo_SendPair:             ; 3A:8098
+    lda VT_418A                     ; wait until the serial port is ready (bit 2)
     and #$04
-    beq loc_3A_8098
-    lda dat_3A_804E,y
+    beq VT369_InitIo_SendPair
+    lda SerialInitBytes,y
     sta VT_4189
     iny
 loc_3A_80A6:                       ; 3A:80A6
     lda VT_418A
     and #$04
     beq loc_3A_80A6
-    lda dat_3A_804E,y
+    lda SerialInitBytes,y
     sta VT_4189
     iny
     cpy #$0A
-    bne loc_3A_8098
+    bne VT369_InitIo_SendPair
     rts
 
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00

@@ -1689,9 +1689,9 @@ sub_D598:                          ; 3E:D598
     beq loc_D5CA
 loc_D5C4:                          ; 3E:D5C4
     lda $0435
-    sta $03A1
+    sta ScrollScreen
 loc_D5CA:                          ; 3E:D5CA
-    jsr sub_3C_8000
+    jsr Map_ScrollInScreen
     jsr sub_A594
     lda #$00
     sta ClearPtr+1
@@ -1706,7 +1706,7 @@ loc_D5CA:                          ; 3E:D5CA
     lda #$00
     sta $0433
     sec
-    sbc $03A1
+    sbc ScrollScreen
     lsr a
     lsr a
     lsr a
@@ -1852,11 +1852,11 @@ loc_D6FD:                          ; 3E:D6FD
     beq loc_D71B
     jsr sub_DC7B
     lda #$40
-    sta $03A7
+    sta ScrollDY
     lda #$FF
-    sta $03A8
-    sta $03A9
-    jsr sub_3C_804C
+    sta ScrollDY+1
+    sta ScrollDY+2
+    jsr Scroll_Update
     jsr TaskYield
     jmp loc_D6FD
 
@@ -1868,11 +1868,11 @@ loc_D720:                          ; 3E:D720
     and #$40
     beq loc_D73D
     lda #$40
-    sta $03A7
+    sta ScrollDY
     lda #$FF
-    sta $03A8
-    sta $03A9
-    jsr sub_3C_804C
+    sta ScrollDY+1
+    sta ScrollDY+2
+    jsr Scroll_Update
     jsr TaskYield
     jmp loc_D720
 
@@ -1897,7 +1897,7 @@ loc_D742:                          ; 3E:D742
     jsr TaskYield
     lda #$00
     sta $078C
-    lda $03A1
+    lda ScrollScreen
     lsr a
     lsr a
     and #$3E
@@ -1907,14 +1907,14 @@ loc_D742:                          ; 3E:D742
     iny
     lda dat_E068,y
     sta $D5
-    lda $03A1
+    lda ScrollScreen
     beq loc_D7A6
 loc_D77F:                          ; 3E:D77F
     ldy #$00
     lda ($D4),y
     and #$07
     sta $B0
-    lda $03A1
+    lda ScrollScreen
     and #$07
     sta $B1
     lda $B0
@@ -1937,7 +1937,7 @@ loc_D7A9:                          ; 3E:D7A9
     lda ($D4),y
     and #$07
     sta $B0
-    lda $03A1
+    lda ScrollScreen
     and #$07
     sta $B1
     lda $B0
@@ -1952,7 +1952,7 @@ loc_D7C3:                          ; 3E:D7C3
 loc_D7C6:                          ; 3E:D7C6
     iny
     lda ($D4),y
-    cmp $03A0
+    cmp ScrollYPixel
     bcs loc_D7D1
     jmp loc_D878
 
@@ -2300,10 +2300,10 @@ loc_DA69:                          ; 3E:DA69
     jmp loc_DFD9
 
 loc_DA76:                          ; 3E:DA76
-    lda $03A1
+    lda ScrollScreen
     and #$07
     bne loc_DAB4
-    lda $03A0                       ; [static]
+    lda ScrollYPixel                ; [static]
     cmp #$81                        ; [static]
     bcs loc_DAB4                    ; [static]
     cmp #$71                        ; [static]
@@ -2328,7 +2328,7 @@ loc_DAA0:                          ; 3E:DAA0
     bcs loc_DAB4                    ; [static]
 loc_DAA7:                          ; 3E:DAA7
     jsr sub_DC55                    ; [static]
-    lda $03A0                       ; [static]
+    lda ScrollYPixel                ; [static]
     cmp #$61                        ; [static]
     bcs loc_DAB4                    ; [static]
     jmp loc_DC96                    ; [static]
@@ -2438,7 +2438,7 @@ loc_DB66:                          ; 3E:DB66
 loc_DB71:                          ; 3E:DB71
     ldy #$00
 loc_DB73:                          ; 3E:DB73
-    lda $03A1
+    lda ScrollScreen
     cmp dat_DC51,y
     beq loc_DB83
     iny
@@ -2460,7 +2460,7 @@ loc_DB8A:                          ; 3E:DB8A
     jsr sub_DC8B                    ; [static]
 loc_DB9A:                          ; 3E:DB9A
     jsr sub_DC55                    ; [static]
-    lda $03A0                       ; [static]
+    lda ScrollYPixel                ; [static]
     cmp #$90                        ; [static]
     bcc loc_DBA7                    ; [static]
     jmp loc_DC3B                    ; [static]
@@ -2495,25 +2495,25 @@ loc_DBE4:                          ; 3E:DBE4
     and #$01                        ; [static]
     bne loc_DC05                    ; [static]
     lda #$FF                        ; [static]
-    sta $03A8                       ; [static]
-    sta $03A9                       ; [static]
-    jsr sub_3C_804C                 ; [static]
+    sta ScrollDY+1                  ; [static]
+    sta ScrollDY+2                  ; [static]
+    jsr Scroll_Update               ; [static]
     lda #$08                        ; [static]
     sta $0519                       ; [static]
-    lda $03A0                       ; [static]
+    lda ScrollYPixel                ; [static]
     cmp #$E8                        ; [static]
     bcs loc_DC25                    ; [static]
     jmp loc_DC28                    ; [static]
 
 loc_DC05:                          ; 3E:DC05
     lda #$01                        ; [static]
-    sta $03A8                       ; [static]
+    sta ScrollDY+1                  ; [static]
     lda #$00                        ; [static]
-    sta $03A9                       ; [static]
-    jsr sub_3C_804C                 ; [static]
+    sta ScrollDY+2                  ; [static]
+    jsr Scroll_Update               ; [static]
     lda #$00                        ; [static]
     sta $0519                       ; [static]
-    lda $03A0                       ; [static]
+    lda ScrollYPixel                ; [static]
     cmp #$E8                        ; [static]
     bcs loc_DC28                    ; [static]
     cmp #$30                        ; [static]
@@ -2532,11 +2532,11 @@ loc_DC28:                          ; 3E:DC28
     .byte $A9,$FF,$8D,$8D,$07
 loc_DC3B:                          ; 3E:DC3B
     lda #$40
-    sta $03A7
+    sta ScrollDY
     lda #$FF
-    sta $03A8
-    sta $03A9
-    jsr sub_3C_804C
+    sta ScrollDY+1
+    sta ScrollDY+2
+    jsr Scroll_Update
     jsr TaskYield
     jmp loc_D7A9
 
@@ -2646,11 +2646,11 @@ loc_DFD9:                          ; 3E:DFD9
     inc $0437
     lda #$00
     sta $078D
-    jsr sub_3C_9FDB
+    jsr Sound_Init
     jsr TaskYield
     lda #$00
     sec
-    sbc $03A1
+    sbc ScrollScreen
     sta SleepFrames
     and #$07
     beq loc_DFFB

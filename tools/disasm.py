@@ -184,10 +184,12 @@ class Disasm:
             o = self.resolve(vb, v)
             if o is not None:
                 seeds.append((o, False))
+        self.forced = set()
         for item in self.ann.get('label', []):
             if item.get('type') in ('sub', 'loc', 'code'):
                 b, c = parse_addr(item['addr'])
                 seeds.append((self.off(b, c), False))
+                self.forced.add(self.off(b, c))
         for item in self.ann.get('jumptable', []):
             b, c = parse_addr(item['addr'])
             s = self.off(b, c)
@@ -227,7 +229,9 @@ class Disasm:
         work = self.code_seeds()
         while work:
             o, executed = work.pop()
-            fallthrough = False
+            # an annotated entry point overrides a data flag on its first byte (the 6502
+            # dummy-reads the byte after rts/rti/jmp, which the CDL logs as data)
+            fallthrough = o in self.forced
             while True:
                 if o in self.istart or self.bank_of(o) not in CODE_BANKS:
                     break

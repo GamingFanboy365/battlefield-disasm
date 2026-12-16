@@ -7,51 +7,90 @@
 .segment "BANK_3B"
 
 
-sub_6000:                          ; 3B:6000
+; Play ADPCM sample A (index into SampleTable) on sample channel 0 at full
+; volume ($7F).  Called by Reset (sample 4 at power-on) and by the sound-
+; number -> sample dispatcher at 3F:FF74, which uses channel 0 for most
+; samples and channels 1-3 for a few short effects.
+Adpcm_PlayOnCh0:                   ; 3B:6000
     ldx #$00
-    jsr sub_604C
+    jsr Adpcm_StartSample
     ldx #$00
     lda #$7F
-    jsr sub_6131
+    jsr Adpcm_SetVolume
     rts
 
 
-sub_600D:                          ; 3B:600D
+; Play ADPCM sample A on channel 1 at full volume.
+Adpcm_PlayOnCh1:                   ; 3B:600D
     ldx #$01
-    jsr sub_604C
+    jsr Adpcm_StartSample
     ldx #$01
     lda #$7F
-    jsr sub_6131
+    jsr Adpcm_SetVolume
     rts
 
 
-sub_601A:                          ; 3B:601A
+; Play ADPCM sample A on channel 2 at full volume.
+Adpcm_PlayOnCh2:                   ; 3B:601A
     ldx #$02
-    jsr sub_604C
+    jsr Adpcm_StartSample
     ldx #$02
     lda #$7F
-    jsr sub_6131
+    jsr Adpcm_SetVolume
     rts
 
 
-sub_6027:                          ; 3B:6027
+; Play ADPCM sample A on channel 3 at full volume.
+Adpcm_PlayOnCh3:                   ; 3B:6027
     ldx #$03
-    jsr sub_604C
+    jsr Adpcm_StartSample
     ldx #$03
     lda #$7F
-    jsr sub_6131
+    jsr Adpcm_SetVolume
     rts
 
-    .byte $A2,$00,$20,$BA,$60,$60,$A2,$01,$20,$BA,$60,$60,$A2,$02,$20,$BA
-    .byte $60,$60,$A2,$03,$20,$BA,$60,$60
 
-sub_604C:                          ; 3B:604C
+; Stop sample channel 0.  This and the next three wrappers are never called
+; (no reference anywhere in the program).
+Adpcm_StopCh0:                     ; 3B:6034
+    ldx #$00                        ; [static]
+    jsr Adpcm_StopChannel           ; [static]
+    rts                             ; [static]
+
+
+Adpcm_StopCh1:                     ; 3B:603A
+    ldx #$01                        ; [static]
+    jsr Adpcm_StopChannel           ; [static]
+    rts                             ; [static]
+
+
+Adpcm_StopCh2:                     ; 3B:6040
+    ldx #$02                        ; [static]
+    jsr Adpcm_StopChannel           ; [static]
+    rts                             ; [static]
+
+
+Adpcm_StopCh3:                     ; 3B:6046
+    ldx #$03                        ; [static]
+    jsr Adpcm_StopChannel           ; [static]
+    rts                             ; [static]
+
+
+; Start sample A on channel X (0-3).
+; Waits for the next sound-CPU timer tick (SndTickCount changes), then sets
+; the channel's current and restart ROM address from SampleTable[A], clears
+; its decoder history, sets the nibble position to $30 (= fetch a new frame
+; header first) and copies the table's loop flag to SndChLoop.  Finally
+; raises the channel's bit in SndStartMask and spins until the sound CPU
+; reports the channel active in SndActiveMask, then drops the request bit.
+; Clobbers A, X, Y.
+Adpcm_StartSample:                 ; 3B:604C
     pha
-    lda $48F6
-loc_6050:                          ; 3B:6050
+    lda SndTickCount
+Adpcm_StartSample_WaitTick:        ; 3B:6050
     nop
-    cmp $48F6
-    beq loc_6050
+    cmp SndTickCount
+    beq Adpcm_StartSample_WaitTick
     lda #$00
     sta $484F
     pla
@@ -65,85 +104,118 @@ loc_6050:                          ; 3B:6050
     asl a
     asl a
     tax
-    lda dat_6187,y
-    sta $4830,x
-    sta $4860,x
+    lda SampleTable,y
+    sta SndChAddr,x
+    sta SndChStart,x
     iny
-    lda dat_6187,y
-    sta $4831,x
-    sta $4861,x
+    lda SampleTable,y
+    sta SndChAddr+1,x
+    sta SndChStart+1,x
     iny
-    lda dat_6187,y
-    sta $4832,x
-    sta $4862,x
+    lda SampleTable,y
+    sta SndChAddr+2,x
+    sta SndChStart+2,x
     txa
     asl a
     tax
     lda #$00
-    sta $4803,x
-    sta $4804,x
+    sta SndChPrevOut,x
+    sta SndChOut,x
     lda #$30
-    sta $4805,x
+    sta SndChNibblePos,x
     pla
     tax
-    lda dat_6189,y
-    sta $48FC,x
-    lda $4828,x
+    lda SampleTable+2,y
+    sta SndChLoop,x
+    lda SndChBit,x
     pha
-    ora $484C
-    sta $484C
-loc_60A5:                          ; 3B:60A5
-    lda $484C
-    and $484D
-    and $4828,x
-    beq loc_60A5
+    ora SndStartMask
+    sta SndStartMask
+Adpcm_StartSample_Wait:            ; 3B:60A5
+    lda SndStartMask
+    and SndActiveMask
+    and SndChBit,x
+    beq Adpcm_StartSample_Wait
     pla
     eor #$0F
-    and $484C
-    sta $484C
+    and SndStartMask
+    sta SndStartMask
     rts
 
-    .byte $A9,$00,$9D,$FC,$48,$BD,$28,$48,$48,$0D,$4E,$48,$8D,$4E,$48,$AD
-    .byte $4D,$48,$3D,$28,$48,$D0,$F8,$68,$49,$0F,$2D,$4E,$48,$8D,$4E,$48
-    .byte $60,$BD,$28,$48,$2D,$4D,$48,$60
 
-sub_60E2:                          ; 3B:60E2
+; Stop channel X: clear its loop flag, raise its bit in SndStopMask, wait
+; until the sound CPU drops it from SndActiveMask, then clear the request.
+; Only reached from the unused Adpcm_StopChN wrappers.
+Adpcm_StopChannel:                 ; 3B:60BA
+    lda #$00                        ; [static]
+    sta SndChLoop,x                 ; [static]
+    lda SndChBit,x                  ; [static]
+    pha                             ; [static]
+    ora SndStopMask                 ; [static]
+    sta SndStopMask                 ; [static]
+loc_60C9:                          ; 3B:60C9
+    lda SndActiveMask               ; [static]
+    and SndChBit,x                  ; [static]
+    bne loc_60C9                    ; [static]
+    pla                             ; [static]
+    eor #$0F                        ; [static]
+    and SndStopMask                 ; [static]
+    sta SndStopMask                 ; [static]
+    rts                             ; [static]
+
+
+; A = non-zero if channel X is playing (SndChBit[X] & SndActiveMask).
+; Never called.
+Adpcm_IsPlaying:                   ; 3B:60DB
+    lda SndChBit,x                  ; [static]
+    and SndActiveMask               ; [static]
+    rts                             ; [static]
+
+
+; Set up and (re)start the sound CPU.  Called by Reset on every boot.
+; Sets the sample timer period to $FAC2 (about 4 kHz per nibble in the
+; reference emulator's timer model), clears the request/active masks and
+; the per-channel outputs, fills SndChBit with 1,2,4..$80, uploads the sound
+; program with Adpcm_UploadProgram and finally writes $0D to $4162, which
+; resets the sound CPU so that it boots from SndCpuLoader.
+Adpcm_Init:                        ; 3B:60E2
     lda #$FA
-    sta $483F
+    sta SndTimerHi
     lda #$C2
-    sta $483B
+    sta SndTimerLo
     lda #$04
-    sta $2102
+    sta $2102                       ; main-CPU $2102: probably meant for the sound CPU's timer control ($2102 there); no known effect here
     lda #$00
-    sta $484C
-    sta $484D
+    sta SndStartMask
+    sta SndActiveMask
     sta $4837
-    sta $4820
-    sta $4821
-    sta $4822
-    sta $4823
-    sta $4824
-    sta $4825
-    sta $4826
-    sta $4827
-    sta $484E
+    sta SndOutCh0
+    sta SndOutCh0+1
+    sta SndOutCh1
+    sta SndOutCh1+1
+    sta SndOutCh2
+    sta SndOutCh2+1
+    sta SndOutCh3
+    sta SndOutCh3+1
+    sta SndStopMask
     sta $4854
     ldx #$00
     sec
     lda #$00
-loc_611F:                          ; 3B:611F
+Adpcm_Init_BitLoop:                ; 3B:611F
     rol a
-    sta $4828,x
+    sta SndChBit,x
     inx
     cpx #$08
-    bne loc_611F
-    jsr sub_6142
+    bne Adpcm_Init_BitLoop
+    jsr Adpcm_UploadProgram
     lda #$0D
-    sta VT_4162
+    sta VT_4162                     ; start the sound CPU
     rts
 
 
-sub_6131:                          ; 3B:6131
+; Set the volume of channel X to A ($00-$7F).
+Adpcm_SetVolume:                   ; 3B:6131
     tay
     txa
     asl a
@@ -151,22 +223,31 @@ sub_6131:                          ; 3B:6131
     asl a
     tax
     tya
-    sta $4802,x
+    sta SndChVolume,x
     rts
 
+
+; Six stray bytes ($03,$0B,$A2,$03,$FF,$A1), never referenced; not valid
+; code for either CPU.
     .byte $03,$0B,$A2,$03,$FF,$A1
 
-sub_6142:                          ; 3B:6142
+; Copy the sound-CPU program into the shared RAM window:
+; SndProgram (1 KiB) -> $4900-$4CFF (sound CPU $1900-$1CFF),
+; SndCpuLoader -> $4F60 (sound CPU $1F60); $A0 bytes are copied, so the first
+; $80 bytes of SndProgram land at $4F80-$4FFF too (harmless; the vectors
+; are written over the end),
+; SndCpuVectors (12 bytes) -> $4FF4-$4FFF (sound CPU $1FF4-$1FFF).
+Adpcm_UploadProgram:               ; 3B:6142
     ldx #$00
     ldy #$00
 loc_6146:                          ; 3B:6146
-    lda dat_622B,y
-    sta $4900,x
-    lda dat_632B,y
+    lda SndProgram,y
+    sta SndProgramBuf,x
+    lda SndCpu_TimerIrq+96,y        ; SndProgram+$100
     sta $4A00,x
-    lda dat_642B,y
+    lda SndCpu_TimerIrq+352,y       ; SndProgram+$200
     sta $4B00,x
-    lda dat_652B,y
+    lda SndCpu_Init+10,y            ; SndProgram+$300
     sta $4C00,x
     inx
     iny
@@ -174,8 +255,8 @@ loc_6146:                          ; 3B:6146
     ldx #$00
     ldy #$00
 loc_6166:                          ; 3B:6166
-    lda dat_620B,y
-    sta $4F60,x
+    lda SndCpuLoader,y
+    sta SndLoaderBuf,x
     inx
     iny
     cpx #$A0
@@ -183,49 +264,130 @@ loc_6166:                          ; 3B:6166
     ldx #$00
     ldy #$00
 loc_6176:                          ; 3B:6176
-    lda dat_61FF,y
-    sta $4FF4,x
+    lda SndCpuVectors,y
+    sta SndVectorBuf,x
     inx
     iny
     cpx #$0C
     bne loc_6176
     rts
 
-    .byte $AD,$54,$48,$60
-dat_6187:                          ; 3B:6187
-    .byte $00,$00
-dat_6189:                          ; 3B:6189
-    .byte $08,$00,$00,$00,$00,$00,$BB,$13,$08,$00,$01,$00,$00,$00,$9C,$8D
-    .byte $08,$00,$01,$00,$00,$00,$12,$1D,$09,$00,$00,$00,$00,$00,$55,$8F
-    .byte $09,$00,$00,$00,$00,$00,$9C,$11,$0A,$00,$00,$00,$00,$00,$89,$89
-    .byte $0A,$00,$00,$00,$00,$00,$F6,$A9,$0A,$00,$00,$00,$00,$00,$58,$D0
-    .byte $0A,$00,$01,$00,$00,$00,$DD,$1E,$0B,$00,$00,$00,$00,$00,$F5,$2F
-    .byte $0B,$00,$00,$00,$00,$00,$DC,$76,$0B,$00,$00,$00,$00,$00,$AF,$B8
-    .byte $0B,$00,$00,$00,$00,$00,$37,$C8,$0B,$00,$00,$00,$00,$00,$DC,$CE
-    .byte $0B,$00,$00,$00,$00,$00
-dat_61FF:                          ; 3B:61FF
-    .byte $F4,$04,$F4,$04,$A0,$02,$F4,$04,$60,$1F,$F4,$04
-dat_620B:                          ; 3B:620B
+
+; lda $4854 / rts: unreferenced getter.  $4854 (sound CPU $1854) is cleared
+; by Adpcm_Init but never used by the sound program.
+    lda $4854                       ; [static]
+    rts                             ; [static]
+
+
+; ADPCM samples, 8 bytes each: ROM address (24-bit, lo/mid/hi), 0, loop flag
+; (1 = restart when the end is reached), 0, 0, 0.  A sample is a run of
+; 25-byte frames (a header byte then 24 bytes = 48 nibbles); a header byte of
+; $FF ends it.  The samples sit back to back from $80000 to $BD3D7 (the rest
+; of $80000-$BFFFF is zero), so this table covers all sample data.
+; Lengths are frames x 48 nibbles; seconds at the ~4 kHz timer rate.
+; Sound number = request number of the APU sound engine (3D), dispatched by
+; 3F:FF74 with A = number*2.
+;   id ROM            bytes  loop  ch  sound#  seen in recorded play
+;    0 $80000-$813BA   5050   -    0   $03    no (only static code requests $03)
+;    1 $813BB-$88D9B  31200  yes   0   $06    yes (~15 s, stage music?)
+;    2 $88D9C-$91D11  36725  yes   0   $07    yes (~17.6 s)
+;    3 $91D12-$98F54  29250   -    0   $08    yes
+;    4 $98F55-$A119B  33350   -    0   $09    yes, also played by Reset
+;    5 $A119C-$A8988  30700   -    0   $0A    yes
+;    6 $A8989-$AA9F5   8300   -    0   $0C    NO: sound $0C is never requested
+;    7 $AA9F6-$AD057   9825   -    0   $0D    NO: sound $0D is never requested
+;    8 $AD058-$B1EDC  20100  yes   0   $16    yes
+;    9 $B1EDD-$B2FF4   4375   -    1   $0F    no (only static code requests $0F)
+;   10 $B2FF5-$B76DB  18150   -    2   $11    yes
+;   11 $B76DC-$BB8AE  16850   -    3   $12    yes
+;   12 $BB8AF-$BC836   3975   -    3   $13    yes
+;   13 $BC837-$BCEDB   1700   -    1   $14    yes
+;   14 $BCEDC-$BD3D7   1275   -    2   $15    yes
+SampleTable:                       ; 3B:6187
+    .byte $00,$00,$08,$00,$00,$00,$00,$00
+    .byte $BB,$13,$08,$00,$01,$00,$00,$00
+    .byte $9C,$8D,$08,$00,$01,$00,$00,$00
+    .byte $12,$1D,$09,$00,$00,$00,$00,$00
+    .byte $55,$8F,$09,$00,$00,$00,$00,$00
+    .byte $9C,$11,$0A,$00,$00,$00,$00,$00
+    .byte $89,$89,$0A,$00,$00,$00,$00,$00
+    .byte $F6,$A9,$0A,$00,$00,$00,$00,$00
+    .byte $58,$D0,$0A,$00,$01,$00,$00,$00
+    .byte $DD,$1E,$0B,$00,$00,$00,$00,$00
+    .byte $F5,$2F,$0B,$00,$00,$00,$00,$00
+    .byte $DC,$76,$0B,$00,$00,$00,$00,$00
+    .byte $AF,$B8,$0B,$00,$00,$00,$00,$00
+    .byte $37,$C8,$0B,$00,$00,$00,$00,$00
+    .byte $DC,$CE,$0B,$00,$00,$00,$00,$00
+
+; Copied to sound CPU $1FF4-$1FFF.  The sound CPU takes its timer IRQ from
+; $1FF8 ($02A0 = SndCpu_TimerIrq) and its reset from $1FFC ($1F60 =
+; SndCpuLoader); every other vector points at $04F4 (nop / rti).
+SndCpuVectors:                     ; 3B:61FF
+    .word $04F4
+    .word $04F4
+    .word $02A0
+    .word $04F4
+    .word $1F60
+    .word $04F4
+
+; Sound-CPU code, runs at sound $1F60 (its reset vector):
+;   copy $1900-$1CFF (the uploaded SndProgram) to $0200-$05FF, jmp $04F6
+SndCpuLoader:                      ; 3B:620B
     .byte $A2,$00,$BD,$00,$19,$9D,$00,$02,$BD,$00,$1A,$9D,$00,$03,$BD,$00
     .byte $1B,$9D,$00,$04,$BD,$00,$1C,$9D,$00,$05,$E8,$D0,$E5,$4C,$F6,$04
-dat_622B:                          ; 3B:622B
+
+; Sound-CPU program, 1 KiB, runs at sound $0200-$05FF.  (Not main-CPU code:
+; the sound CPU has extra opcodes: $5A = A->data bank, $7A = data bank->A,
+; $62 = ADX abs, $C2/$D2 = PHX/PHY, $3C/$34 = PLX/PLY, $A7 = LDA [zp],y
+; from ROM through the data bank.)  Sound-CPU addresses $18xx below are
+; $48xx for the main CPU.
+; $0200/$0228/$0250/$0278 (this block and the next three): fetch for
+; channel 0-3: read 2 bytes at the channel's 24-bit ROM address
+; ($1830+ch*4) and advance it by X; return byte 0 in X, byte 1 in A.
+SndProgram:                        ; 3B:622B
     .byte $AD,$30,$18,$85,$80,$18,$62,$30,$18,$8E,$30,$18,$AD,$31,$18,$85
     .byte $81,$69,$00,$8D,$31,$18,$AD,$32,$18,$5A,$69,$00,$8D,$32,$18,$A0
-    .byte $00,$A7,$80,$AA,$C8,$A7,$80,$60,$AD,$34,$18,$85,$80,$18,$62,$34
-    .byte $18,$8E,$34,$18,$AD,$35,$18,$85,$81,$69,$00,$8D,$35,$18,$AD,$36
-    .byte $18,$5A,$69,$00,$8D,$36,$18,$A0,$00,$A7,$80,$AA,$C8,$A7,$80,$60
+    .byte $00,$A7,$80,$AA,$C8,$A7,$80,$60
+
+; Sound $0228: fetch for channel 1.
+SndCpu_FetchCh1:                   ; 3B:6253
+    .byte $AD,$34,$18,$85,$80,$18,$62,$34,$18,$8E,$34,$18,$AD,$35,$18,$85
+    .byte $81,$69,$00,$8D,$35,$18,$AD,$36,$18,$5A,$69,$00,$8D,$36,$18,$A0
+    .byte $00,$A7,$80,$AA,$C8,$A7,$80,$60
+
+; Sound $0250: fetch for channel 2.
+SndCpu_FetchCh2:                   ; 3B:627B
     .byte $AD,$38,$18,$85,$80,$18,$62,$38,$18,$8E,$38,$18,$AD,$39,$18,$85
     .byte $81,$69,$00,$8D,$39,$18,$AD,$3A,$18,$5A,$69,$00,$8D,$3A,$18,$A0
-    .byte $00,$A7,$80,$AA,$C8,$A7,$80,$60,$AD,$3C,$18,$85,$80,$18,$62,$3C
-    .byte $18,$8E,$3C,$18,$AD,$3D,$18,$85,$81,$69,$00,$8D,$3D,$18,$AD,$3E
-    .byte $18,$5A,$69,$00,$8D,$3E,$18,$A0,$00,$A7,$80,$AA,$C8,$A7,$80,$60
+    .byte $00,$A7,$80,$AA,$C8,$A7,$80,$60
+
+; Sound $0278: fetch for channel 3.
+SndCpu_FetchCh3:                   ; 3B:62A3
+    .byte $AD,$3C,$18,$85,$80,$18,$62,$3C,$18,$8E,$3C,$18,$AD,$3D,$18,$85
+    .byte $81,$69,$00,$8D,$3D,$18,$AD,$3E,$18,$5A,$69,$00,$8D,$3E,$18,$A0
+    .byte $00,$A7,$80,$AA,$C8,$A7,$80,$60
+
+; Sound $02A0: timer IRQ, one ADPCM nibble per active channel per tick.
+; - new start requests (bits that rose in $184C since the last tick) are
+;   added to the active mask $184D
+; - per channel 0-3 (sections at $02C5, $0327, $0389, $03EB): if its stop
+;   bit is set in $184E it is dropped from $184D; at nibble position $30 a
+;   new frame is fetched (header + first data byte; header $FF = end of
+;   sample, channel dropped), at other even positions one data byte; then
+;   the hardware ADPCM decoder ($2400/$2401 = address of the channel's
+;   8-byte state at $1800+ch*8, $2404 busy, $2402/$2403 result) produces
+;   the 16-bit output, stored at $1820+ch*2 (0 if $18F7+ch is non-zero)
+; - $044D: mix: average of the four outputs' high bytes, x4 with clipping,
+;   to the DACs $2800-$2803 (silence if $18FB is non-zero)
+; - acknowledge the timer ($2103) and increment the tick counter $18F6
+SndCpu_TimerIrq:                   ; 3B:62CB
     .byte $48,$C2,$D2,$7A,$48,$AD,$4C,$18,$8D,$46,$18,$4D,$44,$18,$2D,$46
     .byte $18,$0D,$4D,$18,$8D,$4D,$18,$AC,$46,$18,$8C,$44,$18,$8D,$46,$18
     .byte $A9,$98,$8D,$00,$24,$4E,$46,$18,$90,$5D,$AD,$4E,$18,$29,$01,$D0
     .byte $10,$AD,$05,$18,$C9,$30,$D0,$1D,$A2,$02,$20,$00,$02,$E0,$FF,$D0
     .byte $0B,$A9,$0E,$2D,$4D,$18,$8D,$4D,$18,$4C,$27,$03,$8E,$00,$18,$8D
     .byte $01,$18,$4C,$01,$03,$29,$01,$D0,$08,$A2,$01,$20,$00,$02,$8E,$01
-dat_632B:                          ; 3B:632B
     .byte $18,$A9,$00,$8D,$01,$24,$AD,$04,$24,$D0,$FB,$AD,$F7,$18,$D0,$0F
     .byte $AD,$02,$24,$8D,$21,$18,$AD,$03,$24,$8D,$20,$18,$4C,$27,$03,$A9
     .byte $00,$8D,$21,$18,$8D,$20,$18,$4E,$46,$18,$90,$5D,$AD,$4E,$18,$29
@@ -242,40 +404,63 @@ dat_632B:                          ; 3B:632B
     .byte $F9,$18,$D0,$0F,$AD,$02,$24,$8D,$25,$18,$AD,$03,$24,$8D,$24,$18
     .byte $4C,$EB,$03,$A9,$00,$8D,$25,$18,$8D,$24,$18,$4E,$46,$18,$90,$5D
     .byte $AD,$4E,$18,$29,$08,$D0,$10,$AD,$1D,$18,$C9,$30,$D0,$1D,$A2,$02
-dat_642B:                          ; 3B:642B
     .byte $20,$78,$02,$E0,$FF,$D0,$0B,$A9,$07,$2D,$4D,$18,$8D,$4D,$18,$4C
     .byte $4D,$04,$8E,$18,$18,$8D,$19,$18,$4C,$27,$04,$29,$01,$D0,$08,$A2
     .byte $01,$20,$78,$02,$8E,$19,$18,$A9,$18,$8D,$01,$24,$AD,$04,$24,$D0
     .byte $FB,$AD,$FA,$18,$D0,$0F,$AD,$02,$24,$8D,$27,$18,$AD,$03,$24,$8D
-    .byte $26,$18,$4C,$4D,$04,$A9,$00,$8D,$27,$18,$8D,$26,$18,$A9,$00,$8D
-    .byte $37,$18,$A9,$20,$85,$80,$A9,$18,$85,$81,$A0,$00,$C8,$B1,$80,$49
-    .byte $80,$18,$6D,$41,$18,$8D,$41,$18,$C8,$90,$03,$EE,$40,$18,$C0,$08
-    .byte $D0,$EA,$4E,$40,$18,$6E,$41,$18,$6E,$42,$18,$4E,$40,$18,$6E,$41
-    .byte $18,$6E,$42,$18,$AD,$41,$18,$49,$80,$8D,$41,$18,$AD,$FB,$18,$D0
-    .byte $3C,$AD,$41,$18,$10,$17,$0E,$42,$18,$2E,$41,$18,$10,$08,$0E,$42
-    .byte $18,$2E,$41,$18,$30,$1E,$A9,$80,$A2,$00,$4C,$CA,$04,$0E,$42,$18
-    .byte $2E,$41,$18,$30,$08,$0E,$42,$18,$2E,$41,$18,$10,$07,$A9,$7F,$A2
-    .byte $FF,$4C,$CA,$04,$AD,$41,$18,$AE,$42,$18,$4C,$D1,$04,$A9,$00,$A2
-    .byte $00,$8D,$00,$28,$8E,$01,$28,$8D,$02,$28,$8E,$03,$28,$A9,$00,$8D
-    .byte $40,$18,$8D,$41,$18,$8D,$42,$18,$8D,$03,$21,$EE,$F6,$18,$68,$5A
-    .byte $3C,$34,$68,$40,$EA,$40,$A9,$00,$A2,$00,$95,$00,$9D,$00,$19,$9D
-dat_652B:                          ; 3B:652B
-    .byte $00,$1A,$9D,$00,$1B,$9D,$00,$1C,$E8,$D0,$EF,$A9,$00,$8D,$FC,$18
-    .byte $8D,$FD,$18,$8D,$FE,$18,$8D,$FF,$18,$8D,$F7,$18,$8D,$F8,$18,$8D
-    .byte $F9,$18,$8D,$FA,$18,$8D,$FB,$18,$8D,$04,$22,$8D,$07,$22,$8D,$20
-    .byte $18,$8D,$21,$18,$8D,$22,$18,$8D,$23,$18,$8D,$24,$18,$8D,$25,$18
-    .byte $8D,$43,$18,$8D,$26,$18,$8D,$44,$18,$8D,$27,$18,$A9,$18,$8D,$05
-    .byte $22,$A9,$00,$8D,$00,$28,$8D,$01,$28,$8D,$02,$28,$8D,$03,$28,$AD
-    .byte $3B,$18,$8D,$00,$21,$AD,$3F,$18,$8D,$01,$21,$8D,$03,$21,$A9,$03
-    .byte $8D,$02,$21,$58,$A2,$00,$AD,$F6,$18,$EA,$CD,$F6,$18,$F0,$FA,$A2
-    .byte $00,$BD,$FC,$18,$29,$01,$D0,$08,$E8,$E0,$04,$90,$F4,$4C,$C2,$05
-    .byte $AD,$4D,$18,$3D,$28,$18,$D0,$F0,$8A,$0A,$0A,$A8,$B9,$60,$18,$99
-    .byte $30,$18,$B9,$61,$18,$99,$31,$18,$B9,$62,$18,$99,$32,$18,$98,$0A
-    .byte $A8,$A9,$30,$99,$05,$48,$AD,$4D,$18,$1D,$28,$18,$8D,$4D,$18,$4C
-    .byte $88,$05,$4C,$76,$05,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+    .byte $26,$18,$4C,$4D,$04,$A9,$00,$8D,$27,$18,$8D,$26,$18
+
+; Sound $044D (end of SndCpu_TimerIrq): mix the four channels, write the
+; DACs, acknowledge the timer, count the tick, restore registers, rti.
+SndCpu_Mix:                        ; 3B:6478
+    .byte $A9,$00,$8D,$37,$18,$A9,$20,$85,$80,$A9,$18,$85,$81,$A0,$00,$C8
+    .byte $B1,$80,$49,$80,$18,$6D,$41,$18,$8D,$41,$18,$C8,$90,$03,$EE,$40
+    .byte $18,$C0,$08,$D0,$EA,$4E,$40,$18,$6E,$41,$18,$6E,$42,$18,$4E,$40
+    .byte $18,$6E,$41,$18,$6E,$42,$18,$AD,$41,$18,$49,$80,$8D,$41,$18,$AD
+    .byte $FB,$18,$D0,$3C,$AD,$41,$18,$10,$17,$0E,$42,$18,$2E,$41,$18,$10
+    .byte $08,$0E,$42,$18,$2E,$41,$18,$30,$1E,$A9,$80,$A2,$00,$4C,$CA,$04
+    .byte $0E,$42,$18,$2E,$41,$18,$30,$08,$0E,$42,$18,$2E,$41,$18,$10,$07
+    .byte $A9,$7F,$A2,$FF,$4C,$CA,$04,$AD,$41,$18,$AE,$42,$18,$4C,$D1,$04
+    .byte $A9,$00,$A2,$00,$8D,$00,$28,$8E,$01,$28,$8D,$02,$28,$8E,$03,$28
+    .byte $A9,$00,$8D,$40,$18,$8D,$41,$18,$8D,$42,$18,$8D,$03,$21,$EE,$F6
+    .byte $18,$68,$5A,$3C,$34,$68,$40
+
+; Sound $04F4: nop / rti (unused interrupt vectors).
+SndCpu_NullIrq:                    ; 3B:651F
+    .byte $EA,$40
+
+; Sound $04F6, entered from SndCpuLoader: clear zero page and $1900-$1CFF
+; (the upload buffer), loop flags $18FC-$18FF, mutes $18F7-$18FB, outputs,
+; DACs; timer period from $183B/$183F; enable the timer IRQ ($2102 = 3), cli.
+SndCpu_Init:                       ; 3B:6521
+    .byte $A9,$00,$A2,$00,$95,$00,$9D,$00,$19,$9D,$00,$1A,$9D,$00,$1B,$9D
+    .byte $00,$1C,$E8,$D0,$EF,$A9,$00,$8D,$FC,$18,$8D,$FD,$18,$8D,$FE,$18
+    .byte $8D,$FF,$18,$8D,$F7,$18,$8D,$F8,$18,$8D,$F9,$18,$8D,$FA,$18,$8D
+    .byte $FB,$18,$8D,$04,$22,$8D,$07,$22,$8D,$20,$18,$8D,$21,$18,$8D,$22
+    .byte $18,$8D,$23,$18,$8D,$24,$18,$8D,$25,$18,$8D,$43,$18,$8D,$26,$18
+    .byte $8D,$44,$18,$8D,$27,$18,$A9,$18,$8D,$05,$22,$A9,$00,$8D,$00,$28
+    .byte $8D,$01,$28,$8D,$02,$28,$8D,$03,$28,$AD,$3B,$18,$8D,$00,$21,$AD
+    .byte $3F,$18,$8D,$01,$21,$8D,$03,$21,$A9,$03,$8D,$02,$21,$58
+
+; Sound $0574: once per tick, every channel that has its loop flag
+; ($18FC+ch bit 0) set and is no longer active is restarted from its start
+; address ($1860+ch*4) and set active again.  Bug: the nibble position is
+; written to $4805+ch*8 instead of $1805+ch*8 (harmless: it is already $30
+; when a sample ends).
+SndCpu_MainLoop:                   ; 3B:659F
+    .byte $A2,$00,$AD,$F6,$18,$EA,$CD,$F6,$18,$F0,$FA,$A2,$00,$BD,$FC,$18
+    .byte $29,$01,$D0,$08,$E8,$E0,$04,$90,$F4,$4C,$C2,$05,$AD,$4D,$18,$3D
+    .byte $28,$18,$D0,$F0,$8A,$0A,$0A,$A8,$B9,$60,$18,$99,$30,$18,$B9,$61
+    .byte $18,$99,$31,$18,$B9,$62,$18,$99,$32,$18,$98,$0A,$A8,$A9,$30,$99
+    .byte $05,$48,$AD,$4D,$18,$1D,$28,$18,$8D,$4D,$18,$4C,$88,$05,$4C,$76
+    .byte $05
+
+; Sound $05C5-$05FF: zero padding of the uploaded program.
+dat_65F0:                          ; 3B:65F0
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00

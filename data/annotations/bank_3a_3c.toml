@@ -1,0 +1,740 @@
+# Banks $3A (power-on hardware init), $3B ($6000: ADPCM sound-CPU driver)
+# and $3C ($8000: background map / vertical scroll engine).
+
+# ======================================================================
+# Bank $3A: power-on hardware setup (only paged in by Reset)
+# ======================================================================
+
+[[label]]
+addr = "3A:8007"
+name = "LcdRegValues"
+comment = "Values for the VT369 display registers $2040-$2049, one byte each, in\nregister order (written by VT369_InitLcdRegs).  On the VT369 these set up\nthe LCD output (timing / aperture); $2049 is written last and latches the\nsetting.  Values $00,$F0,$00,$00,$A0,$10,$FA,$FF,$68,$01 select the normal\n(non-small-LCD) mode in the reference emulator."
+
+[[range]]
+start = "3A:8007"
+end = "8010"
+type = "byte"
+per_line = 10
+
+[[label]]
+addr = "3A:8011"
+name = "VT369_InitLcdRegs"
+type = "sub"
+comment = "Copy LcdRegValues to the VT369 display registers $2040-$2049."
+
+[[label]]
+addr = "3A:804E"
+name = "SerialInitBytes"
+comment = "Ten bytes sent through $4189 by VT369_InitIo, two per loop pass (five\npairs, perhaps register/value).  The\nreceiving device is not known (an external display/audio controller is\nlikely); the emulator does not model it."
+
+[[range]]
+start = "3A:804E"
+end = "8057"
+type = "byte"
+per_line = 10
+
+[[label]]
+addr = "3A:8058"
+name = "VT369_InitIo"
+type = "sub"
+comment = "Power-on I/O setup: GPIO port registers ($4144-$415E, four 8-register\nports), $41E4/$41E8, then $4188 = $D0, $9C and the ten SerialInitBytes\nthrough the serial data port $4189, waiting for bit 2 of $418A (ready)\nbefore every byte.  Meaning of the GPIO values and of the serial device\nis unknown."
+
+[[label]]
+addr = "3A:8098"
+name = "VT369_InitIo_SendPair"
+type = "loc"
+
+[[comment]]
+addr = "3A:8098"
+text = "wait until the serial port is ready (bit 2)"
+
+# ======================================================================
+# Bank $3B ($6000): main-CPU side of the VT369 ADPCM sample player.
+#
+# The VT369 has a second 6502 (the sound CPU) with its own 8 KiB RAM; its
+# $1800-$1FFF is visible to the main CPU at $4800-$4FFF.  Adpcm_Init uploads
+# a 1 KiB program into that window, starts the sound CPU ($4162 = $0D), and
+# from then on the game only writes request masks / channel parameters
+# there.  Four sample channels, each streaming 4-bit ADPCM straight from ROM
+# ($80000-$BFFFF), mixed and sent to the DAC from a timer IRQ.
+# ======================================================================
+
+[[label]]
+addr = "3B:6000"
+name = "Adpcm_PlayOnCh0"
+type = "sub"
+comment = "Play ADPCM sample A (index into SampleTable) on sample channel 0 at full\nvolume ($7F).  Called by Reset (sample 4 at power-on) and by the sound-\nnumber -> sample dispatcher at 3F:FF74, which uses channel 0 for most\nsamples and channels 1-3 for a few short effects."
+
+[[label]]
+addr = "3B:600D"
+name = "Adpcm_PlayOnCh1"
+type = "sub"
+comment = "Play ADPCM sample A on channel 1 at full volume."
+
+[[label]]
+addr = "3B:601A"
+name = "Adpcm_PlayOnCh2"
+type = "sub"
+comment = "Play ADPCM sample A on channel 2 at full volume."
+
+[[label]]
+addr = "3B:6027"
+name = "Adpcm_PlayOnCh3"
+type = "sub"
+comment = "Play ADPCM sample A on channel 3 at full volume."
+
+[[label]]
+addr = "3B:6034"
+name = "Adpcm_StopCh0"
+type = "sub"
+comment = "Stop sample channel 0.  This and the next three wrappers are never called\n(no reference anywhere in the program)."
+
+[[label]]
+addr = "3B:603A"
+name = "Adpcm_StopCh1"
+type = "sub"
+
+[[label]]
+addr = "3B:6040"
+name = "Adpcm_StopCh2"
+type = "sub"
+
+[[label]]
+addr = "3B:6046"
+name = "Adpcm_StopCh3"
+type = "sub"
+
+[[label]]
+addr = "3B:604C"
+name = "Adpcm_StartSample"
+type = "sub"
+comment = "Start sample A on channel X (0-3).\nWaits for the next sound-CPU timer tick (SndTickCount changes), then sets\nthe channel's current and restart ROM address from SampleTable[A], clears\nits decoder history, sets the nibble position to $30 (= fetch a new frame\nheader first) and copies the table's loop flag to SndChLoop.  Finally\nraises the channel's bit in SndStartMask and spins until the sound CPU\nreports the channel active in SndActiveMask, then drops the request bit.\nClobbers A, X, Y."
+
+[[label]]
+addr = "3B:6050"
+name = "Adpcm_StartSample_WaitTick"
+type = "loc"
+
+[[label]]
+addr = "3B:60A5"
+name = "Adpcm_StartSample_Wait"
+type = "loc"
+
+[[label]]
+addr = "3B:60BA"
+name = "Adpcm_StopChannel"
+type = "sub"
+comment = "Stop channel X: clear its loop flag, raise its bit in SndStopMask, wait\nuntil the sound CPU drops it from SndActiveMask, then clear the request.\nOnly reached from the unused Adpcm_StopChN wrappers."
+
+[[label]]
+addr = "3B:60DB"
+name = "Adpcm_IsPlaying"
+type = "sub"
+comment = "A = non-zero if channel X is playing (SndChBit[X] & SndActiveMask).\nNever called."
+
+[[label]]
+addr = "3B:60E2"
+name = "Adpcm_Init"
+type = "sub"
+comment = "Set up and (re)start the sound CPU.  Called by Reset on every boot.\nSets the sample timer period to $FAC2 (about 4 kHz per nibble in the\nreference emulator's timer model), clears the request/active masks and\nthe per-channel outputs, fills SndChBit with 1,2,4..$80, uploads the sound\nprogram with Adpcm_UploadProgram and finally writes $0D to $4162, which\nresets the sound CPU so that it boots from SndCpuLoader."
+
+[[comment]]
+addr = "3B:60EE"
+text = "main-CPU $2102: probably meant for the sound CPU's timer control ($2102 there); no known effect here"
+
+[[label]]
+addr = "3B:611F"
+name = "Adpcm_Init_BitLoop"
+type = "loc"
+
+[[comment]]
+addr = "3B:612D"
+text = "start the sound CPU"
+
+[[label]]
+addr = "3B:6131"
+name = "Adpcm_SetVolume"
+type = "sub"
+comment = "Set the volume of channel X to A ($00-$7F)."
+
+[[label]]
+addr = "3B:613C"
+comment = "Six stray bytes ($03,$0B,$A2,$03,$FF,$A1), never referenced; not valid\ncode for either CPU."
+
+[[label]]
+addr = "3B:6142"
+name = "Adpcm_UploadProgram"
+type = "sub"
+comment = "Copy the sound-CPU program into the shared RAM window:\nSndProgram (1 KiB) -> $4900-$4CFF (sound CPU $1900-$1CFF),\nSndCpuLoader -> $4F60 (sound CPU $1F60); $A0 bytes are copied, so the first\n$80 bytes of SndProgram land at $4F80-$4FFF too (harmless; the vectors\nare written over the end),\nSndCpuVectors (12 bytes) -> $4FF4-$4FFF (sound CPU $1FF4-$1FFF)."
+
+[[comment]]
+addr = "3B:614C"
+text = "SndProgram+$100"
+
+[[comment]]
+addr = "3B:6152"
+text = "SndProgram+$200"
+
+[[comment]]
+addr = "3B:6158"
+text = "SndProgram+$300"
+
+[[label]]
+addr = "3B:6183"
+type = "sub"
+comment = "lda $4854 / rts: unreferenced getter.  $4854 (sound CPU $1854) is cleared\nby Adpcm_Init but never used by the sound program."
+
+[[label]]
+addr = "3B:6187"
+name = "SampleTable"
+comment = "ADPCM samples, 8 bytes each: ROM address (24-bit, lo/mid/hi), 0, loop flag\n(1 = restart when the end is reached), 0, 0, 0.  A sample is a run of\n25-byte frames (a header byte then 24 bytes = 48 nibbles); a header byte of\n$FF ends it.  The samples sit back to back from $80000 to $BD3D7 (the rest\nof $80000-$BFFFF is zero), so this table covers all sample data.\nLengths are frames x 48 nibbles; seconds at the ~4 kHz timer rate.\nSound number = request number of the APU sound engine (3D), dispatched by\n3F:FF74 with A = number*2.\n  id ROM            bytes  loop  ch  sound#  seen in recorded play\n   0 $80000-$813BA   5050   -    0   $03    no (only static code requests $03)\n   1 $813BB-$88D9B  31200  yes   0   $06    yes (~15 s, stage music?)\n   2 $88D9C-$91D11  36725  yes   0   $07    yes (~17.6 s)\n   3 $91D12-$98F54  29250   -    0   $08    yes\n   4 $98F55-$A119B  33350   -    0   $09    yes, also played by Reset\n   5 $A119C-$A8988  30700   -    0   $0A    yes\n   6 $A8989-$AA9F5   8300   -    0   $0C    NO: sound $0C is never requested\n   7 $AA9F6-$AD057   9825   -    0   $0D    NO: sound $0D is never requested\n   8 $AD058-$B1EDC  20100  yes   0   $16    yes\n   9 $B1EDD-$B2FF4   4375   -    1   $0F    no (only static code requests $0F)\n  10 $B2FF5-$B76DB  18150   -    2   $11    yes\n  11 $B76DC-$BB8AE  16850   -    3   $12    yes\n  12 $BB8AF-$BC836   3975   -    3   $13    yes\n  13 $BC837-$BCEDB   1700   -    1   $14    yes\n  14 $BCEDC-$BD3D7   1275   -    2   $15    yes"
+
+[[range]]
+start = "3B:6187"
+end = "61FE"
+type = "byte"
+per_line = 8
+
+[[label]]
+addr = "3B:61FF"
+name = "SndCpuVectors"
+comment = "Copied to sound CPU $1FF4-$1FFF.  The sound CPU takes its timer IRQ from\n$1FF8 ($02A0 = SndCpu_TimerIrq) and its reset from $1FFC ($1F60 =\nSndCpuLoader); every other vector points at $04F4 (nop / rti)."
+
+[[range]]
+start = "3B:61FF"
+end = "620A"
+type = "word"
+
+[[label]]
+addr = "3B:620B"
+name = "SndCpuLoader"
+comment = "Sound-CPU code, runs at sound $1F60 (its reset vector):\n  copy $1900-$1CFF (the uploaded SndProgram) to $0200-$05FF, jmp $04F6"
+
+[[range]]
+start = "3B:620B"
+end = "622A"
+type = "byte"
+
+[[label]]
+addr = "3B:622B"
+name = "SndProgram"
+comment = "Sound-CPU program, 1 KiB, runs at sound $0200-$05FF.  (Not main-CPU code:\nthe sound CPU has extra opcodes: $5A = A->data bank, $7A = data bank->A,\n$62 = ADX abs, $C2/$D2 = PHX/PHY, $3C/$34 = PLX/PLY, $A7 = LDA [zp],y\nfrom ROM through the data bank.)  Sound-CPU addresses $18xx below are\n$48xx for the main CPU.\n$0200/$0228/$0250/$0278 (this block and the next three): fetch for\nchannel 0-3: read 2 bytes at the channel's 24-bit ROM address\n($1830+ch*4) and advance it by X; return byte 0 in X, byte 1 in A."
+
+[[range]]
+start = "3B:622B"
+end = "6252"
+type = "byte"
+
+[[label]]
+addr = "3B:6253"
+name = "SndCpu_FetchCh1"
+comment = "Sound $0228: fetch for channel 1."
+
+[[range]]
+start = "3B:6253"
+end = "627A"
+type = "byte"
+
+[[label]]
+addr = "3B:627B"
+name = "SndCpu_FetchCh2"
+comment = "Sound $0250: fetch for channel 2."
+
+[[range]]
+start = "3B:627B"
+end = "62A2"
+type = "byte"
+
+[[label]]
+addr = "3B:62A3"
+name = "SndCpu_FetchCh3"
+comment = "Sound $0278: fetch for channel 3."
+
+[[range]]
+start = "3B:62A3"
+end = "62CA"
+type = "byte"
+
+[[label]]
+addr = "3B:62CB"
+name = "SndCpu_TimerIrq"
+comment = "Sound $02A0: timer IRQ, one ADPCM nibble per active channel per tick.\n- new start requests (bits that rose in $184C since the last tick) are\n  added to the active mask $184D\n- per channel 0-3 (sections at $02C5, $0327, $0389, $03EB): if its stop\n  bit is set in $184E it is dropped from $184D; at nibble position $30 a\n  new frame is fetched (header + first data byte; header $FF = end of\n  sample, channel dropped), at other even positions one data byte; then\n  the hardware ADPCM decoder ($2400/$2401 = address of the channel's\n  8-byte state at $1800+ch*8, $2404 busy, $2402/$2403 result) produces\n  the 16-bit output, stored at $1820+ch*2 (0 if $18F7+ch is non-zero)\n- $044D: mix: average of the four outputs' high bytes, x4 with clipping,\n  to the DACs $2800-$2803 (silence if $18FB is non-zero)\n- acknowledge the timer ($2103) and increment the tick counter $18F6"
+
+[[range]]
+start = "3B:62CB"
+end = "6477"
+type = "byte"
+
+[[label]]
+addr = "3B:6478"
+name = "SndCpu_Mix"
+comment = "Sound $044D (end of SndCpu_TimerIrq): mix the four channels, write the\nDACs, acknowledge the timer, count the tick, restore registers, rti."
+
+[[range]]
+start = "3B:6478"
+end = "651E"
+type = "byte"
+
+[[label]]
+addr = "3B:651F"
+name = "SndCpu_NullIrq"
+comment = "Sound $04F4: nop / rti (unused interrupt vectors)."
+
+[[range]]
+start = "3B:651F"
+end = "6520"
+type = "byte"
+
+[[label]]
+addr = "3B:6521"
+name = "SndCpu_Init"
+comment = "Sound $04F6, entered from SndCpuLoader: clear zero page and $1900-$1CFF\n(the upload buffer), loop flags $18FC-$18FF, mutes $18F7-$18FB, outputs,\nDACs; timer period from $183B/$183F; enable the timer IRQ ($2102 = 3), cli."
+
+[[range]]
+start = "3B:6521"
+end = "659E"
+type = "byte"
+
+[[label]]
+addr = "3B:659F"
+name = "SndCpu_MainLoop"
+comment = "Sound $0574: once per tick, every channel that has its loop flag\n($18FC+ch bit 0) set and is no longer active is restarted from its start\naddress ($1860+ch*4) and set active again.  Bug: the nibble position is\nwritten to $4805+ch*8 instead of $1805+ch*8 (harmless: it is already $30\nwhen a sample ends)."
+
+[[range]]
+start = "3B:659F"
+end = "65EF"
+type = "byte"
+
+[[label]]
+addr = "3B:65F0"
+comment = "Sound $05C5-$05FF: zero padding of the uploaded program."
+
+[[range]]
+start = "3B:65F0"
+end = "662A"
+type = "byte"
+
+# ======================================================================
+# Bank $3C ($8000): background map and vertical scrolling
+#
+# The map is a list of screens; each screen is 16x15 metatiles (16x16 px),
+# each metatile 2x2 tiles plus one palette number.  The play field scrolls
+# upwards; ScrollScreen counts down by one per 240 pixels, and map screen
+# number = -ScrollScreen (0..255), 8 screens per stage, 32 stages.
+# ======================================================================
+
+[[label]]
+addr = "3C:8000"
+name = "Map_ScrollInScreen"
+type = "sub"
+comment = "Scroll up a whole screen, 8 pixels (one tile row) per task turn, 30 times,\nso that Scroll_Update streams in a full screen of map rows.  Used when a\nstage (re)starts.  Yields between rows.\nRAM: ScrollInRowsLeft (counter), ScrollDY."
+
+[[label]]
+addr = "3C:8005"
+name = "Map_ScrollInScreen_Loop"
+type = "loc"
+
+[[label]]
+addr = "3C:801B"
+name = "WritePpuBlock"
+type = "sub"
+comment = "Copy bytes straight to the PPU (outside the NMI).\nIn: $89/$88 = PPU address (hi/lo), ClearPtr = source,\n    SleepFrames+1 ($87) = byte count (0 = 256).\nDisables the NMI and writes PPU_MASK = 0 (rendering off; not restored here),\nthen re-enables the NMI.  Used for palette and attribute uploads."
+
+[[label]]
+addr = "3C:804C"
+name = "Scroll_Update"
+type = "sub"
+comment = "Apply this frame's scroll deltas and clear them.\nX: ScrollXFrac/ScrollXPixel += ScrollDX (8.8).\nY: ScrollYFrac/ScrollYPixel += ScrollDY (8.8); the pixel value is kept in\n0..$EF; going above the top decrements ScrollScreen (going below the\nbottom would increment it, never seen).  The previous Y is kept in\nPrevScrollY/PrevScrollScreen.  When Y crosses an 8-pixel boundary a new\ntile row is queued with Map_BuildRowUpdate.  Finally sets ScrollXShadow,\nScrollYShadow and the vertical nametable bit (PpuCtrlShadow bit 1 =\nScrollScreen bit 0)."
+
+[[label]]
+addr = "3C:808F"
+name = "Scroll_Update_WrapUp"
+type = "loc"
+
+[[label]]
+addr = "3C:8098"
+name = "Scroll_Update_CheckRow"
+type = "loc"
+
+[[label]]
+addr = "3C:80AB"
+name = "Scroll_Update_SetShadows"
+type = "loc"
+
+[[label]]
+addr = "3C:80DA"
+name = "Map_BuildRowUpdate"
+type = "sub"
+comment = "Queue one row of 34 background tiles in VramBuf.\nThe row is at Y+4 (top edge) when scrolling up (ScrollDY+2 negative), else\nat Y-18, i.e. the bottom edge (never seen).  Row screen/Y go to $0399/$039A,\nrow start X (ScrollXPixel - 8) to $0397.  Looks up the map screen\n(Map_SetRowScreen), the PPU address (Map_CalcRowVramAddr) and writes\n[addr hi, addr lo, count, tiles...] entries, starting a second entry in the\nhorizontally adjacent nametable (addr hi xor 4) when the row crosses the\n256-pixel edge.  Each metatile also updates the attribute shadow\n(Map_UpdateAttribute).  Sets VramBufPending = $FF.\nScratch: SleepFrames/SleepFrames+1 (tile count / index of the count byte),\n$88 (tiles in the current entry), MapCursor, MapMetatile."
+
+[[label]]
+addr = "3C:814C"
+name = "Map_BuildRowUpdate_LeftTile"
+type = "loc"
+
+[[label]]
+addr = "3C:8167"
+name = "Map_BuildRowUpdate_RightTile"
+type = "loc"
+
+[[label]]
+addr = "3C:81A1"
+name = "Map_BuildRowUpdate_NextNametable"
+type = "loc"
+
+[[label]]
+addr = "3C:81D1"
+name = "Map_BuildRowUpdate_Done"
+type = "loc"
+
+[[label]]
+addr = "3C:8106"
+comment = "Unreachable (jumped over): lda ScrollYPixel / sta $039A."
+
+[[label]]
+addr = "3C:81E6"
+name = "Map_SetRowScreen"
+type = "sub"
+comment = "A = -$0399 (map screen number of the row being built), then falls into\nMap_SetScreen."
+
+[[label]]
+addr = "3C:81EE"
+name = "Map_SetScreen"
+type = "sub"
+comment = "Select map screen A: MapScreenNum = A, MapScreenLayout = StageScreenTable[A],\nMapScreenPtr = MapScreen00 + layout*240; MapCursor = ($039A & $F0) +\n($0397 >> 4) (metatile row/column of the row being built), then falls into\nMap_ReadMetatile.  Scratch: $038B/$038C."
+
+[[label]]
+addr = "3C:8246"
+name = "Map_ReadMetatile"
+type = "sub"
+comment = "MapMetatile = A = (MapScreenPtr)[MapCursor]."
+
+[[label]]
+addr = "3C:824F"
+name = "Map_GetMetatileTiles"
+type = "sub"
+comment = "ClearPtr = MetatileTiles + MapMetatile*4 (the metatile's 4 tile numbers:\ntop-left, top-right, bottom-left, bottom-right)."
+
+[[label]]
+addr = "3C:826C"
+name = "Map_CalcRowVramAddr"
+type = "sub"
+comment = "ClearPtr = nametable address of the row being built: $2000 + (Y/8)*32 +\nX/8 from $039A/$0397, + $0800 (lower nametable pair) when the row's screen\n$0399 is odd."
+
+[[label]]
+addr = "3C:82B9"
+name = "Map_UpdateAttribute"
+type = "sub"
+comment = "Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit\nfield of the attribute shadow byte for MapCursor: AttrShadow0 for even map\nscreens, AttrShadow1 for odd ones.  The NMI streams the shadows to the PPU.\nScratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits)."
+
+[[label]]
+addr = "3C:8336"
+name = "Map_GetMetatileAtObject"
+type = "sub"
+comment = "UNUSED (no caller anywhere): look up the map metatile under object X,\nusing the object position tables $0588/$056F (X), $053D (Y, +4) and $0524\n(screen).  Same arithmetic as Map_SetScreen but with its own zero-page\npointer ($DD/$DE) and $03AC as the metatile index; returns the metatile in\nA.  Perhaps a leftover ground-collision lookup."
+
+[[label]]
+addr = "3C:83AE"
+name = "Unused_StepByDirection"
+type = "sub"
+comment = "UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them\nby 8 pixels according to a joypad-style direction in the low nibble of $89\n(1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor\nleftover.  Broken: direction 1 jumps to $0004 (zero page) instead of\n$8431, and some diagonal cases move the wrong way."
+
+[[comment]]
+addr = "3C:83C2"
+text = "bug: should probably be jmp $8431"
+
+[[label]]
+addr = "3C:8431"
+type = "sub"
+comment = "Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp $0004\nabove was presumably meant to reach)."
+
+[[label]]
+addr = "3C:844B"
+name = "StageScreenTable"
+comment = "Map screen sequence: layout number (MapScreen00..16) of each map screen,\nindexed by map screen number (-ScrollScreen).  8 screens per stage, one\nline per stage, 32 stages.  Every stage starts with layout 0 then 1 (open\nsea); every 4th stage is open sea only.  All 23 layouts are used."
+
+[[range]]
+start = "3C:844B"
+end = "854A"
+type = "byte"
+per_line = 8
+
+[[label]]
+addr = "3C:854B"
+name = "MapScreen00"
+comment = "Screen layouts: 23 x 240 bytes, metatile numbers, 15 rows of 16 from the\ntop.  Addressed as $854B + layout*240 (not through these labels)."
+
+[[range]]
+start = "3C:854B"
+end = "863A"
+type = "byte"
+
+[[label]]
+addr = "3C:863B"
+name = "MapScreen01"
+
+[[range]]
+start = "3C:863B"
+end = "872A"
+type = "byte"
+
+[[label]]
+addr = "3C:872B"
+name = "MapScreen02"
+
+[[range]]
+start = "3C:872B"
+end = "881A"
+type = "byte"
+
+[[label]]
+addr = "3C:881B"
+name = "MapScreen03"
+
+[[range]]
+start = "3C:881B"
+end = "890A"
+type = "byte"
+
+[[label]]
+addr = "3C:890B"
+name = "MapScreen04"
+
+[[range]]
+start = "3C:890B"
+end = "89FA"
+type = "byte"
+
+[[label]]
+addr = "3C:89FB"
+name = "MapScreen05"
+
+[[range]]
+start = "3C:89FB"
+end = "8AEA"
+type = "byte"
+
+[[label]]
+addr = "3C:8AEB"
+name = "MapScreen06"
+
+[[range]]
+start = "3C:8AEB"
+end = "8BDA"
+type = "byte"
+
+[[label]]
+addr = "3C:8BDB"
+name = "MapScreen07"
+
+[[range]]
+start = "3C:8BDB"
+end = "8CCA"
+type = "byte"
+
+[[label]]
+addr = "3C:8CCB"
+name = "MapScreen08"
+
+[[range]]
+start = "3C:8CCB"
+end = "8DBA"
+type = "byte"
+
+[[label]]
+addr = "3C:8DBB"
+name = "MapScreen09"
+
+[[range]]
+start = "3C:8DBB"
+end = "8EAA"
+type = "byte"
+
+[[label]]
+addr = "3C:8EAB"
+name = "MapScreen0A"
+
+[[range]]
+start = "3C:8EAB"
+end = "8F9A"
+type = "byte"
+
+[[label]]
+addr = "3C:8F9B"
+name = "MapScreen0B"
+
+[[range]]
+start = "3C:8F9B"
+end = "908A"
+type = "byte"
+
+[[label]]
+addr = "3C:908B"
+name = "MapScreen0C"
+
+[[range]]
+start = "3C:908B"
+end = "917A"
+type = "byte"
+
+[[label]]
+addr = "3C:917B"
+name = "MapScreen0D"
+
+[[range]]
+start = "3C:917B"
+end = "926A"
+type = "byte"
+
+[[label]]
+addr = "3C:926B"
+name = "MapScreen0E"
+
+[[range]]
+start = "3C:926B"
+end = "935A"
+type = "byte"
+
+[[label]]
+addr = "3C:935B"
+name = "MapScreen0F"
+
+[[range]]
+start = "3C:935B"
+end = "944A"
+type = "byte"
+
+[[label]]
+addr = "3C:944B"
+name = "MapScreen10"
+
+[[range]]
+start = "3C:944B"
+end = "953A"
+type = "byte"
+
+[[label]]
+addr = "3C:953B"
+name = "MapScreen11"
+
+[[range]]
+start = "3C:953B"
+end = "962A"
+type = "byte"
+
+[[label]]
+addr = "3C:962B"
+name = "MapScreen12"
+
+[[range]]
+start = "3C:962B"
+end = "971A"
+type = "byte"
+
+[[label]]
+addr = "3C:971B"
+name = "MapScreen13"
+
+[[range]]
+start = "3C:971B"
+end = "980A"
+type = "byte"
+
+[[label]]
+addr = "3C:980B"
+name = "MapScreen14"
+
+[[range]]
+start = "3C:980B"
+end = "98FA"
+type = "byte"
+
+[[label]]
+addr = "3C:98FB"
+name = "MapScreen15"
+
+[[range]]
+start = "3C:98FB"
+end = "99EA"
+type = "byte"
+
+[[label]]
+addr = "3C:99EB"
+name = "MapScreen16"
+
+[[range]]
+start = "3C:99EB"
+end = "9ADA"
+type = "byte"
+
+[[label]]
+addr = "3C:9ADB"
+name = "MetatileTiles"
+comment = "256 metatiles x 4 tile numbers (top-left, top-right, bottom-left,\nbottom-right); four metatiles per line.  Metatiles $5E, $5F, $83 and $86\nare not used by any screen layout."
+
+[[range]]
+start = "3C:9ADB"
+end = "9EDA"
+type = "byte"
+
+[[label]]
+addr = "3C:9EDB"
+name = "MetatilePalettes"
+comment = "Background palette number (0-3) of each metatile."
+
+[[range]]
+start = "3C:9EDB"
+end = "9FDA"
+type = "byte"
+
+[[label]]
+addr = "3C:9FDB"
+name = "Sound_Init"
+type = "sub"
+comment = "Reset the APU sound engine (the engine itself is in bank $3D).\nSets its pointers $75/$76 = $074C, $77/$78 = $0752, $79/$7A = $0735\n(from 3D:A417), $7B/$7C = $4000 (APU), clears the 6 slot flags at $074C\nand the slot records, writes $70 to $4000/$4004/$4008\n(pulse 1/2 constant volume 0, triangle), clears the request bits $0741-$0745, marks the 6\nsound slots $0746-$074B free ($FF), clears $0735-$0740 and sets up the noise\nchannel ($400C-$400F = 0,0,0,$FF, 3D:A0D0).  The body runs on into bank $3D at $A000."
+
+# ======================================================================
+# RAM
+# ======================================================================
+[ram]
+"0x038E" = { name = "ScrollInRowsLeft", comment = "Map_ScrollInScreen: rows still to scroll in" }
+"0x039C" = { name = "ScrollXFrac", comment = "horizontal scroll position, fraction" }
+"0x039D" = { name = "ScrollXPixel", comment = "horizontal scroll position, pixels (-> ScrollXShadow)" }
+"0x039F" = { name = "ScrollYFrac", comment = "vertical scroll position, fraction" }
+"0x03A0" = { name = "ScrollYPixel", comment = "vertical scroll position in the screen, 0..$EF (-> ScrollYShadow)" }
+"0x03A1" = { name = "ScrollScreen", comment = "screen counter: -1 per 240 px scrolled up; map screen = -this, stage = -this/8" }
+"0x03A2" = { name = "PrevScrollY", comment = "ScrollYPixel before the last Scroll_Update" }
+"0x03A3" = { name = "PrevScrollScreen", comment = "ScrollScreen before the last Scroll_Update" }
+"0x03A4" = { name = "ScrollDX", size = 3, comment = "X delta for Scroll_Update: fraction, pixels (+2 cleared, unused); reset after use" }
+"0x03A7" = { name = "ScrollDY", size = 3, comment = "Y delta for Scroll_Update: fraction, pixels, sign ($FF = up); reset after use" }
+"0x03AA" = { name = "MapCursor", comment = "metatile index in the current map screen: row*16 + column" }
+"0x03AB" = { name = "MapMetatile", comment = "metatile number at MapCursor" }
+"0xCA" = { name = "MapScreenNum", comment = "map screen number being drawn (0..255)" }
+"0xCB" = { name = "MapScreenLayout", comment = "its layout number (StageScreenTable)" }
+"0xCC" = { name = "MapScreenPtr", size = 2, comment = "pointer to the layout's 240 metatile numbers" }
+"0x0300" = { name = "AttrShadow0", comment = "64 bytes: attribute table of the even map screens' nametable ($23C0)" }
+"0x0340" = { name = "AttrShadow1", comment = "64 bytes: attribute table of the odd map screens' nametable ($2BC0)" }
+# Sound-CPU RAM seen through the main-CPU window $4800-$4FFF (= sound CPU $1800-$1FFF)
+"0x4800" = { name = "SndChHeader", comment = "ADPCM channel state, 8 bytes per channel (X*8): +0 frame header" }
+"0x4801" = { name = "SndChData", comment = "+1 current data byte (two nibbles)" }
+"0x4802" = { name = "SndChVolume", comment = "+2 volume $00-$7F" }
+"0x4803" = { name = "SndChPrevOut", comment = "+3 decoder: previous output" }
+"0x4804" = { name = "SndChOut", comment = "+4 decoder: last output" }
+"0x4805" = { name = "SndChNibblePos", comment = "+5 nibble position in the frame, $30 = fetch a new frame" }
+"0x4820" = { name = "SndOutCh0", size = 2, comment = "decoded output of channel 0 (lo, hi); ch 1-3 follow" }
+"0x4822" = { name = "SndOutCh1", size = 2 }
+"0x4824" = { name = "SndOutCh2", size = 2 }
+"0x4826" = { name = "SndOutCh3", size = 2 }
+"0x4828" = { name = "SndChBit", comment = "8 bytes: 1,2,4..$80 (channel bit masks)" }
+"0x4830" = { name = "SndChAddr", size = 3, comment = "per channel (X*4): current 24-bit ROM read address" }
+"0x483B" = { name = "SndTimerLo", comment = "sound timer period, low byte" }
+"0x483F" = { name = "SndTimerHi", comment = "sound timer period, high byte" }
+"0x484C" = { name = "SndStartMask", comment = "main -> sound: start request bit per channel" }
+"0x484D" = { name = "SndActiveMask", comment = "sound -> main: channels playing" }
+"0x484E" = { name = "SndStopMask", comment = "main -> sound: stop request bit per channel" }
+"0x4860" = { name = "SndChStart", size = 3, comment = "per channel (X*4): 24-bit start address (loop restart)" }
+"0x48F6" = { name = "SndTickCount", comment = "incremented by every sound timer IRQ" }
+"0x48FC" = { name = "SndChLoop", comment = "per channel: loop flag" }
+"0x4900" = { name = "SndProgramBuf", comment = "$4900-$4CFF: upload buffer for SndProgram (sound $1900)" }
+"0x4F60" = { name = "SndLoaderBuf", comment = "upload target of SndCpuLoader (sound $1F60)" }
+"0x4FF4" = { name = "SndVectorBuf", comment = "$4FF4-$4FFF: sound CPU vectors" }

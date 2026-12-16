@@ -28,11 +28,51 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0095` | 1 | `JoyTemp2` |  |
 | `$0098` | 1 | `JoyHeld` | controller 1 buttons held (controller 2 at +2) |
 | `$0099` | 1 | `JoyPressed` | controller 1 buttons, A only on a new press (controller 2 at +2) |
+| `$00CA` | 1 | `MapScreenNum` | map screen number being drawn (0..255) |
+| `$00CB` | 1 | `MapScreenLayout` | its layout number (StageScreenTable) |
+| `$00CC` | 2 | `MapScreenPtr` | pointer to the layout's 240 metatile numbers |
 | `$00D0` | 2 | `RowVramAddr` | PPU address of the next nametable row to stream |
 | `$00D2` | 2 | `RowSrcPtr` | source of the next nametable row |
+| `$0300` | 1 | `AttrShadow0` | 64 bytes: attribute table of the even map screens' nametable ($23C0) |
+| `$0340` | 1 | `AttrShadow1` | 64 bytes: attribute table of the odd map screens' nametable ($2BC0) |
+| `$038E` | 1 | `ScrollInRowsLeft` | Map_ScrollInScreen: rows still to scroll in |
+| `$039C` | 1 | `ScrollXFrac` | horizontal scroll position, fraction |
+| `$039D` | 1 | `ScrollXPixel` | horizontal scroll position, pixels (-> ScrollXShadow) |
+| `$039F` | 1 | `ScrollYFrac` | vertical scroll position, fraction |
+| `$03A0` | 1 | `ScrollYPixel` | vertical scroll position in the screen, 0..$EF (-> ScrollYShadow) |
+| `$03A1` | 1 | `ScrollScreen` | screen counter: -1 per 240 px scrolled up; map screen = -this, stage = -this/8 |
+| `$03A2` | 1 | `PrevScrollY` | ScrollYPixel before the last Scroll_Update |
+| `$03A3` | 1 | `PrevScrollScreen` | ScrollScreen before the last Scroll_Update |
+| `$03A4` | 3 | `ScrollDX` | X delta for Scroll_Update: fraction, pixels (+2 cleared, unused); reset after use |
+| `$03A7` | 3 | `ScrollDY` | Y delta for Scroll_Update: fraction, pixels, sign ($FF = up); reset after use |
+| `$03AA` | 1 | `MapCursor` | metatile index in the current map screen: row*16 + column |
+| `$03AB` | 1 | `MapMetatile` | metatile number at MapCursor |
 | `$03AE` | 1 | `VramBufPending` | non-zero: NMI copies VramBuf to the PPU |
 | `$072C` | 1 | `NmiSavedSP` |  |
 | `$078F` | 1 | `VramBuf` | VRAM update list: addr hi, addr lo, count, bytes..., 0 |
 | `$07BD` | 2 | `WarmBootSig` | $55,$AA once RAM has been initialised |
 | `$07FF` | 1 | `BackdropColor` | written to palette entry $3F00 every NMI |
 | `$0811` | 1 | `NmiMode` | 1 = NMI_Alt (graphics re-upload), 0 = normal |
+| `$4800` | 1 | `SndChHeader` | ADPCM channel state, 8 bytes per channel (X*8): +0 frame header |
+| `$4801` | 1 | `SndChData` | +1 current data byte (two nibbles) |
+| `$4802` | 1 | `SndChVolume` | +2 volume $00-$7F |
+| `$4803` | 1 | `SndChPrevOut` | +3 decoder: previous output |
+| `$4804` | 1 | `SndChOut` | +4 decoder: last output |
+| `$4805` | 1 | `SndChNibblePos` | +5 nibble position in the frame, $30 = fetch a new frame |
+| `$4820` | 2 | `SndOutCh0` | decoded output of channel 0 (lo, hi); ch 1-3 follow |
+| `$4822` | 2 | `SndOutCh1` |  |
+| `$4824` | 2 | `SndOutCh2` |  |
+| `$4826` | 2 | `SndOutCh3` |  |
+| `$4828` | 1 | `SndChBit` | 8 bytes: 1,2,4..$80 (channel bit masks) |
+| `$4830` | 3 | `SndChAddr` | per channel (X*4): current 24-bit ROM read address |
+| `$483B` | 1 | `SndTimerLo` | sound timer period, low byte |
+| `$483F` | 1 | `SndTimerHi` | sound timer period, high byte |
+| `$484C` | 1 | `SndStartMask` | main -> sound: start request bit per channel |
+| `$484D` | 1 | `SndActiveMask` | sound -> main: channels playing |
+| `$484E` | 1 | `SndStopMask` | main -> sound: stop request bit per channel |
+| `$4860` | 3 | `SndChStart` | per channel (X*4): 24-bit start address (loop restart) |
+| `$48F6` | 1 | `SndTickCount` | incremented by every sound timer IRQ |
+| `$48FC` | 1 | `SndChLoop` | per channel: loop flag |
+| `$4900` | 1 | `SndProgramBuf` | $4900-$4CFF: upload buffer for SndProgram (sound $1900) |
+| `$4F60` | 1 | `SndLoaderBuf` | upload target of SndCpuLoader (sound $1F60) |
+| `$4FF4` | 1 | `SndVectorBuf` | $4FF4-$4FFF: sound CPU vectors |

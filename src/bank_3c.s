@@ -7,22 +7,31 @@
 .segment "BANK_3C"
 
 
-sub_3C_8000:                       ; 3C:8000
+; Scroll up a whole screen, 8 pixels (one tile row) per task turn, 30 times,
+; so that Scroll_Update streams in a full screen of map rows.  Used when a
+; stage (re)starts.  Yields between rows.
+; RAM: ScrollInRowsLeft (counter), ScrollDY.
+Map_ScrollInScreen:                ; 3C:8000
     lda #$1E
-    sta $038E
-loc_3C_8005:                       ; 3C:8005
+    sta ScrollInRowsLeft
+Map_ScrollInScreen_Loop:           ; 3C:8005
     lda #$F8
-    sta $03A8
+    sta ScrollDY+1
     lda #$FF
-    sta $03A9
-    jsr sub_3C_804C
+    sta ScrollDY+2
+    jsr Scroll_Update
     jsr TaskYield
-    dec $038E
-    bne loc_3C_8005
+    dec ScrollInRowsLeft
+    bne Map_ScrollInScreen_Loop
     rts
 
 
-sub_3C_801B:                       ; 3C:801B
+; Copy bytes straight to the PPU (outside the NMI).
+; In: $89/$88 = PPU address (hi/lo), ClearPtr = source,
+;     SleepFrames+1 ($87) = byte count (0 = 256).
+; Disables the NMI and writes PPU_MASK = 0 (rendering off; not restored here),
+; then re-enables the NMI.  Used for palette and attribute uploads.
+WritePpuBlock:                     ; 3C:801B
     lda PpuCtrlShadow
     and #$7F
     sta PpuCtrlShadow
@@ -48,54 +57,63 @@ loc_3C_8038:                       ; 3C:8038
     rts
 
 
-sub_3C_804C:                       ; 3C:804C
+; Apply this frame's scroll deltas and clear them.
+; X: ScrollXFrac/ScrollXPixel += ScrollDX (8.8).
+; Y: ScrollYFrac/ScrollYPixel += ScrollDY (8.8); the pixel value is kept in
+; 0..$EF; going above the top decrements ScrollScreen (going below the
+; bottom would increment it, never seen).  The previous Y is kept in
+; PrevScrollY/PrevScrollScreen.  When Y crosses an 8-pixel boundary a new
+; tile row is queued with Map_BuildRowUpdate.  Finally sets ScrollXShadow,
+; ScrollYShadow and the vertical nametable bit (PpuCtrlShadow bit 1 =
+; ScrollScreen bit 0).
+Scroll_Update:                     ; 3C:804C
     clc
-    lda $039C
-    adc $03A4
-    sta $039C
-    lda $039D
-    adc $03A5
-    sta $039D
+    lda ScrollXFrac
+    adc ScrollDX
+    sta ScrollXFrac
+    lda ScrollXPixel
+    adc ScrollDX+1
+    sta ScrollXPixel
     clc
-    lda $039F
-    adc $03A7
-    sta $039F
-    lda $03A0
-    sta $03A2
-    adc $03A8
-    sta $03A0
-    ldy $03A1
-    sty $03A3
+    lda ScrollYFrac
+    adc ScrollDY
+    sta ScrollYFrac
+    lda ScrollYPixel
+    sta PrevScrollY
+    adc ScrollDY+1
+    sta ScrollYPixel
+    ldy ScrollScreen
+    sty PrevScrollScreen
     cmp #$F0
-    bcc loc_3C_8098
+    bcc Scroll_Update_CheckRow
     cmp #$F8
-    bcs loc_3C_808F
-    inc $03A1                       ; [static]
+    bcs Scroll_Update_WrapUp
+    inc ScrollScreen                ; [static]
     clc                             ; [static]
     adc #$10                        ; [static]
-    sta $03A0                       ; [static]
-    jmp loc_3C_8098                 ; [static]
+    sta ScrollYPixel                ; [static]
+    jmp Scroll_Update_CheckRow      ; [static]
 
-loc_3C_808F:                       ; 3C:808F
-    dec $03A1
+Scroll_Update_WrapUp:              ; 3C:808F
+    dec ScrollScreen
     sec
     sbc #$10
-    sta $03A0
-loc_3C_8098:                       ; 3C:8098
-    lda $03A0
+    sta ScrollYPixel
+Scroll_Update_CheckRow:            ; 3C:8098
+    lda ScrollYPixel
     and #$08
     sta SleepFrames
-    lda $03A2
+    lda PrevScrollY
     and #$08
     cmp SleepFrames
-    beq loc_3C_80AB
-    jsr sub_3C_80DA
-loc_3C_80AB:                       ; 3C:80AB
-    lda $039D
+    beq Scroll_Update_SetShadows
+    jsr Map_BuildRowUpdate
+Scroll_Update_SetShadows:          ; 3C:80AB
+    lda ScrollXPixel
     sta ScrollXShadow
-    lda $03A0
+    lda ScrollYPixel
     sta ScrollYShadow
-    lda $03A1
+    lda ScrollScreen
     asl a
     and #$02
     sta SleepFrames
@@ -104,24 +122,35 @@ loc_3C_80AB:                       ; 3C:80AB
     ora SleepFrames
     sta PpuCtrlShadow
     lda #$00
-    sta $03A4
-    sta $03A5
-    sta $03A6
-    sta $03A7
-    sta $03A8
-    sta $03A9
+    sta ScrollDX
+    sta ScrollDX+1
+    sta ScrollDX+2
+    sta ScrollDY
+    sta ScrollDY+1
+    sta ScrollDY+2
     rts
 
 
-sub_3C_80DA:                       ; 3C:80DA
+; Queue one row of 34 background tiles in VramBuf.
+; The row is at Y+4 (top edge) when scrolling up (ScrollDY+2 negative), else
+; at Y-18, i.e. the bottom edge (never seen).  Row screen/Y go to $0399/$039A,
+; row start X (ScrollXPixel - 8) to $0397.  Looks up the map screen
+; (Map_SetRowScreen), the PPU address (Map_CalcRowVramAddr) and writes
+; [addr hi, addr lo, count, tiles...] entries, starting a second entry in the
+; horizontally adjacent nametable (addr hi xor 4) when the row crosses the
+; 256-pixel edge.  Each metatile also updates the attribute shadow
+; (Map_UpdateAttribute).  Sets VramBufPending = $FF.
+; Scratch: SleepFrames/SleepFrames+1 (tile count / index of the count byte),
+; $88 (tiles in the current entry), MapCursor, MapMetatile.
+Map_BuildRowUpdate:                ; 3C:80DA
     lda #$04
     sta SleepFrames
-    lda $03A9
+    lda ScrollDY+2
     bmi loc_3C_80E7
     lda #$EE                        ; [static]
     sta SleepFrames                 ; [static]
 loc_3C_80E7:                       ; 3C:80E7
-    lda $03A0
+    lda ScrollYPixel
     clc
     adc SleepFrames
     sta $039A
@@ -132,24 +161,26 @@ loc_3C_80F6:                       ; 3C:80F6
     clc
     adc #$10
     sta $039A
-    ldy $03A1
+    ldy ScrollScreen
     iny
     sty $0399
     jmp loc_3C_8112
 
+
+; Unreachable (jumped over): lda ScrollYPixel / sta $039A.
     .byte $AD,$A0,$03,$8D,$9A,$03
 loc_3C_810C:                       ; 3C:810C
-    lda $03A1
+    lda ScrollScreen
     sta $0399
 loc_3C_8112:                       ; 3C:8112
-    lda $039D
+    lda ScrollXPixel
     sec
     sbc #$08
     sta $0397
     lda #$00
     sta $0396
-    jsr sub_3C_81E6
-    jsr sub_3C_826C
+    jsr Map_SetRowScreen
+    jsr Map_CalcRowVramAddr
     lda ClearPtr+1
     ldx #$00
     sta VramBuf,x
@@ -164,11 +195,11 @@ loc_3C_8112:                       ; 3C:8112
     lda #$00
     sta SleepFrames
     sta $88
-    jsr sub_3C_824F
+    jsr Map_GetMetatileTiles
     lda $0397
     and #$08
-    bne loc_3C_8167
-loc_3C_814C:                       ; 3C:814C
+    bne Map_BuildRowUpdate_RightTile
+Map_BuildRowUpdate_LeftTile:       ; 3C:814C
     ldy #$00
     lda $039A
     and #$08
@@ -183,8 +214,8 @@ loc_3C_8157:                       ; 3C:8157
     inc $88
     lda SleepFrames
     cmp #$22
-    beq loc_3C_81D1
-loc_3C_8167:                       ; 3C:8167
+    beq Map_BuildRowUpdate_Done
+Map_BuildRowUpdate_RightTile:      ; 3C:8167
     ldy #$01
     lda $039A
     and #$08
@@ -199,22 +230,22 @@ loc_3C_8172:                       ; 3C:8172
     inc $88
     lda SleepFrames
     cmp #$22
-    beq loc_3C_81D1
-    jsr sub_3C_82B9
-    lda $03AA
+    beq Map_BuildRowUpdate_Done
+    jsr Map_UpdateAttribute
+    lda MapCursor
     clc
     adc #$01
     and #$10
     sta $85
-    lda $03AA
+    lda MapCursor
     and #$10
     cmp $85
-    bne loc_3C_81A1
-    inc $03AA
-    jsr sub_3C_824F
-    jmp loc_3C_814C
+    bne Map_BuildRowUpdate_NextNametable
+    inc MapCursor
+    jsr Map_GetMetatileTiles
+    jmp Map_BuildRowUpdate_LeftTile
 
-loc_3C_81A1:                       ; 3C:81A1
+Map_BuildRowUpdate_NextNametable:  ; 3C:81A1
     ldy SleepFrames+1
     lda $88
     sta VramBuf,y
@@ -232,13 +263,13 @@ loc_3C_81A1:                       ; 3C:81A1
     inx
     lda #$00
     sta $0397
-    lda $CA
-    jsr sub_3C_81EE
-    jsr sub_3C_824F
-    jmp loc_3C_814C
+    lda MapScreenNum
+    jsr Map_SetScreen
+    jsr Map_GetMetatileTiles
+    jmp Map_BuildRowUpdate_LeftTile
 
-loc_3C_81D1:                       ; 3C:81D1
-    jsr sub_3C_82B9
+Map_BuildRowUpdate_Done:           ; 3C:81D1
+    jsr Map_UpdateAttribute
     lda #$00
     sta VramBuf,x
     lda $88
@@ -249,23 +280,29 @@ loc_3C_81D1:                       ; 3C:81D1
     rts
 
 
-sub_3C_81E6:                       ; 3C:81E6
+; A = -$0399 (map screen number of the row being built), then falls into
+; Map_SetScreen.
+Map_SetRowScreen:                  ; 3C:81E6
     lda $0399
     eor #$FF
     clc
     adc #$01
 
-sub_3C_81EE:                       ; 3C:81EE
-    sta $CA
+; Select map screen A: MapScreenNum = A, MapScreenLayout = StageScreenTable[A],
+; MapScreenPtr = MapScreen00 + layout*240; MapCursor = ($039A & $F0) +
+; ($0397 >> 4) (metatile row/column of the row being built), then falls into
+; Map_ReadMetatile.  Scratch: $038B/$038C.
+Map_SetScreen:                     ; 3C:81EE
+    sta MapScreenNum
     tay
-    lda dat_3C_844B,y
-    sta $CB
+    lda StageScreenTable,y
+    sta MapScreenLayout
     clc
     adc #$85
-    sta $CD
+    sta MapScreenPtr+1
     lda #$4B
-    sta $CC
-    lda $CB
+    sta MapScreenPtr
+    lda MapScreenLayout
     sta $038C
     lda #$00
     sta $038B
@@ -278,35 +315,38 @@ sub_3C_81EE:                       ; 3C:81EE
     asl $038C
     rol $038B
     sec
-    lda $CC
+    lda MapScreenPtr
     sbc $038C
-    sta $CC
-    lda $CD
+    sta MapScreenPtr
+    lda MapScreenPtr+1
     sbc $038B
-    sta $CD
+    sta MapScreenPtr+1
     lda $0397
     lsr a
     lsr a
     lsr a
     lsr a
-    sta $03AA
+    sta MapCursor
     lda $039A
     and #$F0
     clc
-    adc $03AA
-    sta $03AA
+    adc MapCursor
+    sta MapCursor
 
-sub_3C_8246:                       ; 3C:8246
-    ldy $03AA
-    lda ($CC),y
-    sta $03AB
+; MapMetatile = A = (MapScreenPtr)[MapCursor].
+Map_ReadMetatile:                  ; 3C:8246
+    ldy MapCursor
+    lda (MapScreenPtr),y
+    sta MapMetatile
     rts
 
 
-sub_3C_824F:                       ; 3C:824F
+; ClearPtr = MetatileTiles + MapMetatile*4 (the metatile's 4 tile numbers:
+; top-left, top-right, bottom-left, bottom-right).
+Map_GetMetatileTiles:              ; 3C:824F
     lda #$00
     sta ClearPtr+1
-    jsr sub_3C_8246
+    jsr Map_ReadMetatile
     asl a
     rol ClearPtr+1
     asl a
@@ -322,7 +362,10 @@ sub_3C_824F:                       ; 3C:824F
     rts
 
 
-sub_3C_826C:                       ; 3C:826C
+; ClearPtr = nametable address of the row being built: $2000 + (Y/8)*32 +
+; X/8 from $039A/$0397, + $0800 (lower nametable pair) when the row's screen
+; $0399 is odd.
+Map_CalcRowVramAddr:               ; 3C:826C
     lda #$00
     sta ClearPtr+1
     lda $039A
@@ -368,8 +411,12 @@ loc_3C_82B8:                       ; 3C:82B8
     rts
 
 
-sub_3C_82B9:                       ; 3C:82B9
-    lda $CA
+; Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit
+; field of the attribute shadow byte for MapCursor: AttrShadow0 for even map
+; screens, AttrShadow1 for odd ones.  The NMI streams the shadows to the PPU.
+; Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits).
+Map_UpdateAttribute:               ; 3C:82B9
+    lda MapScreenNum
     and #$01
     beq loc_3C_82C6
     lda #$03
@@ -382,26 +429,26 @@ loc_3C_82C6:                       ; 3C:82C6
 loc_3C_82CA:                       ; 3C:82CA
     sta ClearPtr+1
     sty ClearPtr
-    lda $03AA
+    lda MapCursor
     and #$0F
     lsr a
     sta $0732
-    lda $03AA
+    lda MapCursor
     and #$E0
     lsr a
     lsr a
     ora $0732
     sta $0732
-    ldy $03AB
-    lda dat_3C_9EDB,y
+    ldy MapMetatile
+    lda MetatilePalettes,y
     sta $0734
     ldy $0732
     lda (ClearPtr),y
     sta $0733
-    lda $03AA
+    lda MapCursor
     and #$01
     bne loc_3C_830D
-    lda $03AA
+    lda MapCursor
     and #$10
     bne loc_3C_8308
     lda #$FC
@@ -412,7 +459,7 @@ loc_3C_8308:                       ; 3C:8308
     jmp loc_3C_8321
 
 loc_3C_830D:                       ; 3C:830D
-    lda $03AA
+    lda MapCursor
     and #$10
     bne loc_3C_8319
     lda #$F3
@@ -434,41 +481,230 @@ loc_3C_832D:                       ; 3C:832D
     sta (ClearPtr),y
     rts
 
-    .byte $BD,$88,$05,$8D,$97,$03,$BD,$6F,$05,$8D,$96,$03,$BD,$3D,$05,$18
-    .byte $69,$04,$8D,$9A,$03,$BD,$24,$05,$8D,$99,$03,$AD,$99,$03,$85,$CE
-    .byte $A8,$B9,$4B,$84,$85,$E2,$18,$69,$85,$85,$DE,$A9,$4B,$85,$DD,$A5
-    .byte $E2,$8D,$8C,$03,$A9,$00,$8D,$8B,$03,$0E,$8C,$03,$2E,$8B,$03,$0E
-    .byte $8C,$03,$2E,$8B,$03,$0E,$8C,$03,$2E,$8B,$03,$0E,$8C,$03,$2E,$8B
-    .byte $03,$38,$A5,$DD,$ED,$8C,$03,$85,$DD,$A5,$DE,$ED,$8B,$03,$85,$DE
-    .byte $AD,$97,$03,$4A,$4A,$4A,$4A,$85,$E1,$AD,$9A,$03,$29,$F0,$18,$65
-    .byte $E1,$8D,$AC,$03,$A8,$B1,$DD,$60,$A5,$87,$29,$F8,$85,$87,$A5,$86
-    .byte $29,$F8,$85,$86,$A5,$89,$29,$0F,$C9,$01,$D0,$03,$4C,$04,$00,$C9
-    .byte $02,$D0,$03,$4C,$3E,$84,$C9,$04,$D0,$03,$4C,$29,$84,$C9,$05,$D0
-    .byte $03,$4C,$1E,$84,$C9,$06,$D0,$03,$4C,$10,$84,$C9,$08,$D0,$03,$4C
-    .byte $08,$84,$C9,$09,$D0,$11,$4C,$EF,$83,$A5,$87,$C9,$08,$90,$13,$38
-    .byte $E9,$08,$85,$87,$4C,$08,$84,$A5,$87,$C9,$F8,$B0,$05,$18,$69,$08
-    .byte $85,$87,$A5,$86,$38,$E9,$08,$85,$86,$60,$A5,$87,$C9,$08,$90,$13
-    .byte $38,$E9,$08,$85,$87,$4C,$29,$84,$A5,$87,$C9,$F8,$B0,$05,$18,$69
-    .byte $08,$85,$87,$A5,$86,$38,$E9,$08,$85,$86,$60,$A5,$87,$C9,$F8,$90
-    .byte $01,$60,$18,$69,$08,$85,$87,$60,$A5,$87,$C9,$08,$B0,$01,$60,$38
-    .byte $E9,$08,$85,$87,$60
-dat_3C_844B:                       ; 3C:844B
-    .byte $00,$01,$01,$01,$04,$01,$04,$01,$00,$01,$01,$01,$04,$01,$04,$01
-    .byte $00,$01,$01,$01,$04,$01,$04,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$05,$06,$07,$06,$09,$01,$00,$01,$05,$06,$07,$06,$09,$01
-    .byte $00,$01,$05,$06,$09,$01,$02,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$05,$0A,$0B,$0C,$09,$01,$00,$01,$05,$0A,$0B,$0C,$09,$01
-    .byte $00,$01,$05,$0A,$0B,$0C,$09,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$04,$01,$16,$04,$01,$01,$00,$01,$04,$01,$16,$04,$01,$01
-    .byte $00,$01,$04,$01,$16,$01,$02,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$01,$10,$11,$09,$01,$01,$00,$01,$01,$10,$11,$09,$01,$01
-    .byte $00,$01,$01,$10,$11,$09,$01,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$05,$14,$15,$12,$01,$01,$00,$01,$05,$14,$15,$12,$01,$01
-    .byte $00,$01,$05,$09,$01,$01,$02,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$05,$13,$03,$09,$01,$01,$00,$01,$05,$13,$03,$09,$01,$01
-    .byte $00,$01,$05,$13,$03,$09,$01,$01,$00,$01,$01,$01,$01,$01,$01,$01
-    .byte $00,$01,$08,$0D,$0E,$0F,$12,$01,$00,$01,$08,$0D,$0E,$0F,$12,$01
-    .byte $00,$01,$08,$0D,$12,$01,$02,$01,$00,$01,$01,$01,$01,$01,$01,$01
+
+; UNUSED (no caller anywhere): look up the map metatile under object X,
+; using the object position tables $0588/$056F (X), $053D (Y, +4) and $0524
+; (screen).  Same arithmetic as Map_SetScreen but with its own zero-page
+; pointer ($DD/$DE) and $03AC as the metatile index; returns the metatile in
+; A.  Perhaps a leftover ground-collision lookup.
+Map_GetMetatileAtObject:           ; 3C:8336
+    lda $0588,x                     ; [static]
+    sta $0397                       ; [static]
+    lda $056F,x                     ; [static]
+    sta $0396                       ; [static]
+    lda $053D,x                     ; [static]
+    clc                             ; [static]
+    adc #$04                        ; [static]
+    sta $039A                       ; [static]
+    lda $0524,x                     ; [static]
+    sta $0399                       ; [static]
+    lda $0399                       ; [static]
+    sta $CE                         ; [static]
+    tay                             ; [static]
+    lda StageScreenTable,y          ; [static]
+    sta $E2                         ; [static]
+    clc                             ; [static]
+    adc #$85                        ; [static]
+    sta $DE                         ; [static]
+    lda #$4B                        ; [static]
+    sta $DD                         ; [static]
+    lda $E2                         ; [static]
+    sta $038C                       ; [static]
+    lda #$00                        ; [static]
+    sta $038B                       ; [static]
+    asl $038C                       ; [static]
+    rol $038B                       ; [static]
+    asl $038C                       ; [static]
+    rol $038B                       ; [static]
+    asl $038C                       ; [static]
+    rol $038B                       ; [static]
+    asl $038C                       ; [static]
+    rol $038B                       ; [static]
+    sec                             ; [static]
+    lda $DD                         ; [static]
+    sbc $038C                       ; [static]
+    sta $DD                         ; [static]
+    lda $DE                         ; [static]
+    sbc $038B                       ; [static]
+    sta $DE                         ; [static]
+    lda $0397                       ; [static]
+    lsr a                           ; [static]
+    lsr a                           ; [static]
+    lsr a                           ; [static]
+    lsr a                           ; [static]
+    sta $E1                         ; [static]
+    lda $039A                       ; [static]
+    and #$F0                        ; [static]
+    clc                             ; [static]
+    adc $E1                         ; [static]
+    sta $03AC                       ; [static]
+    tay                             ; [static]
+    lda ($DD),y                     ; [static]
+    rts                             ; [static]
+
+
+; UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them
+; by 8 pixels according to a joypad-style direction in the low nibble of $89
+; (1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor
+; leftover.  Broken: direction 1 jumps to $0004 (zero page) instead of
+; $8431, and some diagonal cases move the wrong way.
+Unused_StepByDirection:            ; 3C:83AE
+    lda SleepFrames+1               ; [static]
+    and #$F8                        ; [static]
+    sta SleepFrames+1               ; [static]
+    lda SleepFrames                 ; [static]
+    and #$F8                        ; [static]
+    sta SleepFrames                 ; [static]
+    lda $89                         ; [static]
+    and #$0F                        ; [static]
+    cmp #$01                        ; [static]
+    bne loc_3C_83C5                 ; [static]
+    jmp a:$0004                     ; [static] bug: should probably be jmp $8431
+
+loc_3C_83C5:                       ; 3C:83C5
+    cmp #$02                        ; [static]
+    bne loc_3C_83CC                 ; [static]
+    jmp loc_3C_843E                 ; [static]
+
+loc_3C_83CC:                       ; 3C:83CC
+    cmp #$04                        ; [static]
+    bne loc_3C_83D3                 ; [static]
+    jmp loc_3C_8429                 ; [static]
+
+loc_3C_83D3:                       ; 3C:83D3
+    cmp #$05                        ; [static]
+    bne loc_3C_83DA                 ; [static]
+    jmp loc_3C_841E                 ; [static]
+
+loc_3C_83DA:                       ; 3C:83DA
+    cmp #$06                        ; [static]
+    bne loc_3C_83E1                 ; [static]
+    jmp loc_3C_8410                 ; [static]
+
+loc_3C_83E1:                       ; 3C:83E1
+    cmp #$08                        ; [static]
+    bne loc_3C_83E8                 ; [static]
+    jmp loc_3C_8408                 ; [static]
+
+loc_3C_83E8:                       ; 3C:83E8
+    cmp #$09                        ; [static]
+    bne loc_3C_83FD                 ; [static]
+    jmp loc_3C_83EF                 ; [static]
+
+loc_3C_83EF:                       ; 3C:83EF
+    lda SleepFrames+1               ; [static]
+    cmp #$08                        ; [static]
+    bcc loc_3C_8408                 ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    jmp loc_3C_8408                 ; [static]
+
+loc_3C_83FD:                       ; 3C:83FD
+    lda SleepFrames+1               ; [static]
+    cmp #$F8                        ; [static]
+    bcs loc_3C_8408                 ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+loc_3C_8408:                       ; 3C:8408
+    lda SleepFrames                 ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames                 ; [static]
+    rts                             ; [static]
+
+loc_3C_8410:                       ; 3C:8410
+    lda SleepFrames+1               ; [static]
+    cmp #$08                        ; [static]
+    bcc loc_3C_8429                 ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    jmp loc_3C_8429                 ; [static]
+
+loc_3C_841E:                       ; 3C:841E
+    lda SleepFrames+1               ; [static]
+    cmp #$F8                        ; [static]
+    bcs loc_3C_8429                 ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+loc_3C_8429:                       ; 3C:8429
+    lda SleepFrames                 ; [static]
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames                 ; [static]
+    rts                             ; [static]
+
+
+; Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp $0004
+; above was presumably meant to reach).
+    lda SleepFrames+1               ; [static]
+    cmp #$F8                        ; [static]
+    bcc loc_3C_8438                 ; [static]
+    rts                             ; [static]
+
+loc_3C_8438:                       ; 3C:8438
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    rts                             ; [static]
+
+loc_3C_843E:                       ; 3C:843E
+    lda SleepFrames+1               ; [static]
+    cmp #$08                        ; [static]
+    bcs loc_3C_8445                 ; [static]
+    rts                             ; [static]
+
+loc_3C_8445:                       ; 3C:8445
+    sec                             ; [static]
+    sbc #$08                        ; [static]
+    sta SleepFrames+1               ; [static]
+    rts                             ; [static]
+
+
+; Map screen sequence: layout number (MapScreen00..16) of each map screen,
+; indexed by map screen number (-ScrollScreen).  8 screens per stage, one
+; line per stage, 32 stages.  Every stage starts with layout 0 then 1 (open
+; sea); every 4th stage is open sea only.  All 23 layouts are used.
+StageScreenTable:                  ; 3C:844B
+    .byte $00,$01,$01,$01,$04,$01,$04,$01
+    .byte $00,$01,$01,$01,$04,$01,$04,$01
+    .byte $00,$01,$01,$01,$04,$01,$04,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$05,$06,$07,$06,$09,$01
+    .byte $00,$01,$05,$06,$07,$06,$09,$01
+    .byte $00,$01,$05,$06,$09,$01,$02,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$05,$0A,$0B,$0C,$09,$01
+    .byte $00,$01,$05,$0A,$0B,$0C,$09,$01
+    .byte $00,$01,$05,$0A,$0B,$0C,$09,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$04,$01,$16,$04,$01,$01
+    .byte $00,$01,$04,$01,$16,$04,$01,$01
+    .byte $00,$01,$04,$01,$16,$01,$02,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$01,$10,$11,$09,$01,$01
+    .byte $00,$01,$01,$10,$11,$09,$01,$01
+    .byte $00,$01,$01,$10,$11,$09,$01,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$05,$14,$15,$12,$01,$01
+    .byte $00,$01,$05,$14,$15,$12,$01,$01
+    .byte $00,$01,$05,$09,$01,$01,$02,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$05,$13,$03,$09,$01,$01
+    .byte $00,$01,$05,$13,$03,$09,$01,$01
+    .byte $00,$01,$05,$13,$03,$09,$01,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+    .byte $00,$01,$08,$0D,$0E,$0F,$12,$01
+    .byte $00,$01,$08,$0D,$0E,$0F,$12,$01
+    .byte $00,$01,$08,$0D,$12,$01,$02,$01
+    .byte $00,$01,$01,$01,$01,$01,$01,$01
+
+; Screen layouts: 23 x 240 bytes, metatile numbers, 15 rows of 16 from the
+; top.  Addressed as $854B + layout*240 (not through these labels).
+MapScreen00:                       ; 3C:854B
     .byte $00,$01,$00,$02,$00,$03,$10,$11,$12,$13,$00,$01,$02,$03,$00,$00
     .byte $00,$00,$01,$03,$02,$01,$14,$15,$15,$16,$02,$00,$00,$02,$00,$01
     .byte $00,$02,$00,$01,$03,$00,$17,$18,$19,$1A,$00,$02,$00,$01,$03,$00
@@ -484,6 +720,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $00,$02,$02,$00,$03,$00,$3E,$23,$24,$3F,$03,$01,$00,$03,$02,$00
     .byte $03,$00,$00,$01,$00,$00,$0C,$0D,$0E,$0F,$00,$00,$02,$00,$03,$00
     .byte $00,$00,$03,$00,$02,$01,$00,$00,$01,$00,$00,$01,$00,$01,$00,$01
+MapScreen01:                       ; 3C:863B
     .byte $00,$01,$00,$02,$00,$03,$00,$02,$00,$03,$00,$01,$02,$03,$00,$00
     .byte $00,$00,$01,$03,$02,$01,$00,$01,$03,$00,$02,$00,$00,$02,$00,$01
     .byte $00,$02,$00,$01,$03,$00,$03,$00,$00,$01,$00,$02,$00,$01,$03,$00
@@ -499,6 +736,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $00,$02,$02,$00,$03,$00,$00,$02,$00,$00,$03,$01,$00,$03,$02,$00
     .byte $03,$00,$00,$01,$00,$00,$01,$02,$00,$03,$00,$00,$02,$00,$03,$00
     .byte $00,$00,$03,$00,$02,$01,$00,$00,$01,$00,$00,$01,$00,$01,$00,$01
+MapScreen02:                       ; 3C:872B
     .byte $01,$00,$02,$00,$03,$01,$02,$00,$03,$02,$00,$01,$00,$01,$02,$00
     .byte $00,$01,$00,$DC,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$AD,$00,$00,$01
     .byte $DC,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$AD
@@ -514,6 +752,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
     .byte $DE,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$DF
     .byte $02,$03,$04,$04,$DE,$FF,$FF,$FF,$FF,$FF,$DF,$04,$04,$01,$00,$01
+MapScreen03:                       ; 3C:881B
     .byte $E4,$EF,$ED,$E8,$EF,$E6,$EB,$E4,$EA,$CD,$C4,$C6,$C4,$C2,$C6,$C0
     .byte $E7,$EE,$E5,$E5,$EC,$EA,$EB,$CA,$C6,$B2,$B3,$7F,$74,$76,$75,$7E
     .byte $EA,$EB,$EE,$EC,$EB,$E4,$CD,$FA,$B2,$7F,$74,$70,$72,$73,$71,$70
@@ -529,6 +768,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $EC,$EA,$CA,$C6,$B2,$B0,$7C,$7B,$B3,$B2,$B1,$FA,$B1,$B0,$FA,$B3
     .byte $C0,$C1,$B2,$B0,$FA,$B3,$B1,$7C,$7E,$B0,$B3,$B1,$FA,$B2,$B3,$B2
     .byte $B3,$B1,$FA,$B3,$B1,$FA,$B2,$B0,$78,$7E,$B0,$B2,$B3,$FA,$B1,$B0
+MapScreen04:                       ; 3C:890B
     .byte $00,$01,$00,$02,$00,$03,$00,$02,$00,$03,$00,$01,$02,$03,$00,$00
     .byte $00,$00,$01,$03,$02,$01,$00,$01,$03,$00,$02,$00,$00,$02,$00,$01
     .byte $00,$02,$00,$01,$03,$00,$01,$94,$95,$01,$00,$02,$00,$01,$03,$00
@@ -544,6 +784,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $00,$02,$02,$00,$03,$00,$00,$02,$00,$00,$00,$00,$00,$03,$02,$00
     .byte $03,$00,$00,$01,$00,$00,$01,$02,$00,$03,$00,$00,$02,$00,$03,$00
     .byte $00,$00,$03,$00,$02,$01,$00,$00,$01,$00,$00,$01,$00,$01,$00,$01
+MapScreen05:                       ; 3C:89FB
     .byte $EA,$E5,$E5,$EF,$EB,$E6,$EA,$E9,$EB,$E6,$E6,$E7,$EB,$E9,$EA,$E9
     .byte $EE,$E5,$EC,$EB,$E9,$E6,$EB,$EC,$ED,$EB,$EF,$E9,$ED,$E8,$EF,$EA
     .byte $CC,$EE,$E7,$E9,$E4,$E7,$E4,$E9,$EB,$E4,$E6,$ED,$E5,$E5,$E5,$EF
@@ -559,6 +800,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $69,$6D,$F9,$6E,$6F,$F9,$6D,$6E,$6F,$F9,$6F,$59,$00,$03,$02,$00
     .byte $03,$56,$57,$5A,$6F,$6F,$F9,$6D,$59,$56,$57,$00,$02,$00,$03,$00
     .byte $00,$00,$03,$00,$56,$55,$52,$53,$01,$00,$00,$01,$00,$01,$00,$01
+MapScreen06:                       ; 3C:8AEB
     .byte $E9,$E4,$EA,$E9,$EB,$EA,$E4,$E9,$EB,$E4,$E7,$E9,$E4,$ED,$E8,$E6
     .byte $CC,$E9,$EB,$E9,$E4,$CA,$CB,$E6,$EE,$E7,$EA,$EB,$E6,$E5,$E5,$EF
     .byte $B1,$CC,$EE,$CA,$C5,$B3,$B2,$C4,$C6,$C7,$C2,$CB,$E9,$EE,$E5,$E5
@@ -574,6 +816,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $EB,$ED,$EF,$EA,$EB,$CF,$B3,$B3,$B1,$B0,$B3,$B2,$CE,$E8,$E5,$E5
     .byte $ED,$E5,$E5,$EC,$E6,$E4,$E3,$D1,$D3,$D0,$D2,$E2,$E9,$EB,$E5,$E5
     .byte $EA,$EE,$EC,$EB,$E9,$EB,$E6,$E8,$EB,$EB,$ED,$EC,$EA,$EE,$EC,$EC
+MapScreen07:                       ; 3C:8BDB
     .byte $ED,$E5,$EF,$E5,$E5,$EC,$EA,$ED,$E7,$E6,$E9,$EA,$CA,$C2,$C3,$C6
     .byte $EE,$E5,$E5,$E5,$E7,$EA,$E7,$E9,$EA,$CD,$C0,$C1,$B2,$B3,$FA,$B3
     .byte $E6,$EE,$E4,$EC,$EB,$CD,$C7,$C6,$C1,$B2,$7F,$74,$76,$75,$7E,$B0
@@ -589,6 +832,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $E6,$EB,$EB,$E9,$EB,$ED,$EF,$CF,$B3,$FA,$B0,$B3,$B0,$B0,$FA,$B2
     .byte $E6,$EA,$EB,$ED,$E6,$EE,$EC,$E9,$E3,$D1,$D3,$B0,$B3,$B1,$B0,$CE
     .byte $EB,$E4,$E9,$EE,$EB,$E6,$EB,$EB,$E6,$E9,$E4,$CF,$D0,$D0,$CE,$EA
+MapScreen08:                       ; 3C:8CCB
     .byte $DD,$F6,$F4,$F8,$F6,$DD,$FA,$F5,$F3,$F6,$F8,$F7,$FA,$DD,$F3,$F4
     .byte $F5,$FA,$DD,$F7,$F2,$FA,$F3,$F2,$F5,$F2,$F7,$FA,$F1,$D2,$D1,$D3
     .byte $F6,$F4,$F2,$F0,$F1,$F4,$F2,$F3,$F2,$F1,$F4,$F2,$FA,$E0,$E6,$E4
@@ -604,6 +848,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $01,$00,$02,$00,$03,$02,$00,$01,$02,$00,$03,$02,$00,$01,$00,$03
     .byte $02,$00,$00,$01,$00,$03,$02,$00,$01,$03,$00,$00,$02,$00,$01,$00
     .byte $00,$01,$02,$00,$03,$00,$01,$00,$00,$02,$02,$00,$03,$03,$00,$02
+MapScreen09:                       ; 3C:8DBB
     .byte $02,$00,$03,$00,$01,$00,$02,$02,$03,$00,$02,$01,$00,$00,$6C,$6C
     .byte $00,$01,$00,$01,$00,$02,$00,$03,$00,$03,$00,$00,$00,$66,$6E,$F9
     .byte $61,$62,$63,$00,$03,$00,$01,$02,$01,$6C,$60,$61,$64,$6E,$F9,$6E
@@ -619,6 +864,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $E6,$EE,$E5,$E5,$EC,$E6,$DA,$B0,$B0,$B0,$B1,$D7,$EA,$ED,$EB,$E6
     .byte $EB,$EA,$EE,$E7,$ED,$EB,$D8,$B2,$FA,$B0,$B2,$E1,$EB,$EB,$EA,$EB
     .byte $E4,$E6,$E9,$E6,$EB,$E7,$CF,$D0,$D2,$D3,$CE,$EB,$E6,$EE,$EB,$EC
+MapScreen0A:                       ; 3C:8EAB
     .byte $FF,$FF,$FF,$72,$73,$7D,$B1,$E1,$EB,$ED,$E5,$E5,$EF,$EA,$EE,$EF
     .byte $73,$70,$7D,$B2,$B3,$D0,$CE,$EC,$ED,$E5,$E5,$E5,$EF,$EB,$E7,$9B
     .byte $B0,$B2,$B3,$D0,$CE,$E6,$EB,$ED,$E5,$EE,$E5,$EC,$E5,$EC,$8B,$04
@@ -634,6 +880,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $ED,$E5,$E5,$EF,$EC,$E8,$ED,$EB,$EB,$97,$90,$90,$92,$93,$95,$FF
     .byte $E5,$E5,$E5,$E5,$EE,$EB,$EB,$EB,$ED,$EB,$ED,$E5,$EF,$EB,$E7,$97
     .byte $E7,$EE,$E5,$EB,$E7,$EE,$EB,$EE,$E5,$EC,$EE,$E7,$EC,$EE,$EC,$EA
+MapScreen0B:                       ; 3C:8F9B
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$7A,$B1,$B1,$D5,$ED,$EF,$E6,$ED,$E8
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$7E,$B2,$D6,$EE,$E7,$E4,$E5,$E5
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$7D,$B3,$D4,$E4,$ED,$E5,$E5,$EB
@@ -649,6 +896,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$7D,$B0,$B3,$B2,$B3,$B1,$B2,$D2,$D1
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$7D,$B2,$D0,$D0,$D2,$D1,$D3,$CE,$ED,$EF
     .byte $FF,$FF,$FF,$FF,$FF,$7A,$B1,$D7,$E4,$ED,$E8,$E8,$EF,$E6,$EE,$E7
+MapScreen0C:                       ; 3C:908B
     .byte $EC,$ED,$E5,$EF,$E8,$E8,$ED,$E5,$EF,$E6,$ED,$EB,$E7,$EB,$EA,$EB
     .byte $E5,$E5,$ED,$E5,$E5,$EB,$E5,$EF,$EB,$E7,$E4,$EC,$9B,$9A,$9F,$98
     .byte $E5,$E4,$E5,$E4,$E5,$E5,$E5,$E5,$EC,$E6,$EB,$8B,$FF,$FF,$FF,$FF
@@ -664,6 +912,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $74,$76,$75,$7E,$B3,$B2,$B1,$B0,$C1,$E0,$E7,$ED,$E5,$E5,$EF,$EA
     .byte $FF,$FF,$FF,$FF,$76,$77,$7E,$B2,$B3,$D6,$ED,$E5,$E5,$EC,$E5,$E7
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$7E,$B2,$B0,$E0,$EE,$E7,$EB,$EC,$E7
+MapScreen0D:                       ; 3C:917B
     .byte $B0,$B3,$B2,$FA,$B2,$D2,$D1,$D3,$B2,$FA,$B3,$FA,$B1,$B2,$B2,$FA
     .byte $FA,$B3,$B1,$FA,$CE,$EA,$EA,$E4,$6F,$D0,$D2,$D1,$D3,$B0,$FA,$D0
     .byte $B0,$B2,$FA,$D4,$E6,$E4,$E8,$E8,$EF,$E6,$EA,$E8,$E6,$CF,$CE,$E8
@@ -679,6 +928,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $F5,$FA,$FA,$FA,$F7,$F8,$F7,$F6,$F8,$FA,$DD,$FA,$F7,$FA,$F5,$FA
     .byte $FA,$DD,$F6,$F8,$FA,$DD,$FA,$F6,$DD,$F4,$F7,$F7,$FA,$F8,$FA,$F1
     .byte $F6,$F1,$DD,$F6,$F7,$F5,$F6,$F8,$F7,$FA,$F6,$F8,$DD,$F8,$F6,$F3
+MapScreen0E:                       ; 3C:926B
     .byte $F4,$F2,$FA,$F3,$F0,$F2,$F4,$F0,$F5,$F3,$FA,$F2,$F4,$F3,$F1,$F0
     .byte $F5,$F3,$F5,$FA,$F2,$F3,$F1,$F3,$F2,$FA,$F0,$F3,$F0,$F0,$F2,$FA
     .byte $F2,$F4,$D0,$D0,$D0,$F5,$F2,$F0,$F4,$F0,$F5,$F4,$F1,$F2,$F1,$F7
@@ -694,6 +944,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $FA,$FA,$FA,$F4,$FA,$DD,$FA,$FA,$FA,$FA,$FA,$FA,$FA,$B2,$B1,$FA
     .byte $B0,$FA,$FA,$F7,$FA,$FA,$FA,$FA,$FA,$FA,$FA,$B2,$B3,$FA,$B2,$B0
     .byte $FA,$B1,$B2,$FA,$FA,$FA,$B3,$FA,$B2,$B1,$FA,$B0,$FA,$B2,$B0,$B1
+MapScreen0F:                       ; 3C:935B
     .byte $D0,$D0,$FA,$B3,$D0,$FA,$B2,$FA,$B2,$B1,$FA,$D0,$FA,$B0,$FA,$B2
     .byte $EF,$E6,$E3,$E2,$E6,$CF,$FA,$B0,$FA,$D2,$E2,$EA,$E3,$D3,$D2,$D1
     .byte $E5,$EF,$E8,$EA,$E9,$EA,$D8,$B2,$CE,$E6,$ED,$E8,$E6,$EA,$ED,$EF
@@ -709,6 +960,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $FA,$FA,$F8,$F5,$F4,$FA,$FA,$F7,$FA,$DD,$FA,$F7,$FA,$F5,$DD,$FA
     .byte $FA,$F6,$FA,$F3,$F2,$FA,$F4,$FA,$F1,$FA,$F3,$F6,$FA,$F6,$FA,$F4
     .byte $F8,$DD,$F1,$F5,$F4,$F0,$F5,$F1,$F2,$F3,$F4,$DD,$F1,$F2,$F4,$FA
+MapScreen10:                       ; 3C:944B
     .byte $6D,$F9,$6E,$6D,$F9,$6D,$F9,$6E,$FB,$6E,$FB,$FC,$FB,$FB,$6D,$F9
     .byte $FB,$6E,$FB,$FC,$6F,$F9,$6E,$F9,$6D,$F9,$FC,$6D,$FC,$F9,$FB,$6D
     .byte $FC,$F9,$6E,$6F,$FC,$FB,$6F,$FB,$FC,$6D,$F9,$F9,$FB,$FC,$6F,$F9
@@ -724,6 +976,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $00,$02,$02,$00,$03,$00,$00,$02,$00,$00,$03,$01,$58,$F9,$6F,$F9
     .byte $03,$00,$00,$01,$00,$00,$01,$02,$00,$03,$00,$00,$02,$54,$55,$50
     .byte $00,$00,$03,$00,$02,$01,$00,$00,$01,$00,$00,$01,$00,$01,$00,$01
+MapScreen11:                       ; 3C:953B
     .byte $E8,$EF,$E6,$EA,$EB,$E7,$EB,$E6,$E4,$EC,$E6,$CA,$C9,$C4,$C2,$C9
     .byte $E5,$E5,$EF,$EB,$E6,$EA,$CA,$C9,$C4,$C5,$C1,$B0,$B2,$7F,$76,$75
     .byte $EB,$E5,$E5,$EC,$E4,$EB,$D8,$B1,$FA,$B1,$B3,$FA,$B1,$7C,$FF,$FF
@@ -739,6 +992,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $F9,$FC,$FB,$6F,$F9,$6D,$FB,$6D,$6E,$FB,$FB,$6D,$6F,$FB,$6F,$F9
     .byte $FC,$6F,$6D,$F9,$6D,$F9,$6F,$FB,$F9,$6D,$6E,$FC,$FB,$FC,$FB,$FC
     .byte $6F,$F9,$FC,$6D,$FB,$FC,$6E,$6E,$FB,$6D,$FC,$6F,$FB,$F9,$FC,$6D
+MapScreen12:                       ; 3C:962B
     .byte $02,$00,$02,$00,$03,$01,$02,$00,$02,$00,$02,$03,$00,$01,$00,$03
     .byte $00,$01,$02,$01,$00,$01,$00,$02,$00,$03,$03,$00,$01,$00,$02,$00
     .byte $01,$00,$02,$02,$03,$00,$03,$00,$02,$00,$01,$00,$94,$96,$97,$91
@@ -754,6 +1008,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $EB,$CA,$C3,$C6,$B0,$FE,$B1,$B2,$CC,$E7,$E9,$EB,$EE,$EB,$EC,$EA
     .byte $C1,$B2,$B3,$FA,$B3,$FA,$B2,$FD,$B3,$C4,$C6,$C8,$CB,$E6,$EB,$E4
     .byte $B2,$FD,$FE,$B0,$FE,$FA,$B1,$B2,$FE,$B0,$B2,$FA,$B1,$C4,$C5,$C0
+MapScreen13:                       ; 3C:971B
     .byte $D0,$D0,$B2,$B0,$B2,$FA,$B2,$B3,$78,$7B,$B2,$FA,$B2,$B0,$B0,$FA
     .byte $E6,$E4,$E3,$D3,$D0,$B1,$B1,$7F,$FF,$7D,$B1,$B0,$FA,$FA,$B2,$B1
     .byte $E5,$EA,$EB,$E4,$EB,$DA,$FA,$79,$7A,$B3,$FA,$B2,$B3,$D0,$D2,$D1
@@ -769,6 +1024,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $E4,$EB,$E3,$D3,$FA,$B0,$B2,$B1,$CE,$EF,$EB,$EC,$EB,$E8,$ED,$EF
     .byte $EA,$EC,$E8,$EB,$CF,$D0,$D2,$E2,$EB,$E8,$EE,$E6,$E7,$EB,$EE,$E5
     .byte $EB,$E6,$EB,$E6,$E4,$EA,$E4,$ED,$E8,$EB,$E4,$EA,$EB,$EA,$EE,$EC
+MapScreen14:                       ; 3C:980B
     .byte $B2,$FD,$FA,$FE,$FD,$B2,$FE,$AE,$AF,$B3,$FA,$B2,$B1,$FD,$B1,$B3
     .byte $FA,$FE,$FA,$B1,$B3,$FD,$B0,$B4,$B7,$A1,$A7,$B3,$FE,$B3,$FD,$B2
     .byte $D0,$D2,$D1,$D3,$FA,$FD,$B2,$FD,$FA,$AB,$6F,$A3,$A5,$FA,$FD,$B0
@@ -784,6 +1040,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $E6,$E6,$EA,$E9,$D8,$B2,$FA,$B3,$B2,$CE,$E4,$EA,$EB,$E6,$ED,$E8
     .byte $E8,$EF,$E6,$E4,$E3,$D1,$D3,$D2,$E3,$E9,$EB,$E9,$E4,$EB,$EB,$E5
     .byte $E5,$EC,$E4,$EA,$E9,$E4,$EA,$ED,$EB,$EF,$EB,$EA,$ED,$E6,$EE,$EC
+MapScreen15:                       ; 3C:98FB
     .byte $E3,$D1,$D3,$D0,$D2,$E2,$CF,$D0,$D2,$D3,$B0,$FA,$B2,$FD,$B2,$B1
     .byte $EE,$EB,$E6,$E8,$E8,$E7,$EB,$EA,$EB,$E6,$DB,$FD,$FE,$B0,$FD,$A4
     .byte $E6,$EA,$ED,$E5,$E5,$EF,$E9,$EB,$E4,$EB,$DA,$B3,$B2,$A4,$A2,$B6
@@ -799,6 +1056,7 @@ dat_3C_844B:                       ; 3C:844B
     .byte $B0,$B2,$FA,$B1,$FD,$AB,$AF,$B0,$FA,$B1,$B2,$FD,$FE,$FD,$FD,$B3
     .byte $FA,$FD,$B0,$B2,$B1,$FE,$AB,$A7,$B0,$B2,$FD,$B0,$B3,$FD,$FE,$FA
     .byte $FE,$B3,$FD,$FA,$FD,$B0,$B3,$AE,$A7,$B3,$FA,$B1,$B3,$FA,$B1,$B3
+MapScreen16:                       ; 3C:99EB
     .byte $00,$01,$00,$02,$00,$03,$00,$02,$00,$03,$00,$01,$02,$03,$00,$00
     .byte $00,$00,$01,$03,$02,$01,$00,$01,$03,$00,$02,$00,$00,$02,$00,$01
     .byte $00,$02,$00,$94,$90,$95,$6C,$00,$00,$01,$00,$02,$00,$01,$03,$00
@@ -814,6 +1072,11 @@ dat_3C_844B:                       ; 3C:844B
     .byte $00,$02,$02,$00,$03,$00,$00,$02,$00,$00,$03,$01,$00,$03,$02,$00
     .byte $03,$00,$00,$01,$00,$00,$01,$02,$00,$03,$00,$00,$02,$00,$03,$00
     .byte $00,$00,$03,$00,$02,$01,$00,$00,$01,$00,$00,$01,$00,$01,$00,$01
+
+; 256 metatiles x 4 tile numbers (top-left, top-right, bottom-left,
+; bottom-right); four metatiles per line.  Metatiles $5E, $5F, $83 and $86
+; are not used by any screen layout.
+MetatileTiles:                     ; 3C:9ADB
     .byte $CF,$CE,$CE,$CF,$CF,$CE,$CF,$CE,$CE,$CF,$CE,$CF,$CE,$CE,$CF,$CE
     .byte $FF,$FF,$CF,$CE,$FF,$FF,$90,$91,$BE,$FF,$BF,$FF,$92,$93,$94,$95
     .byte $FF,$BE,$FF,$BF,$C9,$B5,$FF,$FF,$C6,$C7,$A8,$AA,$C6,$C7,$AC,$AE
@@ -878,7 +1141,9 @@ dat_3C_844B:                       ; 3C:844B
     .byte $2E,$7C,$7B,$2E,$7F,$2E,$2E,$7C,$7E,$7D,$2E,$7F,$7F,$2E,$2E,$7C
     .byte $7D,$7B,$7A,$7F,$2E,$2E,$2E,$2E,$2E,$2E,$2E,$2E,$1A,$84,$84,$19
     .byte $84,$19,$19,$1A,$1A,$84,$84,$19,$84,$1A,$1A,$19,$FF,$FF,$FF,$FF
-dat_3C_9EDB:                       ; 3C:9EDB
+
+; Background palette number (0-3) of each metatile.
+MetatilePalettes:                  ; 3C:9EDB
     .byte $00,$00,$00,$00,$00,$01,$01,$01,$01,$01,$01,$01,$03,$03,$03,$03
     .byte $03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03
     .byte $03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03
@@ -896,7 +1161,14 @@ dat_3C_9EDB:                       ; 3C:9EDB
     .byte $02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02
     .byte $00,$00,$00,$00,$00,$00,$01,$01,$01,$00,$01,$01,$01,$02,$02,$00
 
-sub_3C_9FDB:                       ; 3C:9FDB
+; Reset the APU sound engine (the engine itself is in bank $3D).
+; Sets its pointers $75/$76 = $074C, $77/$78 = $0752, $79/$7A = $0735
+; (from 3D:A417), $7B/$7C = $4000 (APU), clears the 6 slot flags at $074C
+; and the slot records, writes $70 to $4000/$4004/$4008
+; (pulse 1/2 constant volume 0, triangle), clears the request bits $0741-$0745, marks the 6
+; sound slots $0746-$074B free ($FF), clears $0735-$0740 and sets up the noise
+; channel ($400C-$400F = 0,0,0,$FF, 3D:A0D0).  The body runs on into bank $3D at $A000.
+Sound_Init:                        ; 3C:9FDB
     lda #$4C
     sta $75
     lda #$07

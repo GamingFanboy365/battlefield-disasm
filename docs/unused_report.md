@@ -9,9 +9,13 @@ Instruction runs reached only by static flow analysis.
 
 | Start | End | Instr. | Label at start |
 |---|---|---:|---|
+| `3B:6034` | `3B:604B` | 12 | `Adpcm_StopCh0` |
+| `3B:60BA` | `3B:60E1` | 17 | `Adpcm_StopChannel` |
+| `3B:6183` | `3B:6186` | 2 |  |
 | `3C:8083` | `3C:808C` | 5 |  |
 | `3C:80E3` | `3C:80E5` | 2 |  |
 | `3C:8298` | `3C:82A3` | 7 |  |
+| `3C:8336` | `3C:844A` | 134 | `Map_GetMetatileAtObject` |
 | `3D:A13C` | `3D:A152` | 11 |  |
 | `3D:A22A` | `3D:A22A` | 1 |  |
 | `3D:A23A` | `3D:A23A` | 1 |  |
@@ -126,21 +130,16 @@ Instruction runs reached only by static flow analysis.
 | `3F:FA2F` | `3F:FA31` | 2 |  |
 | `3F:FF6E` | `3F:FF73` | 3 | `loc_FF6E` |
 
-1073 instructions in 116 blocks.
+1238 instructions in 120 blocks.
 
 ## 2. Code-bank bytes never executed or read
 
-Non-zero runs of at least 4 bytes (11638 bytes in all; 15786 more are `$00` fill).
+Non-zero runs of at least 4 bytes (11301 bytes in all; 15782 more are `$00` fill).
 
 | Start | End | Bytes | First bytes |
 |---|---|---:|---|
-| `3B:6036` | `3B:604B` | 22 | `20 BA 60 60 A2 01 20 BA` |
-| `3B:60BC` | `3B:60E1` | 38 | `9D FC 48 BD 28 48 48 0D` |
 | `3B:613D` | `3B:6141` | 5 | `0B A2 03 FF A1` |
 | `3C:8106` | `3C:810B` | 6 | `AD A0 03 8D 9A 03` |
-| `3C:8337` | `3C:836A` | 52 | `88 05 8D 97 03 BD 6F 05` |
-| `3C:836C` | `3C:83C3` | 88 | `8D 8B 03 0E 8C 03 2E 8B` |
-| `3C:83C5` | `3C:844A` | 134 | `C9 02 D0 03 4C 3E 84 C9` |
 | `3C:8454` | `3C:845A` | 7 | `01 01 01 04 01 04 01` |
 | `3C:845C` | `3C:8462` | 7 | `01 01 01 04 01 04 01` |
 | `3C:8464` | `3C:846A` | 7 | `01 01 01 01 01 01 01` |
