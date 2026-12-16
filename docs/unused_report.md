@@ -36,7 +36,6 @@ Instruction runs reached only by static flow analysis.
 | `3D:AB56` | `3D:AB61` | 6 | `loc_AB56` |
 | `3D:AB6E` | `3D:AB82` | 9 |  |
 | `3D:AB96` | `3D:AB96` | 1 |  |
-| `3D:ABB3` | `3D:ABC1` | 8 | `loc_ABB3` |
 | `3D:AD0E` | `3D:AD22` | 9 |  |
 | `3D:AD30` | `3D:AD42` | 9 |  |
 | `3D:AF84` | `3D:AF88` | 3 |  |
@@ -47,18 +46,18 @@ Instruction runs reached only by static flow analysis.
 | `3D:B31B` | `3D:B32F` | 9 | `loc_B31B` |
 | `3D:B3B0` | `3D:B3BC` | 6 |  |
 | `3D:B3DE` | `3D:B4AA` | 84 | `sub_B3DE` |
-| `3D:B5A7` | `3D:B5A9` | 2 | `loc_B5A7` |
+| `3D:B557` | `3D:B561` | 5 |  |
+| `3D:B586` | `3D:B590` | 5 | `loc_B586` |
 | `3D:B681` | `3D:B689` | 4 |  |
 | `3D:B69A` | `3D:B69F` | 3 |  |
-| `3D:B6AA` | `3D:B787` | 84 | `loc_B6AA` |
+| `3D:B6AF` | `3D:B6B4` | 3 |  |
+| `3D:B6FC` | `3D:B709` | 6 |  |
+| `3D:B71F` | `3D:B727` | 4 |  |
+| `3D:B730` | `3D:B757` | 15 | `loc_B730` |
+| `3D:B773` | `3D:B77B` | 4 |  |
 | `3D:BAAE` | `3D:BAAE` | 1 |  |
 | `3D:BAB4` | `3D:BAB4` | 1 |  |
-| `3D:BB2A` | `3D:BB35` | 6 | `loc_BB2A` |
-| `3D:BB9B` | `3D:BBC6` | 22 |  |
-| `3D:BC8F` | `3D:BC97` | 5 |  |
-| `3D:BD24` | `3D:BD5B` | 26 | `sub_BD24` |
 | `3D:BD72` | `3D:BD77` | 3 |  |
-| `3D:BF48` | `3D:BF55` | 7 |  |
 | `3E:C07F` | `3E:C0B4` | 32 | `TaskResume` |
 | `3E:C226` | `3E:C22C` | 4 | `loc_C226` |
 | `3E:C308` | `3E:C308` | 1 |  |
@@ -85,7 +84,6 @@ Instruction runs reached only by static flow analysis.
 | `3E:DB6E` | `3E:DB6E` | 1 |  |
 | `3E:DB83` | `3E:DC33` | 71 | `loc_DB83` |
 | `3E:DC55` | `3E:DC7A` | 17 | `sub_DC55` |
-| `3E:DC85` | `3E:DC85` | 1 | `loc_DC85` |
 | `3F:EA1C` | `3F:EA21` | 3 | `loc_EA1C` |
 | `3F:EA31` | `3F:EA38` | 4 | `loc_EA31` |
 | `3F:EA55` | `3F:EA55` | 1 | `loc_EA55` |
@@ -93,7 +91,6 @@ Instruction runs reached only by static flow analysis.
 | `3F:EA89` | `3F:EA89` | 1 | `loc_EA89` |
 | `3F:EA99` | `3F:EAA0` | 4 | `loc_EA99` |
 | `3F:EABD` | `3F:EABD` | 1 | `loc_EABD` |
-| `3F:EACF` | `3F:EACF` | 1 |  |
 | `3F:EAD8` | `3F:EAE4` | 6 | `loc_EAD8` |
 | `3F:EB01` | `3F:EB01` | 1 | `loc_EB01` |
 | `3F:EB16` | `3F:EB1D` | 4 | `loc_EB16` |
@@ -129,11 +126,11 @@ Instruction runs reached only by static flow analysis.
 | `3F:FA2F` | `3F:FA31` | 2 |  |
 | `3F:FF6E` | `3F:FF73` | 3 | `loc_FF6E` |
 
-1193 instructions in 119 blocks.
+1073 instructions in 116 blocks.
 
 ## 2. Code-bank bytes never executed or read
 
-Non-zero runs of at least 4 bytes (11831 bytes in all; 15795 more are `$00` fill).
+Non-zero runs of at least 4 bytes (11638 bytes in all; 15786 more are `$00` fill).
 
 | Start | End | Bytes | First bytes |
 |---|---|---:|---|
@@ -251,7 +248,6 @@ Non-zero runs of at least 4 bytes (11831 bytes in all; 15795 more are `$00` fill
 | `3D:AA2A` | `3D:AA2D` | 4 | `03 03 03 03` |
 | `3D:AA32` | `3D:AA4D` | 28 | `09 09 05 05 11 11 05 05` |
 | `3D:AA5E` | `3D:AA65` | 8 | `08 08 08 08 08 08 20 3C` |
-| `3D:AC07` | `3D:AC1E` | 24 | `20 FF 03 B0 20 FF 03 B8` |
 | `3D:AE85` | `3D:AE9D` | 25 | `86 84 87 A9 B1 A0 51 85` |
 | `3D:AF07` | `3D:AF11` | 11 | `A1 05 8D 92 03 BD 56 05` |
 | `3D:AF30` | `3D:AF3A` | 11 | `56 05 8D 9B 03 B9 A1 05` |
@@ -260,18 +256,12 @@ Non-zero runs of at least 4 bytes (11831 bytes in all; 15795 more are `$00` fill
 | `3D:AFDF` | `3D:AFFF` | 33 | `9A 03 9D 3D 05 AD 99 03` |
 | `3D:B332` | `3D:B335` | 4 | `22 27 2C 31` |
 | `3D:B4AE` | `3D:B4B3` | 6 | `A0 01 A0 01 60 01` |
-| `3D:B52A` | `3D:B53A` | 17 | `A5 98 29 20 F0 49 AD 82` |
-| `3D:B53C` | `3D:B56C` | 49 | `8D BC 07 EE BB 07 AD BB` |
-| `3D:B56E` | `3D:B578` | 11 | `8D BB 07 A9 7F 8D B2 04` |
-| `3D:B586` | `3D:B592` | 13 | `CE 0A 07 D0 08 A9 14 8D` |
 | `3D:B5EA` | `3D:B5F8` | 15 | `48 02 12 38 10 02 38 1A` |
 | `3D:B5FA` | `3D:B5FD` | 4 | `0F 02 16 10` |
-| `3D:B5FF` | `3D:B618` | 26 | `02 20 28 16 02 16 29 19` |
+| `3D:B5FF` | `3D:B60B` | 13 | `02 20 28 16 02 16 29 19` |
+| `3D:B60D` | `3D:B618` | 12 | `1A 0F 02 37 1A 0A 02 1A` |
 | `3D:B61A` | `3D:B629` | 16 | `0F 02 16 10 0F 02 20 28` |
-| `3D:B91C` | `3D:B940` | 37 | `20 85 89 A9 59 85 88 A9` |
-| `3D:BCF1` | `3D:BCF8` | 8 | `19 15 0A 22 0E 1B FF 02` |
 | `3D:BD1A` | `3D:BD23` | 10 | `1D 18 0D 22 26 1C FF 1D` |
-| `3E:C169` | `3E:C174` | 12 | `18 02 01 C0 18 1E 01 C8` |
 | `3E:C32F` | `3E:C335` | 7 | `E6 9C D0 02 E6 9D 60` |
 | `3E:C34D` | `3E:C35B` | 15 | `88 F0 01 60 E6 89 60 E6` |
 | `3E:C360` | `3E:C369` | 10 | `FE C4 02 C5 0E C5 16 C5` |
@@ -282,7 +272,6 @@ Non-zero runs of at least 4 bytes (11831 bytes in all; 15795 more are `$00` fill
 | `3E:C42C` | `3E:C43F` | 20 | `69 C8 69 C8 69 C8 69 C8` |
 | `3E:C446` | `3E:C45B` | 22 | `C3 C8 C3 C8 C3 C8 C3 C8` |
 | `3E:C48C` | `3E:C49B` | 16 | `51 CA 59 CA 5F CA 67 CA` |
-| `3E:C4BA` | `3E:C4BD` | 4 | `3D CB 4F CB` |
 | `3E:C4C4` | `3E:C4E9` | 38 | `6D CB 75 CB 7D CB 85 CB` |
 | `3E:C53C` | `3E:C540` | 5 | `32 01 04 0D 31` |
 | `3E:C5E7` | `3E:C5EB` | 5 | `45 01 03 04 43` |
@@ -330,7 +319,7 @@ Non-zero runs of at least 4 bytes (11831 bytes in all; 15795 more are `$00` fill
 | `3E:DE6E` | `3E:DE81` | 20 | `A2 24 B9 C9 DF 9D 30 02` |
 | `3E:DE83` | `3E:DEEA` | 104 | `9D 30 02 C8 E8 E8 E8 E8` |
 | `3E:DEEC` | `3E:DF04` | 25 | `99 8E 04 98 38 E9 0D 0A` |
-| `3E:DF06` | `3E:DF38` | 51 | `8D 8C 07 8D 39 04 8D 3A` |
+| `3E:DF08` | `3E:DF38` | 49 | `07 8D 39 04 8D 3A 04 8D` |
 | `3E:DF3A` | `3E:DF48` | 15 | `85 87 A9 78 85 86 20 48` |
 | `3E:DF4A` | `3E:DF56` | 13 | `8D 37 04 8D 8D 07 20 94` |
 | `3E:DF58` | `3E:DF84` | 45 | `8D 85 03 A9 08 20 37 C0` |
@@ -531,7 +520,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 
 ### Banks $40-$5E (sound): VT369 ADPCM sample data
 
-130289 of 253952 bytes fetched; 116094 non-zero bytes never fetched.
+156444 of 253952 bytes fetched; 91314 non-zero bytes never fetched.
 
 | Start | End | Size |
 |---|---|---:|
@@ -543,10 +532,6 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$8C000` | `$8DFFF` | 8192 |
 | `$8E000` | `$8FFFF` | 8192 |
 | `$90000` | `$91D11` | 7442 |
-| `$9AB71` | `$9BFFF` | 5263 |
-| `$9C000` | `$9DFFF` | 8192 |
-| `$9E000` | `$9FFFF` | 8192 |
-| `$A0000` | `$A119B` | 4508 |
 | `$A78D3` | `$A7FFF` | 1837 |
 | `$A8000` | `$A9FFF` | 8192 |
 | `$AA000` | `$ABFFF` | 8192 |

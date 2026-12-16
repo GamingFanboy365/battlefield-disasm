@@ -21,7 +21,7 @@ to the original, and checks it.
 
 | Overall | ROM identified | Labels named | RAM named | Routines commented |
 |---:|---:|---:|---:|---:|
-| **25.6%** | 82.5% | 2.2% | 13.6% | 9.0% |
+| **25.6%** | 82.5% | 2.2% | 13.5% | 9.0% |
 
 Details: [PROGRESS.md](PROGRESS.md)
 <!-- progress:end -->

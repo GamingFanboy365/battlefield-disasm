@@ -318,8 +318,8 @@ loc_EAC0:                          ; 3F:EAC0
     sta $04A7,x
     lda $0386
     beq loc_EAD5
-    inc $04D9,x                     ; [static]
-    .byte $FE,$D9,$04
+    inc $04D9,x
+    inc $04D9,x
 loc_EAD5:                          ; 3F:EAD5
     jmp loc_EB50
 

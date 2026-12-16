@@ -2573,7 +2573,7 @@ sub_DC7B:                          ; 3E:DC7B
     jmp loc_DC87
 
 loc_DC85:                          ; 3E:DC85
-    lda $9A                         ; [static]
+    lda $9A
 loc_DC87:                          ; 3E:DC87
     sta $0785
     rts

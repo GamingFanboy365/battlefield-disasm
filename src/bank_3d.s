@@ -1298,14 +1298,14 @@ loc_AB97:                          ; 3D:AB97
     jmp loc_ABC3
 
 loc_ABB3:                          ; 3D:ABB3
-    lda #$6B                        ; [static]
-    sta ClearPtr                    ; [static]
-    lda #$04                        ; [static]
-    sta ClearPtr+1                  ; [static]
-    lda #$07                        ; [static]
-    sta $88                         ; [static]
-    lda #$AC                        ; [static]
-    sta $89                         ; [static]
+    lda #$6B
+    sta ClearPtr
+    lda #$04
+    sta ClearPtr+1
+    lda #$07
+    sta $88
+    lda #$AC
+    sta $89
 loc_ABC3:                          ; 3D:ABC3
     lda $0427,x
     and #$0F
@@ -2301,11 +2301,44 @@ loc_B51B:                          ; 3D:B51B
     sta PPU_MASK
     jmp loc_B579
 
-    .byte $A5,$98,$29,$20,$F0,$49,$AD,$82,$03,$D0,$51,$A9,$FF,$8D,$82,$03
-    .byte $A9,$00,$8D,$BC,$07,$EE,$BB,$07,$AD,$BB,$07,$29,$03,$8D,$BB,$07
-    .byte $C9,$03,$F0,$1E,$C9,$02,$D0,$12,$AD,$C5,$07,$F0,$15,$A9,$FF,$8D
-    .byte $BC,$07,$A9,$9F,$8D,$B2,$04,$4C,$93,$B5,$A9,$8F,$8D,$B2,$04,$4C
-    .byte $93,$B5,$A9,$00,$8D,$BB,$07,$A9,$7F,$8D,$B2,$04,$4C,$93,$B5
+    lda JoyHeld
+    and #$20
+    beq loc_B579
+    lda $0382
+    bne loc_B586
+loc_B535:                          ; 3D:B535
+    lda #$FF
+    sta $0382
+    lda #$00
+    sta $07BC
+    inc $07BB
+    lda $07BB
+    and #$03
+    sta $07BB
+    cmp #$03
+    beq loc_B56C
+    cmp #$02
+    bne loc_B564
+    lda $07C5
+    beq loc_B56C
+    lda #$FF                        ; [static]
+    sta $07BC                       ; [static]
+    lda #$9F                        ; [static]
+    sta $04B2                       ; [static]
+    jmp loc_B593                    ; [static]
+
+loc_B564:                          ; 3D:B564
+    lda #$8F
+    sta $04B2
+    jmp loc_B593
+
+loc_B56C:                          ; 3D:B56C
+    lda #$00
+    sta $07BB
+    lda #$7F
+    sta $04B2
+    jmp loc_B593
+
 loc_B579:                          ; 3D:B579
     lda #$00
     sta $0382
@@ -2313,7 +2346,13 @@ loc_B579:                          ; 3D:B579
     sta $070A
     jmp loc_B593
 
-    .byte $CE,$0A,$07,$D0,$08,$A9,$14,$8D,$0A,$07,$4C,$35,$B5
+loc_B586:                          ; 3D:B586
+    dec $070A                       ; [static]
+    bne loc_B593                    ; [static]
+    lda #$14                        ; [static]
+    sta $070A                       ; [static]
+    jmp loc_B535                    ; [static]
+
 loc_B593:                          ; 3D:B593
     lda JoyHeld
     and #$10
@@ -2325,8 +2364,8 @@ loc_B593:                          ; 3D:B593
     jmp loc_B5C6
 
 loc_B5A7:                          ; 3D:B5A7
-    lda #$00                        ; [static]
-    sta $0388                       ; [static]
+    lda #$00
+    sta $0388
 loc_B5AC:                          ; 3D:B5AC
     dec $070B
     lda $070B
@@ -2424,44 +2463,44 @@ loc_B6A2:                          ; 3D:B6A2
     jsr TaskExit
 
 loc_B6AA:                          ; 3D:B6AA
-    lda $07BC                       ; [static]
-    beq loc_B6B7                    ; [static]
+    lda $07BC
+    beq loc_B6B7
     jsr sub_BD4B                    ; [static]
     lda #$02                        ; [static]
     sta $0432                       ; [static]
 loc_B6B7:                          ; 3D:B6B7
-    jsr sub_D598                    ; [static]
-    dec $0432                       ; [static]
-    jsr sub_BD24                    ; [static]
-    lda #$02                        ; [static]
-    sta $0432                       ; [static]
-    lda #$00                        ; [static]
-    sta $042E                       ; [static]
-    ldy #$11                        ; [static]
+    jsr sub_D598
+    dec $0432
+    jsr sub_BD24
+    lda #$02
+    sta $0432
+    lda #$00
+    sta $042E
+    ldy #$11
 loc_B6CC:                          ; 3D:B6CC
-    sta $0437,y                     ; [static]
-    dey                             ; [static]
-    bpl loc_B6CC                    ; [static]
-    lda $07BC                       ; [static]
-    bne loc_B6E1                    ; [static]
-    lda #$01                        ; [static]
-    sta $03A1                       ; [static]
-    lda #$00                        ; [static]
-    sta $03A0                       ; [static]
+    sta $0437,y
+    dey
+    bpl loc_B6CC
+    lda $07BC
+    bne loc_B6E1
+    lda #$01
+    sta $03A1
+    lda #$00
+    sta $03A0
 loc_B6E1:                          ; 3D:B6E1
-    lda #$00                        ; [static]
-    ldy #$11                        ; [static]
+    lda #$00
+    ldy #$11
 loc_B6E5:                          ; 3D:B6E5
-    sta $0437,y                     ; [static]
-    dey                             ; [static]
-    bpl loc_B6E5                    ; [static]
-    jsr sub_D598                    ; [static]
-    dec $0432                       ; [static]
+    sta $0437,y
+    dey
+    bpl loc_B6E5
+    jsr sub_D598
+    dec $0432
 loc_B6F1:                          ; 3D:B6F1
-    jsr sub_BD40                    ; [static]
-    jsr sub_D598                    ; [static]
-    lda $0432                       ; [static]
-    bne loc_B70C                    ; [static]
+    jsr sub_BD40
+    jsr sub_D598
+    lda $0432
+    bne loc_B70C
     lda $0431                       ; [static]
     beq loc_B730                    ; [static]
     dec $0431                       ; [static]
@@ -2470,22 +2509,22 @@ loc_B6F1:                          ; 3D:B6F1
     jmp loc_B70F                    ; [static]
 
 loc_B70C:                          ; 3D:B70C
-    dec $0432                       ; [static]
+    dec $0432
 loc_B70F:                          ; 3D:B70F
-    jsr sub_BD24                    ; [static]
-    jsr sub_D598                    ; [static]
-    lda $0432                       ; [static]
-    bne loc_B72A                    ; [static]
-    lda $0431                       ; [static]
-    beq loc_B75A                    ; [static]
+    jsr sub_BD24
+    jsr sub_D598
+    lda $0432
+    bne loc_B72A
+    lda $0431
+    beq loc_B75A
     dec $0431                       ; [static]
     lda #$09                        ; [static]
     sta $0432                       ; [static]
     jmp loc_B6F1                    ; [static]
 
 loc_B72A:                          ; 3D:B72A
-    dec $0432                       ; [static]
-    jmp loc_B6F1                    ; [static]
+    dec $0432
+    jmp loc_B6F1
 
 loc_B730:                          ; 3D:B730
     jsr sub_BB06                    ; [static]
@@ -2508,28 +2547,28 @@ loc_B754:                          ; 3D:B754
     jmp loc_B736                    ; [static]
 
 loc_B75A:                          ; 3D:B75A
-    jsr sub_BB06                    ; [static]
-    jsr sub_BD40                    ; [static]
+    jsr sub_BB06
+    jsr sub_BD40
 loc_B760:                          ; 3D:B760
-    jsr sub_D598                    ; [static]
-    jsr sub_BD24                    ; [static]
-    jsr sub_BD40                    ; [static]
-    lda $0432                       ; [static]
-    bne loc_B77E                    ; [static]
-    lda $0431                       ; [static]
-    beq loc_B784                    ; [static]
+    jsr sub_D598
+    jsr sub_BD24
+    jsr sub_BD40
+    lda $0432
+    bne loc_B77E
+    lda $0431
+    beq loc_B784
     dec $0431                       ; [static]
     lda #$09                        ; [static]
     sta $0432                       ; [static]
     jmp loc_B760                    ; [static]
 
 loc_B77E:                          ; 3D:B77E
-    dec $0432                       ; [static]
-    jmp loc_B760                    ; [static]
+    dec $0432
+    jmp loc_B760
 
 loc_B784:                          ; 3D:B784
-    jsr sub_BB06                    ; [static]
-    jmp loc_B6A2                    ; [static]
+    jsr sub_BB06
+    jmp loc_B6A2
 
 
 sub_B78A:                          ; 3D:B78A
@@ -2737,9 +2776,28 @@ loc_B892:                          ; 3D:B892
     jsr sub_3C_801B
     lda $0381
     beq loc_B941
-    .byte $A9,$BA,$85,$8B,$A9,$1F,$85,$8A,$A9,$20,$85,$89,$A9,$59,$85,$88
-    .byte $A9,$03,$85,$87,$20,$1B,$80,$A9,$04,$85,$8B,$A9,$6B,$85,$8A,$A9
-    .byte $20,$85,$89,$A9,$77,$85,$88,$A9,$06,$85,$87,$20,$1B,$80
+    lda #$BA
+    sta ClearPtr+1
+    lda #$1F
+    sta ClearPtr
+    lda #$20
+    sta $89
+    lda #$59
+    sta $88
+    lda #$03
+    sta SleepFrames+1
+    jsr sub_3C_801B
+    lda #$04
+    sta ClearPtr+1
+    lda #$6B
+    sta ClearPtr
+    lda #$20
+    sta $89
+    lda #$77
+    sta $88
+    lda #$06
+    sta SleepFrames+1
+    jsr sub_3C_801B
 loc_B941:                          ; 3D:B941
     jsr sub_FE2A
     lda #$BA
@@ -2932,13 +2990,13 @@ loc_BB1C:                          ; 3D:BB1C
     jmp loc_BB37
 
 loc_BB2A:                          ; 3D:BB2A
-    ldy #$05                        ; [static]
+    ldy #$05
 loc_BB2C:                          ; 3D:BB2C
-    lda $0427,y                     ; [static]
-    sta $046B,y                     ; [static]
-    dey                             ; [static]
-    cpy #$FF                        ; [static]
-    bne loc_BB2C                    ; [static]
+    lda $0427,y
+    sta $046B,y
+    dey
+    cpy #$FF
+    bne loc_BB2C
 loc_BB37:                          ; 3D:BB37
     jsr sub_BABD
     lda #$BC
@@ -2987,28 +3045,28 @@ loc_BB37:                          ; 3D:BB37
     jsr sub_3C_801B
     lda $0381
     beq loc_BBC9
-    lda #$BC                        ; [static]
-    sta ClearPtr+1                  ; [static]
-    lda #$DE                        ; [static]
-    sta ClearPtr                    ; [static]
-    lda #$20                        ; [static]
-    sta $89                         ; [static]
-    lda #$59                        ; [static]
-    sta $88                         ; [static]
-    lda #$03                        ; [static]
-    sta SleepFrames+1               ; [static]
-    jsr sub_3C_801B                 ; [static]
-    lda #$04                        ; [static]
-    sta ClearPtr+1                  ; [static]
-    lda #$6B                        ; [static]
-    sta ClearPtr                    ; [static]
-    lda #$20                        ; [static]
-    sta $89                         ; [static]
-    lda #$77                        ; [static]
-    sta $88                         ; [static]
-    lda #$06                        ; [static]
-    sta SleepFrames+1               ; [static]
-    jsr sub_3C_801B                 ; [static]
+    lda #$BC
+    sta ClearPtr+1
+    lda #$DE
+    sta ClearPtr
+    lda #$20
+    sta $89
+    lda #$59
+    sta $88
+    lda #$03
+    sta SleepFrames+1
+    jsr sub_3C_801B
+    lda #$04
+    sta ClearPtr+1
+    lda #$6B
+    sta ClearPtr
+    lda #$20
+    sta $89
+    lda #$77
+    sta $88
+    lda #$06
+    sta SleepFrames+1
+    jsr sub_3C_801B
 loc_BBC9:                          ; 3D:BBC9
     lda #$BD
     sta $DE
@@ -3102,11 +3160,11 @@ loc_BC18:                          ; 3D:BC18
     sta $0723
     lda $0386
     beq loc_BC9A
-    lda #$BC                        ; [static]
-    sta ClearPtr+1                  ; [static]
-    lda #$F1                        ; [static]
-    sta ClearPtr                    ; [static]
-    jmp loc_BCA2                    ; [static]
+    lda #$BC
+    sta ClearPtr+1
+    lda #$F1
+    sta ClearPtr
+    jmp loc_BCA2
 
 loc_BC9A:                          ; 3D:BC9A
     lda #$BC
@@ -3148,41 +3206,41 @@ loc_BCA2:                          ; 3D:BCA2
     .byte $18,$0D,$22,$26,$1C,$FF,$1D,$18,$19
 
 sub_BD24:                          ; 3D:BD24
-    ldx #$21                        ; [static]
+    ldx #$21
 loc_BD26:                          ; 3D:BD26
-    lda $0426,x                     ; [static]
-    sta $0449,x                     ; [static]
-    dex                             ; [static]
-    bne loc_BD26                    ; [static]
-    ldx #$21                        ; [static]
+    lda $0426,x
+    sta $0449,x
+    dex
+    bne loc_BD26
+    ldx #$21
 loc_BD31:                          ; 3D:BD31
-    lda $046A,x                     ; [static]
-    sta $0426,x                     ; [static]
-    dex                             ; [static]
-    bne loc_BD31                    ; [static]
-    lda #$01                        ; [static]
-    sta $0386                       ; [static]
-    rts                             ; [static]
+    lda $046A,x
+    sta $0426,x
+    dex
+    bne loc_BD31
+    lda #$01
+    sta $0386
+    rts
 
 
 sub_BD40:                          ; 3D:BD40
-    ldx #$21                        ; [static]
+    ldx #$21
 loc_BD42:                          ; 3D:BD42
-    lda $0426,x                     ; [static]
-    sta $046A,x                     ; [static]
-    dex                             ; [static]
-    bne loc_BD42                    ; [static]
+    lda $0426,x
+    sta $046A,x
+    dex
+    bne loc_BD42
 
 sub_BD4B:                          ; 3D:BD4B
-    ldx #$21                        ; [static]
+    ldx #$21
 loc_BD4D:                          ; 3D:BD4D
-    lda $0449,x                     ; [static]
-    sta $0426,x                     ; [static]
-    dex                             ; [static]
-    bne loc_BD4D                    ; [static]
-    lda #$00                        ; [static]
-    sta $0386                       ; [static]
-    rts                             ; [static]
+    lda $0449,x
+    sta $0426,x
+    dex
+    bne loc_BD4D
+    lda #$00
+    sta $0386
+    rts
 
 
 ; Cold/warm start of the game proper.  Reset jumps here after the VT369 setup,
@@ -3440,14 +3498,14 @@ loc_BF1D:                          ; 3D:BF1D
     beq loc_BF7D
     lda $0386
     beq loc_BF58
-    ldy #$00                        ; [static]
+    ldy #$00
 loc_BF4A:                          ; 3D:BF4A
-    lda dat_C169,y                  ; [static]
-    sta $0200,y                     ; [static]
-    iny                             ; [static]
-    cpy #$0C                        ; [static]
-    bne loc_BF4A                    ; [static]
-    jmp loc_BF65                    ; [static]
+    lda dat_C169,y
+    sta $0200,y
+    iny
+    cpy #$0C
+    bne loc_BF4A
+    jmp loc_BF65
 
 loc_BF58:                          ; 3D:BF58
     ldy #$00
