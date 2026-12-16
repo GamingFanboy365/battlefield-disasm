@@ -445,7 +445,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:D505` | `SideFighterTargetLeft` | Target = player X - $15 into $0396/$0397. |
 | `3E:D526` | `SideFighterTargetRight` | Target = player X + $15 into $0396/$0397. |
 | `3E:D545` | `SideFighterAtTarget` | Carry set when side fighter X is within the box around its target (3D:A856). |
-| `3E:D560` | `PlayerShotSetPos` | Object Y = the player's world position, 32 lines higher (wrapping the 240-line Y page). |
+| `3E:D560` | `PlayerShotSetPos` | Object Y = the player's world position, 16 lines higher (wrapping the 240-line Y page).  Bug: on the wrap path the page is taken from the shot's own old ObjYHi,y instead of the player's ObjYHi. |
 | `3E:D592` | `IsStageClear` | Z set when StageState = $FF. |
 | `3E:D598` | `RunStage` | Play one life (called by the game task 3D:B62B; returns when the player has died).  Clears all objects, starts the stage graphics (3C:8000, 3D:A594), resumes from CheckpointPos after a death, starts PlayerTask, computes StagesCleared / StagesLeftTens/Ones, puts the side fighters back (entering) if any, sets Loops = 3, starts the shot tasks $1A/$1C, then shows the READY screen: tasks $0A..$12 display the words "LAST", "STAGE", "READY", "PLAYER 1" or "PLAYER 2" and the lives icon (frames $AA..$AF) with the stage and lives digits (sprites at $0230) for 60 passes while scrolling.  Then StageLoop. |
 | `3E:D5E7` | `RunStage_Start` | Entry for the next stage after StageClear. |

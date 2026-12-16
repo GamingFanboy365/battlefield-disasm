@@ -345,7 +345,7 @@ comment = "Carry set when side fighter X is within the box around its target\n(3
 addr = "3E:D560"
 name = "PlayerShotSetPos"
 type = "sub"
-comment = "Object Y = the player's world position, 32 lines higher (wrapping the\n240-line Y page)."
+comment = "Object Y = the player's world position, 16 lines higher (wrapping the\n240-line Y page).  Bug: on the wrap path the page is taken from the shot's own\nold ObjYHi,y instead of the player's ObjYHi."
 
 [[label]]
 addr = "3E:D592"

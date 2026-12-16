@@ -2682,8 +2682,9 @@ SideFighterAtTarget:               ; 3E:D545
     jmp Pos_IsWithinRange
 
 
-; Object Y = the player's world position, 32 lines higher (wrapping the
-; 240-line Y page).
+; Object Y = the player's world position, 16 lines higher (wrapping the
+; 240-line Y page).  Bug: on the wrap path the page is taken from the shot's own
+; old ObjYHi,y instead of the player's ObjYHi.
 PlayerShotSetPos:                  ; 3E:D560
     lda ObjYLo
     sec

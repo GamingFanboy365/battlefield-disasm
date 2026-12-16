@@ -71,6 +71,11 @@ them all and change the stage state.  Not seen in play.
   always set, so frame base `$4C` is never chosen; and
   `EnemyDiveAnim_Type07Frame` (`3F:F5AA`) does `inc ObjTimer` without `,x`,
   advancing the player's timer instead of the enemy's.
+* `PlayerShotSetPos` (`3E:D560`) puts a new shot 16 lines above the player.
+  When that crosses into the previous 240-line page, it computes the page
+  from the shot object's own leftover `ObjYHi,y` instead of the player's
+  `ObjYHi`, so a shot fired right at a page boundary can start on the wrong
+  page.
 * `SideFightersLeave` (`3E:DC55`) returns as soon as side fighter 1 is already
   leaving, so fighter 2 and the player's bit 2 are left alone in that case
   (code not reached in play).
