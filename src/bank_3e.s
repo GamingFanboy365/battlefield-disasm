@@ -2842,7 +2842,7 @@ loc_D68C:                          ; 3E:D68C
     ldy #$00
 loc_D6B1:                          ; 3E:D6B1
     lda StageDigitSprites,y
-    sta $0230,x
+    sta OamBuf+48,x
     inx
     iny
     cpy #$08
@@ -2851,7 +2851,7 @@ loc_D6B1:                          ; 3E:D6B1
     ldy #$00
 loc_D6C1:                          ; 3E:D6C1
     lda StagesLeftTens,y
-    sta $0230,x
+    sta OamBuf+48,x
     iny
     inx
     inx
@@ -2863,7 +2863,7 @@ loc_D6C1:                          ; 3E:D6C1
     ldy #$00
 loc_D6D4:                          ; 3E:D6D4
     lda LivesDigitSprites,y
-    sta $0230,x
+    sta OamBuf+48,x
     inx
     iny
     cpy #$08
@@ -2872,7 +2872,7 @@ loc_D6D4:                          ; 3E:D6D4
     ldy #$00
 loc_D6E4:                          ; 3E:D6E4
     lda LivesTens,y
-    sta $0230,x
+    sta OamBuf+48,x
     iny
     inx
     inx
@@ -3065,7 +3065,7 @@ loc_D815:                          ; 3E:D815
     sta BoxTemp+3
     iny
     lda FormationTable,y
-    sta $B4
+    sta BoxTemp+4
     ldy TmpIndex
     lda BoxTemp+1
     sta SpawnQueue,y
@@ -3078,7 +3078,7 @@ loc_D815:                          ; 3E:D815
     lda BoxTemp+3
     sta SpawnQueue,y
     iny
-    lda $B4
+    lda BoxTemp+4
     sta SpawnQueue,y
     ldy #$02
     lda (StageScriptPtr),y
@@ -3430,13 +3430,13 @@ StageLoop_Pause:                   ; 3E:DAC4
     ldy #$00                        ; [static]
 loc_DAC6:                          ; 3E:DAC6
     lda PauseSprites,y              ; [static]
-    sta $0230,y                     ; [static]
+    sta OamBuf+48,y                 ; [static]
     iny                             ; [static]
     cpy #$14                        ; [static]
     bne loc_DAC6                    ; [static]
     lda #$FF                        ; [static]
 loc_DAD3:                          ; 3E:DAD3
-    sta $0230,y                     ; [static]
+    sta OamBuf+48,y                 ; [static]
     iny                             ; [static]
     cpy #$C8                        ; [static]
     bne loc_DAD3                    ; [static]
@@ -3590,7 +3590,7 @@ loc_DBE4:                          ; 3E:DBE4
     sta ScrollDY+2                  ; [static]
     jsr Scroll_Update               ; [static]
     lda #$08                        ; [static]
-    sta $0519                       ; [static]
+    sta ObjDir+14                   ; [static]
     lda ScrollYPixel                ; [static]
     cmp #$E8                        ; [static]
     bcs loc_DC25                    ; [static]
@@ -3603,7 +3603,7 @@ loc_DC05:                          ; 3E:DC05
     sta ScrollDY+2                  ; [static]
     jsr Scroll_Update               ; [static]
     lda #$00                        ; [static]
-    sta $0519                       ; [static]
+    sta ObjDir+14                   ; [static]
     lda ScrollYPixel                ; [static]
     cmp #$E8                        ; [static]
     bcs loc_DC28                    ; [static]
@@ -3614,9 +3614,9 @@ loc_DC05:                          ; 3E:DC05
 loc_DC25:                          ; 3E:DC25
     inc BossScrollPhase             ; [static]
 loc_DC28:                          ; 3E:DC28
-    lda $049C                       ; [static]
+    lda ObjFlags+14                 ; [static]
     ora #$08                        ; [static]
-    sta $049C                       ; [static]
+    sta ObjFlags+14                 ; [static]
     jsr TaskYield                   ; [static]
     jmp StageLoop_Main              ; [static]
 
@@ -3673,7 +3673,7 @@ ReadControlInput:                  ; 3E:DC7B
     jmp loc_DC87
 
 loc_DC85:                          ; 3E:DC85
-    lda $9A
+    lda JoyHeld2
 loc_DC87:                          ; 3E:DC87
     sta ControlInput
     rts
@@ -3737,7 +3737,7 @@ loc_DCCE:                          ; 3E:DCCE
     ldy #$00                        ; [static]
 loc_DCDD:                          ; 3E:DCDD
     lda ResultPercentSprites,y      ; [static]
-    sta $0230,y                     ; [static]
+    sta OamBuf+48,y                 ; [static]
     iny                             ; [static]
     cpy #$0C                        ; [static]
     bcc loc_DCDD                    ; [static]
@@ -3745,7 +3745,7 @@ loc_DCDD:                          ; 3E:DCDD
     ldy #$00                        ; [static]
 loc_DCEC:                          ; 3E:DCEC
     lda ResultPercent,y             ; [static]
-    sta $0230,x                     ; [static]
+    sta OamBuf+48,x                 ; [static]
     iny                             ; [static]
     inx                             ; [static]
     inx                             ; [static]
@@ -3889,7 +3889,7 @@ loc_DE0C:                          ; 3E:DE0C
     ldx #$0C                        ; [static]
 loc_DE20:                          ; 3E:DE20
     lda ResultBonusSprites,y        ; [static]
-    sta $0230,x                     ; [static]
+    sta OamBuf+48,x                 ; [static]
     inx                             ; [static]
     iny                             ; [static]
     cpy #$18                        ; [static]
@@ -3898,7 +3898,7 @@ loc_DE20:                          ; 3E:DE20
     ldx #$0D                        ; [static]
 loc_DE30:                          ; 3E:DE30
     lda a:ResultDigits,y            ; [static]
-    sta $0230,x                     ; [static]
+    sta OamBuf+48,x                 ; [static]
     iny                             ; [static]
     inx                             ; [static]
     inx                             ; [static]
@@ -3933,7 +3933,7 @@ loc_DE56:                          ; 3E:DE56
     ldx #$24                        ; [static]
 loc_DE70:                          ; 3E:DE70
     lda ResultLoopSprites,y         ; [static]
-    sta $0230,x                     ; [static]
+    sta OamBuf+48,x                 ; [static]
     inx                             ; [static]
     iny                             ; [static]
     cpy #$10                        ; [static]
@@ -3942,7 +3942,7 @@ loc_DE70:                          ; 3E:DE70
     ldx #$25                        ; [static]
 loc_DE80:                          ; 3E:DE80
     lda a:ResultDigits,y            ; [static]
-    sta $0230,x                     ; [static]
+    sta OamBuf+48,x                 ; [static]
     iny                             ; [static]
     inx                             ; [static]
     inx                             ; [static]

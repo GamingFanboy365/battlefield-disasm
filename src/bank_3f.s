@@ -3644,7 +3644,7 @@ Reset:                             ; 3F:FDA3
     sta VT_4108
     lda #$3B
     sta VT_4112
-    lda $0FFF
+    lda PowerOnSig
     cmp #$55
     beq loc_FE0A
     jsr VT369_InitHardware
@@ -3659,7 +3659,7 @@ loc_FE0A:                          ; 3F:FE0A
     lda #$3C
     sta VT_4107
     lda #$00
-    sta $0810
+    sta Unused0810
     lda #$04
     jsr Adpcm_PlayOnCh0
     jmp GameStart
@@ -3791,11 +3791,11 @@ CopyOamToDmaPage:                  ; 3F:FED1
     ldx #$00
 loc_FED3:                          ; 3F:FED3
     lda OamBuf,x
-    sta $0A00,x
+    sta OamDmaPage,x
     lda OamBuf+1,x
-    sta $0A01,x
+    sta OamDmaPage+1,x
     lda OamBuf+3,x
-    sta $0A03,x
+    sta OamDmaPage+3,x
     lda OamBuf+2,x
     and #$40
     lsr a
@@ -3806,7 +3806,7 @@ loc_FED3:                          ; 3F:FED3
     lda OamBuf+2,x
     and #$A0
     ora OamAttrTemp
-    sta $0A02,x
+    sta OamDmaPage+2,x
     inx
     inx
     inx

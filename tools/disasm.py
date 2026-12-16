@@ -371,11 +371,14 @@ class Disasm:
             return self.ram[val]['name']
         if val in HWREG:
             return HWREG[val]
-        # name+offset for multi-byte RAM variables
-        for d in (1, 2, 3):
-            r = self.ram.get(val - d)
-            if r and r.get('size', 1) > d:
-                return '%s+%d' % (r['name'], d)
+        # name+offset for multi-byte RAM variables (tables, buffers)
+        if not hasattr(self, '_ram_inside'):
+            self._ram_inside = {}
+            for a, r in sorted(self.ram.items()):
+                for d in range(1, r.get('size', 1)):
+                    self._ram_inside.setdefault(a + d, (r['name'], d))
+        if val in self._ram_inside:
+            return '%s+%d' % self._ram_inside[val]
         return ('$%02X' % val) if zp else ('$%04X' % val)
 
     # ---------------------------------------------------------- output

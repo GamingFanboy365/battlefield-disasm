@@ -5,7 +5,7 @@
 "0x0340" = { name = "AttrBuf1", size = 64, comment = "attribute table shadow of nametable 2 ($2BC0)" }
 "0x0388" = { name = "PlayerButtonLatch", size = 1, comment = "bit 0: A (loop) held last pass, bit 4: B (fire) held; the title loop waits for 0 (see docs/bugs.md)" }
 "0x03A1" = { name = "ScrollScreen", size = 1, comment = "screen counter, counts down: -1 per 240 px scrolled; bits 7-3 = stage index ($1F = first stage), bits 2-0 = screen" }
-"0x03AF" = { name = "SpriteList", size = 120, comment = "built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated" }
+"0x03AF" = { name = "SpriteList", size = 117, comment = "built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated" }
 "0x0431" = { name = "LivesTens", size = 1, comment = "lives left, tens digit" }
 "0x0432" = { name = "LivesOnes", size = 1, comment = "lives left, ones digit (HUD: plane icon + 2 digits)" }
 "0x0436" = { name = "Loops", size = 1, comment = "loop-the-loops (evasive rolls) left, 3 per life; HUD 'R' counter" }
@@ -36,3 +36,23 @@
 "0x069B" = { name = "ObjTimer", size = 25, comment = "per object: animation / sequence counter" }
 "0x071D" = { name = "TmpSlot", size = 1, comment = "scratch object/slot index (also Y saved by Obj_CheckCollision)" }
 "0x0720" = { name = "ResultPercent", size = 3, comment = "hit-rate digits: hundreds ($FF = blank), tens, ones" }
+
+# Bases "minus one" used by copy loops that count X down from $21 to 1.
+"0x0426" = { name = "PlayerStateM1", comment = "$0427-$0447 (the current player's state, starting with Score) minus 1, for X = 1..$21 copy loops" }
+"0x0449" = { name = "P1SaveM1", comment = "P1Save - 1, for X = 1..$21 copy loops" }
+"0x046A" = { name = "P2SaveM1", comment = "P2Save - 1 (also the last byte of P1Save), for X = 1..$21 copy loops" }
+
+# Scratch and leftovers
+"0x6D" = { name = "Unused6D", comment = "cleared together with Unused6E and VramBuf; never read" }
+"0x6E" = { name = "Unused6E", comment = "cleared together with Unused6D; never read" }
+"0x6F" = { name = "SndStreamTmp", size = 2, comment = "Sound_Update: stream address of a newly started sound" }
+"0x9A" = { name = "JoyHeld2", comment = "controller 2 buttons held (JoyHeld + 2); ControlInput for player 2" }
+"0xCE" = { name = "MapScreenTmp", comment = "Map_GetMetatileAtObject (unused): map screen number" }
+"0xCF" = { name = "NmiUnusedCF", comment = "set to 0 by the NMI before the VramBuf copy; never read" }
+"0xE1" = { name = "MapColumnTmp", comment = "Map_GetMetatileAtObject (unused): metatile column" }
+"0x03AC" = { name = "MapCellIndex", comment = "Map_GetMetatileAtObject (unused): row * 16 + column in the map screen" }
+"0x072B" = { name = "Unused072B", comment = "set to 1 after Sound_Init; never read" }
+"0x0731" = { name = "Scratch0731", size = 4, comment = "scratch: velocity being added (Obj_CalcVelocity: Y, Y fraction, Y page, X fraction); attribute calculation in bank $3C (+1 cell index, +2 attribute byte, +3 palette bits)" }
+"0x0810" = { name = "Unused0810", comment = "cleared by Reset; never read" }
+"0x0A00" = { name = "OamDmaPage", size = 256, comment = "sprite DMA source page, filled from OamBuf by CopyOamToDmaPage" }
+"0x0FFF" = { name = "PowerOnSig", comment = "Reset skips VT369_InitHardware when this is $55; nothing in the program writes it (perhaps set by an external boot menu)" }

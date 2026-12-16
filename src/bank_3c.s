@@ -432,19 +432,19 @@ loc_3C_82CA:                       ; 3C:82CA
     lda MapCursor
     and #$0F
     lsr a
-    sta $0732
+    sta Scratch0731+1
     lda MapCursor
     and #$E0
     lsr a
     lsr a
-    ora $0732
-    sta $0732
+    ora Scratch0731+1
+    sta Scratch0731+1
     ldy MapMetatile
     lda MetatilePalettes,y
-    sta $0734
-    ldy $0732
+    sta Scratch0731+3
+    ldy Scratch0731+1
     lda (ClearPtr),y
-    sta $0733
+    sta Scratch0731+2
     lda MapCursor
     and #$01
     bne loc_3C_830D
@@ -467,17 +467,17 @@ loc_3C_830D:                       ; 3C:830D
 
 loc_3C_8319:                       ; 3C:8319
     lda #$3F
-    asl $0734
-    asl $0734
+    asl Scratch0731+3
+    asl Scratch0731+3
 loc_3C_8321:                       ; 3C:8321
-    asl $0734
-    asl $0734
+    asl Scratch0731+3
+    asl Scratch0731+3
 loc_3C_8327:                       ; 3C:8327
-    asl $0734
-    asl $0734
+    asl Scratch0731+3
+    asl Scratch0731+3
 loc_3C_832D:                       ; 3C:832D
-    and $0733
-    ora $0734
+    and Scratch0731+2
+    ora Scratch0731+3
     sta (ClearPtr),y
     rts
 
@@ -499,7 +499,7 @@ Map_GetMetatileAtObject:           ; 3C:8336
     lda ObjYHi,x                    ; [static]
     sta PosBYHi                     ; [static]
     lda PosBYHi                     ; [static]
-    sta $CE                         ; [static]
+    sta MapScreenTmp                ; [static]
     tay                             ; [static]
     lda StageScreenTable,y          ; [static]
     sta PrintCount                  ; [static]
@@ -532,12 +532,12 @@ Map_GetMetatileAtObject:           ; 3C:8336
     lsr a                           ; [static]
     lsr a                           ; [static]
     lsr a                           ; [static]
-    sta $E1                         ; [static]
+    sta MapColumnTmp                ; [static]
     lda PosBY                       ; [static]
     and #$F0                        ; [static]
     clc                             ; [static]
-    adc $E1                         ; [static]
-    sta $03AC                       ; [static]
+    adc MapColumnTmp                ; [static]
+    sta MapCellIndex                ; [static]
     tay                             ; [static]
     lda (PrintSrc),y                ; [static]
     rts                             ; [static]

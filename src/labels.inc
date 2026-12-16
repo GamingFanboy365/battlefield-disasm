@@ -349,6 +349,9 @@ NmiSaveX                 = $64
 NmiSaveY                 = $65
 TaskArg                  = $66          ; scratch: task slot passed in A
 VramBufPtr               = $6B          ; set to VramBuf whenever the buffer is reset; never read (leftover)
+Unused6D                 = $6D          ; cleared together with Unused6E and VramBuf; never read
+Unused6E                 = $6E          ; cleared together with Unused6D; never read
+SndStreamTmp             = $6F          ; Sound_Update: stream address of a newly started sound
 SndBitCount              = $72          ; Sound_Update: request bits left to shift
 SndChanIdx               = $73          ; Sound_UpdateHw: channel loop index
 SndId                    = $74          ; Sound_Update: current sound id
@@ -372,6 +375,7 @@ JoyTemp                  = $94
 JoyTemp2                 = $95
 JoyHeld                  = $98          ; controller 1 buttons held (controller 2 at +2)
 JoyPressed               = $99          ; controller 1 buttons, A only on a new press (controller 2 at +2)
+JoyHeld2                 = $9A          ; controller 2 buttons held (JoyHeld + 2); ControlInput for player 2
 SprListPtr               = $9C          ; SpriteList entry being drawn
 OamWritePtr              = $9E          ; next sprite slot in the $0200 buffer
 SprPalPtr                = $A0          ; per-tile palette list of the metasprite being drawn
@@ -381,6 +385,8 @@ BgmResumed               = $C9          ; $FF once the stage music restarted aft
 MapScreenNum             = $CA          ; map screen number being drawn (0..255)
 MapScreenLayout          = $CB          ; its layout number (StageScreenTable)
 MapScreenPtr             = $CC          ; pointer to the layout's 240 metatile numbers
+MapScreenTmp             = $CE          ; Map_GetMetatileAtObject (unused): map screen number
+NmiUnusedCF              = $CF          ; set to 0 by the NMI before the VramBuf copy; never read
 RowVramAddr              = $D0          ; PPU address of the next nametable row to stream
 RowSrcPtr                = $D2          ; source of the next nametable row
 StageScriptPtr           = $D4          ; next entry of the stage's enemy spawn script
@@ -388,6 +394,7 @@ ResultDigits             = $D6          ; results screen: digits being shown
 AutoFireTimer            = $DB          ; passes since the last shot while B is held
 PrintSrc                 = $DD          ; PrintSlow source; $DE is also a temporary in Pos_IsWithinRange
 PrintDst                 = $DF          ; PrintSlow PPU address
+MapColumnTmp             = $E1          ; Map_GetMetatileAtObject (unused): metatile column
 PrintCount               = $E2          ; PrintSlow tiles left
 OamBuf                   = $0200        ; sprite buffer; 3F:FED1 converts it into the DMA page $0A00
 AttrBuf0                 = $0300        ; attribute table shadow of nametable 0 ($23C0), streamed to the PPU by the NMI 32 bytes per frame
@@ -427,8 +434,10 @@ ScrollDX                 = $03A4        ; X delta for Scroll_Update: fraction, p
 ScrollDY                 = $03A7        ; Y delta for Scroll_Update: fraction, pixels, sign ($FF = up); reset after use
 MapCursor                = $03AA        ; metatile index in the current map screen: row*16 + column
 MapMetatile              = $03AB        ; metatile number at MapCursor
+MapCellIndex             = $03AC        ; Map_GetMetatileAtObject (unused): row * 16 + column in the map screen
 VramBufPending           = $03AE        ; non-zero: NMI copies VramBuf to the PPU
 SpriteList               = $03AF        ; built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated
+PlayerStateM1            = $0426        ; $0427-$0447 (the current player's state, starting with Score) minus 1, for X = 1..$21 copy loops
 Score                    = $0427        ; current player's score, one decimal digit per byte, most significant first
 ExtraLifeFlag            = $042E        ; $FF once the 20,000 extra life was given
 ExtraLifeNext            = $042F        ; next extra life at (hundred-thousands, ten-thousands) digits
@@ -447,7 +456,9 @@ TotalKills               = $043F        ; enemies shot down this game
 ShotDownDigits           = $0441        ; TotalKills in decimal, one digit per byte ('SHOOTING DOWN')
 BonusItemCount           = $0446        ; bonus items started (first after 200 kills, then every 150)
 KillsSinceItem           = $0447
+P1SaveM1                 = $0449        ; P1Save - 1, for X = 1..$21 copy loops
 P1Save                   = $044A        ; player 1 copy of $0427-$0447 (starts with the score digits)
+P2SaveM1                 = $046A        ; P2Save - 1 (also the last byte of P1Save), for X = 1..$21 copy loops
 P2Save                   = $046B        ; player 2 copy of $0427-$0447
 PlayerDead               = $048C        ; $FF when the player's explosion is over
 PlayerPrevDir            = $048D        ; previous player direction (written only)
@@ -492,7 +503,9 @@ ResultPercent            = $0720        ; hit-rate digits: hundreds ($FF = blank
 VramLock                 = $0723        ; set to $FF while VramBuf / sprites are being reset; never read
 HudFrames                = $0725        ; NMI frame counter 0-59 for the HUD blink
 HudSeconds               = $0726        ; incremented every 60 frames; bit 0 = 1UP visible
+Unused072B               = $072B        ; set to 1 after Sound_Init; never read
 NmiSavedSP               = $072C
+Scratch0731              = $0731        ; scratch: velocity being added (Obj_CalcVelocity: Y, Y fraction, Y page, X fraction); attribute calculation in bank $3C (+1 cell index, +2 attribute byte, +3 palette bits)
 SoundStreamPtr           = $0735        ; per sound channel (6): start of the stream being played
 SoundRequests            = $0741        ; 40 request bits, bit n = sound n (Sound_Play)
 SoundChanId              = $0746        ; per channel: sound id playing, $FF = free
@@ -513,8 +526,11 @@ ContinueAvailable        = $07C5        ; $FF once a game has been played (3E:D5
 SpreadFireTimer          = $07C6
 AimedFireTimer           = $07C7
 BackdropColor            = $07FF        ; written to palette entry $3F00 every NMI
+Unused0810               = $0810        ; cleared by Reset; never read
 NmiMode                  = $0811        ; 1 = NMI_Alt (graphics re-upload), 0 = normal
 OamAttrTemp              = $0820
+OamDmaPage               = $0A00        ; sprite DMA source page, filled from OamBuf by CopyOamToDmaPage
+PowerOnSig               = $0FFF        ; Reset skips VT369_InitHardware when this is $55; nothing in the program writes it (perhaps set by an external boot menu)
 SndChHeader              = $4800        ; ADPCM channel state, 8 bytes per channel (X*8): +0 frame header
 SndChData                = $4801        ; +1 current data byte (two nibbles)
 SndChVolume              = $4802        ; +2 volume $00-$7F

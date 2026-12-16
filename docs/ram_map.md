@@ -19,6 +19,9 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0065` | 1 | `NmiSaveY` |  |
 | `$0066` | 1 | `TaskArg` | scratch: task slot passed in A |
 | `$006B` | 2 | `VramBufPtr` | set to VramBuf whenever the buffer is reset; never read (leftover) |
+| `$006D` | 1 | `Unused6D` | cleared together with Unused6E and VramBuf; never read |
+| `$006E` | 1 | `Unused6E` | cleared together with Unused6D; never read |
+| `$006F` | 2 | `SndStreamTmp` | Sound_Update: stream address of a newly started sound |
 | `$0072` | 1 | `SndBitCount` | Sound_Update: request bits left to shift |
 | `$0073` | 1 | `SndChanIdx` | Sound_UpdateHw: channel loop index |
 | `$0074` | 1 | `SndId` | Sound_Update: current sound id |
@@ -42,6 +45,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0095` | 1 | `JoyTemp2` |  |
 | `$0098` | 1 | `JoyHeld` | controller 1 buttons held (controller 2 at +2) |
 | `$0099` | 1 | `JoyPressed` | controller 1 buttons, A only on a new press (controller 2 at +2) |
+| `$009A` | 1 | `JoyHeld2` | controller 2 buttons held (JoyHeld + 2); ControlInput for player 2 |
 | `$009C` | 2 | `SprListPtr` | SpriteList entry being drawn |
 | `$009E` | 2 | `OamWritePtr` | next sprite slot in the $0200 buffer |
 | `$00A0` | 2 | `SprPalPtr` | per-tile palette list of the metasprite being drawn |
@@ -51,6 +55,8 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$00CA` | 1 | `MapScreenNum` | map screen number being drawn (0..255) |
 | `$00CB` | 1 | `MapScreenLayout` | its layout number (StageScreenTable) |
 | `$00CC` | 2 | `MapScreenPtr` | pointer to the layout's 240 metatile numbers |
+| `$00CE` | 1 | `MapScreenTmp` | Map_GetMetatileAtObject (unused): map screen number |
+| `$00CF` | 1 | `NmiUnusedCF` | set to 0 by the NMI before the VramBuf copy; never read |
 | `$00D0` | 2 | `RowVramAddr` | PPU address of the next nametable row to stream |
 | `$00D2` | 2 | `RowSrcPtr` | source of the next nametable row |
 | `$00D4` | 2 | `StageScriptPtr` | next entry of the stage's enemy spawn script |
@@ -58,6 +64,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$00DB` | 1 | `AutoFireTimer` | passes since the last shot while B is held |
 | `$00DD` | 2 | `PrintSrc` | PrintSlow source; $DE is also a temporary in Pos_IsWithinRange |
 | `$00DF` | 2 | `PrintDst` | PrintSlow PPU address |
+| `$00E1` | 1 | `MapColumnTmp` | Map_GetMetatileAtObject (unused): metatile column |
 | `$00E2` | 1 | `PrintCount` | PrintSlow tiles left |
 | `$0200` | 256 | `OamBuf` | sprite buffer; 3F:FED1 converts it into the DMA page $0A00 |
 | `$0300` | 64 | `AttrBuf0` | attribute table shadow of nametable 0 ($23C0), streamed to the PPU by the NMI 32 bytes per frame |
@@ -97,8 +104,10 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$03A7` | 3 | `ScrollDY` | Y delta for Scroll_Update: fraction, pixels, sign ($FF = up); reset after use |
 | `$03AA` | 1 | `MapCursor` | metatile index in the current map screen: row*16 + column |
 | `$03AB` | 1 | `MapMetatile` | metatile number at MapCursor |
+| `$03AC` | 1 | `MapCellIndex` | Map_GetMetatileAtObject (unused): row * 16 + column in the map screen |
 | `$03AE` | 1 | `VramBufPending` | non-zero: NMI copies VramBuf to the PPU |
-| `$03AF` | 120 | `SpriteList` | built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated |
+| `$03AF` | 117 | `SpriteList` | built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated |
+| `$0426` | 1 | `PlayerStateM1` | $0427-$0447 (the current player's state, starting with Score) minus 1, for X = 1..$21 copy loops |
 | `$0427` | 6 | `Score` | current player's score, one decimal digit per byte, most significant first |
 | `$042E` | 1 | `ExtraLifeFlag` | $FF once the 20,000 extra life was given |
 | `$042F` | 2 | `ExtraLifeNext` | next extra life at (hundred-thousands, ten-thousands) digits |
@@ -117,7 +126,9 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0441` | 5 | `ShotDownDigits` | TotalKills in decimal, one digit per byte ('SHOOTING DOWN') |
 | `$0446` | 1 | `BonusItemCount` | bonus items started (first after 200 kills, then every 150) |
 | `$0447` | 1 | `KillsSinceItem` |  |
+| `$0449` | 1 | `P1SaveM1` | P1Save - 1, for X = 1..$21 copy loops |
 | `$044A` | 33 | `P1Save` | player 1 copy of $0427-$0447 (starts with the score digits) |
+| `$046A` | 1 | `P2SaveM1` | P2Save - 1 (also the last byte of P1Save), for X = 1..$21 copy loops |
 | `$046B` | 33 | `P2Save` | player 2 copy of $0427-$0447 |
 | `$048C` | 1 | `PlayerDead` | $FF when the player's explosion is over |
 | `$048D` | 1 | `PlayerPrevDir` | previous player direction (written only) |
@@ -162,7 +173,9 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0723` | 1 | `VramLock` | set to $FF while VramBuf / sprites are being reset; never read |
 | `$0725` | 1 | `HudFrames` | NMI frame counter 0-59 for the HUD blink |
 | `$0726` | 1 | `HudSeconds` | incremented every 60 frames; bit 0 = 1UP visible |
+| `$072B` | 1 | `Unused072B` | set to 1 after Sound_Init; never read |
 | `$072C` | 1 | `NmiSavedSP` |  |
+| `$0731` | 4 | `Scratch0731` | scratch: velocity being added (Obj_CalcVelocity: Y, Y fraction, Y page, X fraction); attribute calculation in bank $3C (+1 cell index, +2 attribute byte, +3 palette bits) |
 | `$0735` | 12 | `SoundStreamPtr` | per sound channel (6): start of the stream being played |
 | `$0741` | 5 | `SoundRequests` | 40 request bits, bit n = sound n (Sound_Play) |
 | `$0746` | 6 | `SoundChanId` | per channel: sound id playing, $FF = free |
@@ -183,8 +196,11 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$07C6` | 1 | `SpreadFireTimer` |  |
 | `$07C7` | 1 | `AimedFireTimer` |  |
 | `$07FF` | 1 | `BackdropColor` | written to palette entry $3F00 every NMI |
+| `$0810` | 1 | `Unused0810` | cleared by Reset; never read |
 | `$0811` | 1 | `NmiMode` | 1 = NMI_Alt (graphics re-upload), 0 = normal |
 | `$0820` | 1 | `OamAttrTemp` |  |
+| `$0A00` | 256 | `OamDmaPage` | sprite DMA source page, filled from OamBuf by CopyOamToDmaPage |
+| `$0FFF` | 1 | `PowerOnSig` | Reset skips VT369_InitHardware when this is $55; nothing in the program writes it (perhaps set by an external boot menu) |
 | `$4800` | 1 | `SndChHeader` | ADPCM channel state, 8 bytes per channel (X*8): +0 frame header |
 | `$4801` | 1 | `SndChData` | +1 current data byte (two nibbles) |
 | `$4802` | 1 | `SndChVolume` | +2 volume $00-$7F |

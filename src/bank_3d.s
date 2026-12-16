@@ -214,7 +214,7 @@ Sound_Update:                      ; 3D:A0EA
     sta SndHwBusy+2
     lda SoundRequests+3
     sta SndHwBusy+3
-    lda $0745
+    lda SoundRequests+4
     sta SndChan
     lda #$28
     sta SndBitCount
@@ -292,15 +292,15 @@ Sound_Update_StartChannel:         ; 3D:A154
     pla
     tay
     lda SoundStreams,y
-    sta $6F
+    sta SndStreamTmp
     iny
     lda SoundStreams,y
-    sta $70
+    sta SndStreamTmp+1
     ldy SndRecOfs
-    lda $6F
+    lda SndStreamTmp
     sta SoundStreamPtr,y
     iny
-    lda $70
+    lda SndStreamTmp+1
     sta SoundStreamPtr,y
     jmp Sound_Update_NextBit
 
@@ -1376,7 +1376,7 @@ Obj_CheckCollision_Box1:           ; 3D:A8DA
     ldy #$00
 Obj_CheckCollision_Box2:           ; 3D:A8EF
     lda (ClearPtr),y
-    sta a:$00B4,y
+    sta a:BoxTemp+4,y
     iny
     cpy #$04
     bcc Obj_CheckCollision_Box2
@@ -1389,7 +1389,7 @@ Obj_CheckCollision_XMax:           ; 3D:A903
     sta SleepFrames+1
     lda PosBX
     sec
-    sbc $B4
+    sbc BoxTemp+4
     bcs Obj_CheckCollision_XCmp1
     lda #$00
 Obj_CheckCollision_XCmp1:          ; 3D:A90F
@@ -1407,7 +1407,7 @@ Obj_CheckCollision_XMin:           ; 3D:A920
     sta SleepFrames+1
     lda PosBX
     clc
-    adc $B5
+    adc BoxTemp+5
     bcc Obj_CheckCollision_XCmp2
     lda #$FF
 Obj_CheckCollision_XCmp2:          ; 3D:A92C
@@ -1430,7 +1430,7 @@ Obj_CheckCollision_YStore1:        ; 3D:A944
     sta SleepFrames+1
     lda PosBY
     sec
-    sbc $B6
+    sbc BoxTemp+6
     bcs Obj_CheckCollision_YCmp1
     lda #$00
 Obj_CheckCollision_YCmp1:          ; 3D:A950
@@ -1448,7 +1448,7 @@ Obj_CheckCollision_YMin:           ; 3D:A961
     sta SleepFrames+1
     lda PosBY
     clc
-    adc $B7
+    adc BoxTemp+7
     bcs Obj_CheckCollision_YClamp2
     cmp #$F0
     bcs Obj_CheckCollision_YClamp2
@@ -1619,7 +1619,7 @@ Score_AddSmall:                    ; 3D:AA6A
 Score_Add:                         ; 3D:AA70
     stx Math24Hi
     sty SaveY
-    lda $042B
+    lda Score+4
     clc
     adc ClearPtr
     cmp #$0A
@@ -1627,7 +1627,7 @@ Score_Add:                         ; 3D:AA70
     sec
     sbc #$0A
 Score_Add_StoreTens:               ; 3D:AA83
-    sta $042B
+    sta Score+4
     lda Score+3
     adc ClearPtr+1
     cmp #$0A
@@ -1819,7 +1819,7 @@ Hud_DrawScore_SaveDigits:          ; 3D:ABC3
     ldy #$00
 Hud_DrawScore_CopyTemplate:        ; 3D:ABD2
     lda (VramAddr),y
-    sta $020C,y                     ; OamBuf+$0C: 6 score sprites
+    sta OamBuf+12,y                 ; OamBuf+$0C: 6 score sprites
     iny
     cpy #$18
     bne Hud_DrawScore_CopyTemplate
@@ -1827,7 +1827,7 @@ Hud_DrawScore_CopyTemplate:        ; 3D:ABD2
     ldx #$01
 Hud_DrawScore_SetTiles:            ; 3D:ABE0
     lda (ClearPtr),y
-    sta $020C,x
+    sta OamBuf+12,x
     iny
     inx
     inx
@@ -2133,13 +2133,13 @@ Obj_CalcVelocity_X:                ; 3D:ADFC
     sta PosBXHi
 Obj_CalcVelocity_Sum:              ; 3D:AE0F
     lda PosBYFrac
-    sta $0732
+    sta Scratch0731+1
     lda PosBY
-    sta $0731
+    sta Scratch0731
     lda PosBYHi
-    sta $0733
+    sta Scratch0731+2
     lda PosBXFrac
-    sta $0734
+    sta Scratch0731+3
     lda PosBX
     sta SaveY
     lda PosBXHi
@@ -2153,17 +2153,17 @@ Obj_CalcVelocity_Sum:              ; 3D:AE0F
     sta PosBXHi
 Obj_CalcVelocity_Loop:             ; 3D:AE47
     clc
-    lda $0732
+    lda Scratch0731+1
     adc PosBYFrac
     sta PosBYFrac
-    lda $0731
+    lda Scratch0731
     adc PosBY
     sta PosBY
-    lda $0733
+    lda Scratch0731+2
     adc PosBYHi
     sta PosBYHi
     clc
-    lda $0734
+    lda Scratch0731+3
     adc PosBXFrac
     sta PosBXFrac
     lda SaveY
@@ -2976,8 +2976,8 @@ Task_Title:                        ; 3D:B4B5
     lda #$FF
     sta VramLock
     lda #$00
-    sta $6E
-    sta $6D
+    sta Unused6E
+    sta Unused6D
     sta VramBuf
     sta TitleCursor
     lda #$8F
@@ -3047,19 +3047,19 @@ Title_Menu_Select:                 ; 3D:B535
     lda #$FF                        ; [static]
     sta ContinueSelected            ; [static]
     lda #$9F                        ; [static]
-    sta $04B2                       ; [static] cursor Y (ObjScreenY of object $0B)
+    sta ObjScreenY+11               ; [static] cursor Y (ObjScreenY of object $0B)
     jmp Title_CheckStart            ; [static]
 
 Title_Menu_2P:                     ; 3D:B564
     lda #$8F
-    sta $04B2                       ; cursor Y
+    sta ObjScreenY+11               ; cursor Y
     jmp Title_CheckStart
 
 Title_Menu_1P:                     ; 3D:B56C
     lda #$00
     sta TitleCursor
     lda #$7F
-    sta $04B2                       ; cursor Y
+    sta ObjScreenY+11               ; cursor Y
     jmp Title_CheckStart
 
 Title_NoSelect:                    ; 3D:B579
@@ -3100,9 +3100,9 @@ Title_Blink:                       ; 3D:B5AC
     bne Title_Blink_Done
     ldy #$04
 Title_Blink_Loop:                  ; 3D:B5B8
-    lda $032A,y
+    lda AttrBuf0+42,y
     eor #$FF
-    sta $032A,y
+    sta AttrBuf0+42,y
     dey
     bpl Title_Blink_Loop
 Title_Blink_Done:                  ; 3D:B5C3
@@ -3652,8 +3652,8 @@ ResetVramBuf:                      ; 3D:BA52
     sta VramLock
     lda #$00
     sta HudActive
-    sta $6E
-    sta $6D
+    sta Unused6E
+    sta Unused6D
     sta VramBuf
     lda #$8F
     sta VramBufPtr
@@ -3935,8 +3935,8 @@ GameOverScreen_StorePercent:       ; 3D:BC18
     lda #$FF
     sta VramLock
     lda #$00
-    sta $6E
-    sta $6D
+    sta Unused6E
+    sta Unused6D
     sta VramBuf
     lda #$8F
     sta VramBufPtr
@@ -4020,14 +4020,14 @@ TextTodaysTop:                     ; 3D:BD1A
 SwapToPlayer2:                     ; 3D:BD24
     ldx #$21
 SwapToPlayer2_Save:                ; 3D:BD26
-    lda $0426,x
-    sta $0449,x
+    lda PlayerStateM1,x
+    sta P1SaveM1,x
     dex
     bne SwapToPlayer2_Save
     ldx #$21
 SwapToPlayer2_Load:                ; 3D:BD31
-    lda $046A,x
-    sta $0426,x
+    lda P2SaveM1,x
+    sta PlayerStateM1,x
     dex
     bne SwapToPlayer2_Load
     lda #$01
@@ -4039,8 +4039,8 @@ SwapToPlayer2_Load:                ; 3D:BD31
 SwapToPlayer1:                     ; 3D:BD40
     ldx #$21
 SwapToPlayer1_Save:                ; 3D:BD42
-    lda $0426,x
-    sta $046A,x
+    lda PlayerStateM1,x
+    sta P2SaveM1,x
     dex
     bne SwapToPlayer1_Save
 
@@ -4048,8 +4048,8 @@ SwapToPlayer1_Save:                ; 3D:BD42
 LoadPlayer1:                       ; 3D:BD4B
     ldx #$21
 LoadPlayer1_Loop:                  ; 3D:BD4D
-    lda $0449,x
-    sta $0426,x
+    lda P1SaveM1,x
+    sta PlayerStateM1,x
     dex
     bne LoadPlayer1_Loop
     lda #$00
@@ -4134,7 +4134,7 @@ GameStart_ClearOam:                ; 3D:BDC7
     sta RowVramAddr+1
     jsr Sound_Init                  ; SoundInit
     lda #$01
-    sta $072B                       ; only written
+    sta Unused072B                  ; only written
     lda #$06
     jsr TaskStart
     lda #$02
@@ -4178,7 +4178,7 @@ NMI_Game:                          ; 3D:BE0C
     lda VramBufPending
     beq NMI_StreamAttrRow
     ldx #$00
-    stx $CF                         ; $CF is not read anywhere
+    stx NmiUnusedCF                 ; $CF is not read anywhere
 NMI_VramBufLoop:                   ; 3D:BE3F
     lda VramBuf,x
     beq NMI_VramBufDone
@@ -4341,13 +4341,13 @@ NMI_ShowRolls:                     ; 3D:BF65
     ldy #$00
 NMI_ShowRolls_Loop:                ; 3D:BF67
     lda HudSpritesLoops,y
-    sta $0224,y
+    sta OamBuf+36,y
     iny
     cpy #$0C
     bcc NMI_ShowRolls_Loop
     ldy #$09
     lda Loops
-    sta $0224,y
+    sta OamBuf+36,y
     jmp NMI_Finish
 
 NMI_HideHud:                       ; 3D:BF7D
@@ -4359,7 +4359,7 @@ NMI_HideHud_Loop1:                 ; 3D:BF81
     bpl NMI_HideHud_Loop1
     ldy #$00
 NMI_HideHud_Loop2:                 ; 3D:BF89
-    sta $0224,y
+    sta OamBuf+36,y
     iny
     cpy #$0C
     bcc NMI_HideHud_Loop2
