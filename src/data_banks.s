@@ -272,62 +272,62 @@
 .segment "BANK_5F"   ; $BE000  blank: empty
     .res $2000, $00
 
-.segment "BANK_60"   ; $C0000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_60"   ; $C0000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_60.bin"
 
-.segment "BANK_61"   ; $C2000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_61"   ; $C2000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_61.bin"
 
-.segment "BANK_62"   ; $C4000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_62"   ; $C4000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_62.bin"
 
-.segment "BANK_63"   ; $C6000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_63"   ; $C6000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_63.bin"
 
-.segment "BANK_64"   ; $C8000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_64"   ; $C8000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_64.bin"
 
-.segment "BANK_65"   ; $CA000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_65"   ; $CA000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_65.bin"
 
-.segment "BANK_66"   ; $CC000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_66"   ; $CC000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_66.bin"
 
-.segment "BANK_67"   ; $CE000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_67"   ; $CE000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_67.bin"
 
-.segment "BANK_68"   ; $D0000  gfx: never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+.segment "BANK_68"   ; $D0000  gfx: never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
     .incbin "assets/unused_gfx/bank_68.bin"
 
-.segment "BANK_69"   ; $D2000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_69.bin"
+.segment "BANK_69"   ; $D2000  data: never read: palettes, name and attribute table of that screen ($D2000-$D2541)
+    .incbin "assets/unused_data/bank_69.bin"
 
-.segment "BANK_6A"   ; $D4000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_6a.bin"
+.segment "BANK_6A"   ; $D4000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_6a.bin"
 
-.segment "BANK_6B"   ; $D6000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_6b.bin"
+.segment "BANK_6B"   ; $D6000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_6b.bin"
 
-.segment "BANK_6C"   ; $D8000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_6c.bin"
+.segment "BANK_6C"   ; $D8000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_6c.bin"
 
-.segment "BANK_6D"   ; $DA000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_6d.bin"
+.segment "BANK_6D"   ; $DA000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_6d.bin"
 
-.segment "BANK_6E"   ; $DC000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_6e.bin"
+.segment "BANK_6E"   ; $DC000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_6e.bin"
 
-.segment "BANK_6F"   ; $DE000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_6f.bin"
+.segment "BANK_6F"   ; $DE000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_6f.bin"
 
-.segment "BANK_70"   ; $E0000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_70.bin"
+.segment "BANK_70"   ; $E0000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_70.bin"
 
-.segment "BANK_71"   ; $E2000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_71.bin"
+.segment "BANK_71"   ; $E2000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_71.bin"
 
-.segment "BANK_72"   ; $E4000  unknown: never read: high-entropy data of unknown format (see docs/unused.md)
-    .incbin "assets/unknown/bank_72.bin"
+.segment "BANK_72"   ; $E4000  sound: never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+    .incbin "assets/unused_sound/bank_72.bin"
 
 .segment "BANK_73"   ; $E6000  blank: empty
     .res $2000, $00

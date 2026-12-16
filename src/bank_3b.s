@@ -176,8 +176,8 @@ Adpcm_IsPlaying:                   ; 3B:60DB
 
 
 ; Set up and (re)start the sound CPU.  Called by Reset on every boot.
-; Sets the sample timer period to $FAC2 (about 4 kHz per nibble in the
-; reference emulator's timer model), clears the request/active masks and
+; Sets the sample timer period to $FAC2 (1342 counts: about 8 kHz per nibble
+; as the reference emulator plays it; real hardware unverified), clears the request/active masks and
 ; the per-channel outputs, fills SndChBit with 1,2,4..$80, uploads the sound
 ; program with Adpcm_UploadProgram and finally writes $0D to $4162, which
 ; resets the sound CPU so that it boots from SndCpuLoader.
@@ -287,13 +287,13 @@ Adpcm_UploadProgram_Vectors:       ; 3B:6176
 ; 25-byte frames (a header byte then 24 bytes = 48 nibbles); a header byte of
 ; $FF ends it.  The samples sit back to back from $80000 to $BD3D7 (the rest
 ; of $80000-$BFFFF is zero), so this table covers all sample data.
-; Lengths are frames x 48 nibbles; seconds at the ~4 kHz timer rate.
+; Lengths are frames x 48 nibbles, played at about 8 kHz (see Adpcm_Init).
 ; Sound number = request number of the APU sound engine (3D), dispatched by
 ; 3F:FF74 with A = number*2.
 ;   id ROM            bytes  loop  ch  sound#  seen in recorded play
 ;    0 $80000-$813BA   5050   -    0   $03    no (only static code requests $03)
-;    1 $813BB-$88D9B  31200  yes   0   $06    yes (~15 s, stage music?)
-;    2 $88D9C-$91D11  36725  yes   0   $07    yes (~17.6 s)
+;    1 $813BB-$88D9B  31200  yes   0   $06    yes (~7.5 s, stage music?)
+;    2 $88D9C-$91D11  36725  yes   0   $07    yes (~8.8 s)
 ;    3 $91D12-$98F54  29250   -    0   $08    yes
 ;    4 $98F55-$A119B  33350   -    0   $09    yes, also played by Reset
 ;    5 $A119C-$A8988  30700   -    0   $0A    yes

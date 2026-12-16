@@ -118,30 +118,86 @@ recorded play.
 The APU streams of sounds 4, 6, `$0C` and `$0D` have no valid header, and sound
 `$12` has no terminator (see [bugs.md](Bugs)).
 
-## Unread ROM
+## Unread ROM: another game's screen, sprites and samples
 
-`$C0000`-`$E45D8` (about 145 KiB) is never read and no pointer in the program
-can reach it.  Rendered as graphics it contains:
+`$C0000`-`$E45D8` (about 145 KiB) is never read, no pointer in the program can
+reach it, and none of it occurs anywhere else in the ROM.  It is complete,
+working data for a **different VT369 game**: one full play screen with its
+palettes, a set of sprites, and eight sound samples.  The data is generic, so
+it does not identify that game.
 
-* `$C0000`-about `$CD000`: an **8 bpp background picture** stored tile by tile in
-  screen order: a town of buildings, roofs and walls.  Nothing like it appears
-  in the game, whose stages are sea and islands;
-* about `$CD000`-`$D2000`: **4 bpp sprite-like tiles** (debris, sparks, parts of
-  vehicles) and some 8 bpp tiles that look like text;
-* `$D2000`-`$E45D8`: high-entropy data with the same statistics as the ADPCM
-  samples, but no frame structure was found.
+| ROM | Contents |
+|---|---|
+| `$C0000`-`$CD3BF` | 8 bpp background tiles (847 tiles of 64 bytes) |
+| about `$CE000`-`$D1077` | 4 bpp sprite tiles (32 bytes each, used as 16×16 sprites) |
+| `$D2000`-`$D20E1` | background palette: 113 colours, 15-bit RGB |
+| `$D20E2`-`$D24A1` | name table: 32 × 30 tile numbers, one full 256×240 screen |
+| `$D24A2`-`$D24E1` | attribute table, used as bits 8-9 of the tile numbers |
+| `$D24E2`-`$D2541` | sprite palettes: 3 × 16 colours, 15-bit RGB |
+| `$D4000`-`$E45D8` | 8 ADPCM samples |
 
-None of these bytes occur anywhere else in the ROM.  They are most likely
-left over from another game built on the same hardware.  To look at them:
+**The screen.**  Drawn with its own palette it is a complete play field.  A
+frame of orange steel girders runs down both sides and across the bottom, with
+ledges and ladders on each side.  Behind it is a sunny European town square: a
+town hall with a clock tower, red roofs, street lamps, a balustrade with
+flowers.  Two pipe-like shapes stand on the bottom girder.  Battle Field is
+a sea-and-islands shooter and has nothing like it.
+
+Battle Field itself uses NES-style 6-bit palette entries (e.g. `StagePalette`,
+`3D:A5C6`).  This screen uses the VT369's direct-colour palette instead: 16-bit
+little-endian words `0RRRRRGGGGGBBBBB`, an 8 bpp pixel value *v* selecting
+colour *v*.  That bit order is how MAME (`ppu2c0x_vt.cpp`) and Furbtendulator
+decode VT369 colours.  Swapping red and blue gives an orange sky, which
+confirms it.  The attribute bits extending the tile number follow the NESdev
+wiki's "VT02+ Video Modes" page.  Without them the picture comes out scrambled.
+
+**The sprites.**  With the three sprite palettes they show a small character in
+a red cap and blue clothes in several poses, digits 0-9, water drops, sparkles,
+potted plants, fireballs, and the words **VICTORY** and **GAME OVER**.  The
+"8 bpp tiles that look like text" mentioned in earlier versions of this page
+were these 4 bpp letters read in the wrong format.
+
+**The samples.**  `$D4000`-`$E45D8` is eight samples in exactly the format of
+the game's own `SampleTable`: 25-byte frames, the last header `$FF`, stored back
+to back.  The same chaining method reproduces all 15 boundaries of
+`SampleTable`, and here it lands exactly on `$E45D8`.  Decoded with the VT369
+ADPCM model they are clean audio.  Shuffled headers, misaligned frames or
+random data decode as clipped noise instead.
+
+| # | ROM | Frames | Length | Sounds like |
+|---|---|---:|---:|---|
+| 0 | `$D4000`-`$DBDFA` | 1290 | 7.7 s | rhythmic music loop |
+| 1 | `$DBDFB`-`$DF63B` | 576 | 3.5 s | jingle: building chords, then a long fade |
+| 2 | `$DF63C`-`$E0145` | 113 | 0.7 s | noise (rumble or crash) |
+| 3 | `$E0146`-`$E05F6` | 48 | 0.3 s | impact or shot |
+| 4 | `$E05F7`-`$E0804` | 21 | 0.1 s | short decaying tone (~500 Hz) |
+| 5 | `$E0805`-`$E08E6` | 9 | 0.05 s | click or beep (~1.2 kHz) |
+| 6 | `$E08E7`-`$E40C3` | 572 | 3.4 s | plucked melody, 13 notes in F major |
+| 7 | `$E40C4`-`$E45D8` | 52 | 0.3 s | quiet tick |
+
+Lengths are at about 8 kHz, the rate the reference emulator plays samples at
+(see `Adpcm_Init`).  Samples 0-5 are normalised to the full 8-bit range, while
+the game's own samples peak around 110.  This suggests a different encoder,
+which fits the idea that they come from another project.
+
+To look and listen:
 
 ```bash
-python3 tools/render_gfx.py --bpp 8 --cols 32 0xC0000 0xCD000 build/town.png
+python3 tools/render_unused_screen.py
 ```
 
+```bash
+python3 tools/export_samples.py
+```
+
+These write `build/unused_screen.png` and `build/samples/*.wav` (the 15 used
+samples too).
+
+## Graphics never fetched
+
 The graphics blocks at `$10000`-`$1FFFF` (and their copy at `$30000`) and bank
-`$16` (`$2C000`) were not fetched in the recorded play either; they are left
-under "not reached" until longer play (later stages, the boss, the ending)
-has been recorded.
+`$16` (`$2C000`) are not fetched even in the recorded play of all 32 stages.
+They have not been examined yet.
 
 ## Not reached in play
 

@@ -28,8 +28,9 @@ REGIONS = [
     (0x3A, 0x3F, 'code',    None,    '6502 program'),
     (0x40, 0x5E, 'sound',   'sound', 'VT369 ADPCM sample data'),
     (0x5F, 0x5F, 'blank',   None,    'empty'),
-    (0x60, 0x68, 'gfx', 'unused_gfx', 'never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)'),
-    (0x69, 0x72, 'unknown', 'unknown', 'never read: high-entropy data of unknown format (see docs/unused.md)'),
+    (0x60, 0x68, 'gfx', 'unused_gfx', "never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)"),
+    (0x69, 0x69, 'data', 'unused_data', 'never read: palettes, name and attribute table of that screen ($D2000-$D2541)'),
+    (0x6A, 0x72, 'sound', 'unused_sound', 'never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)'),
     (0x73, 0x7F, 'blank',   None,    'empty'),
 ]
 

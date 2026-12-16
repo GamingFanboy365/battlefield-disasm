@@ -57,7 +57,7 @@ and the disassembly needs no decoding step.  (The emulator implements it in
 
 Bank numbers are 8 KiB units inside the 512 KiB window selected by `$4100`
 (left at 0) and `$410B` (`PS` = 0 → 6-bit bank numbers), so bank `n` is at ROM
-offset `n × $2000`.  The upper 512 KiB of the ROM (samples and unidentified data)
+offset `n × $2000`.  The upper 512 KiB of the ROM (the samples, and data left over from another game)
 is never mapped into CPU space; only the sound hardware and the PPU address it.
 
 ## Registers the game writes at reset

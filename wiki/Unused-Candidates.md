@@ -235,7 +235,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$AA000` | `$AA9F5` | 2550 |
 | `$ACC18` | `$AD057` | 1088 |
 
-### Banks $60-$68 (gfx): never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
+### Banks $60-$68 (gfx): never read: another game's screen (8bpp tiles $C0000-$CD3BF) and 4bpp sprite tiles (see docs/unused.md)
 
 0 of 73728 bytes fetched; 60682 non-zero bytes never fetched.
 
@@ -254,13 +254,20 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$D0000` | `$D0840` | 2113 |
 | `$D08AF` | `$D1077` | 1993 |
 
-### Banks $69-$72 (unknown): never read: high-entropy data of unknown format (see docs/unused.md)
+### Banks $69-$69 (data): never read: palettes, name and attribute table of that screen ($D2000-$D2541)
 
-0 of 81920 bytes fetched; 66292 non-zero bytes never fetched.
+0 of 8192 bytes fetched; 1295 non-zero bytes never fetched.
 
 | Start | End | Size |
 |---|---|---:|
 | `$D2002` | `$D2541` | 1344 |
+
+### Banks $6A-$72 (sound): never read: 8 ADPCM samples, $D4000-$E45D8 (see docs/unused.md)
+
+0 of 73728 bytes fetched; 64997 non-zero bytes never fetched.
+
+| Start | End | Size |
+|---|---|---:|
 | `$D4000` | `$D5FFF` | 8192 |
 | `$D6000` | `$D7FFF` | 8192 |
 | `$D8000` | `$D9FFF` | 8192 |

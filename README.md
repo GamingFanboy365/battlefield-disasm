@@ -17,11 +17,11 @@ to the original, and checks it.
 ## Progress
 
 <!-- progress:start -->
-![progress](https://img.shields.io/badge/disassembly-98.0%25-green)
+![progress](https://img.shields.io/badge/disassembly-99.9%25-green)
 
 | Overall | ROM identified | Labels named | RAM named | Routines commented |
 |---:|---:|---:|---:|---:|
-| **98.0%** | 92.2% | 100.0% | 99.7% | 100.0% |
+| **99.9%** | 100.0% | 100.0% | 99.7% | 100.0% |
 
 Details: [PROGRESS.md](PROGRESS.md)
 <!-- progress:end -->
@@ -62,7 +62,7 @@ make
 | `src/labels.inc` | hardware registers and RAM names |
 | `data/annotations.toml` | names, comments and data-table types; the source of the labels in `src/` |
 | `coverage/merged.cdl.gz` | code/data log recorded in the emulator (which bytes ran, were read, were drawn) |
-| `tools/` | disassembler, asset extractor, progress tracker, emulator CDL patch |
+| `tools/` | disassembler, asset extractor, progress tracker, emulator CDL patch; `render_gfx.py` (tiles), `render_unused_screen.py` and `export_samples.py` (ADPCM samples to WAV) |
 | `docs/` | technical documentation |
 | `wiki/` | GitHub wiki pages (mostly generated from `docs/` by `tools/genwiki.py`) |
 
@@ -72,7 +72,7 @@ make
 - [docs/rom_map.md](docs/rom_map.md): what is where in the 1 MiB ROM
 - [docs/ram_map.md](docs/ram_map.md): RAM variables
 - [docs/program.md](docs/program.md): how the program is organised (boot, NMI, main loop, tasks)
-- [docs/unused.md](docs/unused.md): unused content (disabled title menu and 2-player mode, pause, unused sounds, an unread picture)
+- [docs/unused.md](docs/unused.md): unused content (disabled title menu and 2-player mode, pause, unused sounds, and another game's screen, sprites and samples left in the ROM)
 - [docs/bugs.md](docs/bugs.md): bugs, including a softlock after game over
 - [docs/routines.md](docs/routines.md) and [docs/unused_report.md](docs/unused_report.md): generated indexes
 - [docs/coverage.md](docs/coverage.md): how the code/data log is recorded

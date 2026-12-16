@@ -8,7 +8,7 @@ original (SHA-1 `bc3faf961afef1b5c6df7a901b3b1634c2c1c78b`).
 3. Run `make`.
 
 `make` first runs `tools/extract_assets.py`, which checks the ROM's SHA-1 and copies
-the graphics, sample and unidentified banks into `assets/` (they are not stored in
+the graphics, sample and data banks into `assets/` (they are not stored in
 the repository).  It then assembles `src/main.s` and links it with
 `battlefield.cfg`.  The last line should be
 
