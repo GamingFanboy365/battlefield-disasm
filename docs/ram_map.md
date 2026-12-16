@@ -8,7 +8,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | Address | Size | Name | Notes |
 |---|---:|---|---|
 | `$0000` | 1 | `TaskCurrent` | slot offset of the running task (2..$20, step 2) |
-| `$0002` | 1 | `TaskStatus` | per slot, X = slot: $80 runnable, +$40 sleeping, 0 free |
+| `$0002` | 33 | `TaskStatus` | per slot, X = slot ($04-$22, interleaved with TaskSP): $80 runnable, +$40 sleeping, 0 free |
 | `$0003` | 1 | `TaskSP` | per slot: saved stack pointer |
 | `$0022` | 2 | `TaskTimer` | per slot: 16-bit sleep counter, decremented by the NMI |
 | `$0042` | 1 | `TaskSaveX` | per slot: saved X |

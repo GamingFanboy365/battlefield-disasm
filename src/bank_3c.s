@@ -550,8 +550,9 @@ Map_GetMetatileAtObject:           ; 3C:8336
 ; UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them
 ; by 8 pixels according to a joypad-style direction in the low nibble of $89
 ; (1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor
-; leftover.  Broken: direction 1 jumps to $0004 (zero page) instead of
-; $8431, and some diagonal cases move the wrong way.
+; leftover.  Broken: direction 1 jumps to $0004 = TaskStatus+2 (the status
+; byte of task slot 2, in zero page) instead of $8431, and some diagonal
+; cases move the wrong way.
 Unused_StepByDirection:            ; 3C:83AE
     lda SleepFrames+1               ; [static]
     and #$F8                        ; [static]
@@ -563,7 +564,7 @@ Unused_StepByDirection:            ; 3C:83AE
     and #$0F                        ; [static]
     cmp #$01                        ; [static]
     bne Unused_StepByDirection_Not1 ; [static]
-    jmp a:$0004                     ; [static] bug: should probably be jmp $8431
+    jmp a:TaskStatus+2              ; [static] bug: should probably be jmp $8431
 
 Unused_StepByDirection_Not1:       ; 3C:83C5
     cmp #$02                        ; [static]
@@ -642,7 +643,7 @@ Unused_StepByDirection_Down:       ; 3C:8429
     rts                             ; [static]
 
 
-; Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp $0004
+; Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp TaskStatus+2
 ; above was presumably meant to reach).
     lda SleepFrames+1               ; [static]
     cmp #$F8                        ; [static]

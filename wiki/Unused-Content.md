@@ -76,7 +76,7 @@ demo data; a demo game is never started in the recorded play.
 | `3B:613C` | | six stray bytes, not valid code |
 | `3B:6183` | | `lda $4854 / rts` getter; no caller |
 | `3C:8336` | `Map_GetMetatileAtObject` | map metatile under an object; no caller |
-| `3C:83AE`-`8430` | `Unused_StepByDirection` | move a point 8 px by a joypad direction; ends in a broken jump to `$0004` |
+| `3C:83AE`-`8430` | `Unused_StepByDirection` | move a point 8 px by a joypad direction; ends in a broken jump to `$0004` (`TaskStatus+2`) |
 | `3D:A606`-`A689` | `Inc16_ClearPtr` ... | 16-bit and decimal maths helpers; no caller |
 | `3D:A774` | `HideScreenAndYield` | rendering off + yield |
 | `3D:A77D` | `ShowScreen` | rendering on |

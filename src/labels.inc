@@ -338,7 +338,7 @@ VT_41FF          = $41FF
 
 ; ---- RAM
 TaskCurrent              = $00          ; slot offset of the running task (2..$20, step 2)
-TaskStatus               = $02          ; per slot, X = slot: $80 runnable, +$40 sleeping, 0 free
+TaskStatus               = $02          ; per slot, X = slot ($04-$22, interleaved with TaskSP): $80 runnable, +$40 sleeping, 0 free
 TaskSP                   = $03          ; per slot: saved stack pointer
 TaskTimer                = $22          ; per slot: 16-bit sleep counter, decremented by the NMI
 TaskSaveX                = $42          ; per slot: saved X

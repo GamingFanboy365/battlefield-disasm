@@ -81,7 +81,7 @@ them all and change the stage state.  Not seen in play.
 * `SideFightersLeave` (`3E:DC55`) returns as soon as side fighter 1 is already
   leaving, so fighter 2 and the player's bit 2 are left alone in that case
   (code not reached in play).
-* `Unused_StepByDirection` (`3C:83AE`) ends with a jump to `$0004` (RAM),
+* `Unused_StepByDirection` (`3C:83AE`) ends with a jump to `$0004` (RAM: `TaskStatus+2`, the status byte of task slot 2),
   probably meant to be `jmp $8431`; it is never called.
 * The unused subtraction helper `Sub16_ClearPtr` (`3D:A632`) borrows twice (the high byte
   is decremented and the second `sbc` starts with `sec`).

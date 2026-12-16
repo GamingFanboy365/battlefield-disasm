@@ -69,7 +69,7 @@ comment = "Read controller X (0/1) into JoyHeld[X*2]; JoyPressed[X*2] gets the s
 
 [ram]
 "0x00" = { name = "TaskCurrent", comment = "slot offset of the running task (2..$20, step 2)" }
-"0x02" = { name = "TaskStatus", comment = "per slot, X = slot: $80 runnable, +$40 sleeping, 0 free" }
+"0x02" = { name = "TaskStatus", size = 33, comment = "per slot, X = slot ($04-$22, interleaved with TaskSP): $80 runnable, +$40 sleeping, 0 free" }
 "0x03" = { name = "TaskSP", comment = "per slot: saved stack pointer" }
 "0x22" = { name = "TaskTimer", size = 2, comment = "per slot: 16-bit sleep counter, decremented by the NMI" }
 "0x42" = { name = "TaskSaveX", comment = "per slot: saved X" }

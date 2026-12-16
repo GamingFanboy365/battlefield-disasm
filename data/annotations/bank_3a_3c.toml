@@ -440,7 +440,7 @@ comment = "UNUSED (no caller anywhere): look up the map metatile under object X,
 addr = "3C:83AE"
 name = "Unused_StepByDirection"
 type = "sub"
-comment = "UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them\nby 8 pixels according to a joypad-style direction in the low nibble of $89\n(1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor\nleftover.  Broken: direction 1 jumps to $0004 (zero page) instead of\n$8431, and some diagonal cases move the wrong way."
+comment = "UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them\nby 8 pixels according to a joypad-style direction in the low nibble of $89\n(1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor\nleftover.  Broken: direction 1 jumps to $0004 = TaskStatus+2 (the status\nbyte of task slot 2, in zero page) instead of $8431, and some diagonal\ncases move the wrong way."
 
 [[comment]]
 addr = "3C:83C2"
@@ -449,7 +449,7 @@ text = "bug: should probably be jmp $8431"
 [[label]]
 addr = "3C:8431"
 type = "sub"
-comment = "Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp $0004\nabove was presumably meant to reach)."
+comment = "Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp TaskStatus+2\nabove was presumably meant to reach)."
 
 [[label]]
 addr = "3C:844B"

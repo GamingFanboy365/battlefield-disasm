@@ -17,11 +17,11 @@ to the original, and checks it.
 ## Progress
 
 <!-- progress:start -->
-![progress](https://img.shields.io/badge/disassembly-99.9%25-green)
+![progress](https://img.shields.io/badge/disassembly-100.0%25-green)
 
 | Overall | ROM identified | Labels named | RAM named | Routines commented |
 |---:|---:|---:|---:|---:|
-| **99.9%** | 100.0% | 100.0% | 99.7% | 100.0% |
+| **100.0%** | 100.0% | 100.0% | 100.0% | 100.0% |
 
 Details: [PROGRESS.md](PROGRESS.md)
 <!-- progress:end -->
