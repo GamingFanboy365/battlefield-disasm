@@ -1,0 +1,34 @@
+# Battle Field disassembly annotations.
+#
+# tools/disasm.py reads this file to name and comment the generated sources.
+# Addresses are BANK:CPU (bank = 8 KiB ROM bank number in hex, CPU = address
+# the bank is mapped at).  See docs/contributing.md for every key.
+
+# ------------------------------------------------------------------ vectors
+[[label]]
+addr = "3F:FDA3"
+name = "Reset"
+type = "sub"
+comment = "RESET vector.  Disables Cube Tech opcode scrambling first ($4169 = 1),\nthen sets up the VT369 and jumps into the game."
+
+[[label]]
+addr = "3D:BDFC"
+name = "NMI"
+type = "sub"
+comment = "NMI vector (vertical blank)."
+
+[[label]]
+addr = "3D:BD5C"
+name = "IRQ"
+type = "sub"
+comment = "IRQ vector (VT369 scanline / timer IRQ)."
+
+[[label]]
+addr = "3F:FFFA"
+name = "Vectors"
+comment = "CPU vectors"
+
+[[range]]
+start = "3F:FFFA"
+end = "FFFF"
+type = "ptr"

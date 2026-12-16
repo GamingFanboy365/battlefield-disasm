@@ -1,0 +1,9 @@
+# the original ROM and anything extracted from it stay out of the repository
+*.nes
+!/tools/*.nes
+baserom.nes
+assets/
+build/
+__pycache__/
+*.pyc
+*.cdl
