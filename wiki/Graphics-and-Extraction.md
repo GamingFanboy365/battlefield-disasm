@@ -1,11 +1,11 @@
-_This page is generated from [`docs/graphics.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/graphics.md); edit that file instead._
+_This page is generated from [`docs/graphics.md`](../docs/graphics.md); edit that file instead._
 
 # Graphics, palettes and maps
 
 How Battle Field stores what it draws, and how to extract it.  Every claim
 here was checked against Furbtendulator's VT369 renderer
 (`src-main/src/OneBus_VT369.cpp`) and against frames it rendered from save
-states; [hardware.md](Hardware) has the register settings.
+states; [hardware.md](Hardware.md) has the register settings.
 
 ## Extracting everything
 
@@ -21,7 +21,7 @@ and must not be committed):
 | `maps/` | `tools/extract_maps.py` | palettes (`.png` swatch, GIMP `.gpl`, JASC `.pal`), the 256 background tiles, the 256 metatiles, the 23 screen layouts, the 32 stage maps and a sheet of all stages |
 | `sprites/` | `tools/extract_sprites.py` | the sprite tiles and every metasprite frame |
 | `samples/` | `tools/export_samples.py` | the 23 ADPCM samples as WAV |
-| `unused/` | `tools/render_unused_screen.py` | the other game's screen at `$C0000` ([unused.md](Unused-Content)) |
+| `unused/` | `tools/render_unused_screen.py` | the other game's screen at `$C0000` ([unused.md](Unused-Content.md)) |
 
 Each tool also runs on its own with `--rom` and `--out`.  `tools/vt369.py`
 holds the shared decoding (colours, tile formats, palette locations).
@@ -105,7 +105,7 @@ equal byte for byte to the game's.
 - **Order**: a sprite appears one line below its OAM Y; lower-numbered
   sprites and the first tile of a metasprite are in front.
 - **Reachable tiles**: `$000-$1FF` only.  `$200-$233` (`$28000`) would need
-  attribute bit 3, which nothing sets (see [unused.md](Unused-Content#graphics-never-fetched)).
+  attribute bit 3, which nothing sets (see [unused.md](Unused-Content.md#graphics-never-fetched)).
 
 Metasprites (bank `$3E`): `MetaspriteTable` (`3E:C35C`) has 199 frame
 numbers pointing to 179 definitions (count, offset set, then a tile number

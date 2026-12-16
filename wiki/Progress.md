@@ -1,4 +1,4 @@
-_This page is generated from [`PROGRESS.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/PROGRESS.md); edit that file instead._
+_This page is generated from [`PROGRESS.md`](../PROGRESS.md); edit that file instead._
 
 # Progress
 

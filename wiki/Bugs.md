@@ -1,4 +1,4 @@
-_This page is generated from [`docs/bugs.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/bugs.md); edit that file instead._
+_This page is generated from [`docs/bugs.md`](../docs/bugs.md); edit that file instead._
 
 # Bugs and oddities
 
@@ -8,7 +8,7 @@ happened in the recorded play; the others follow from the code alone.
 ## Softlock after game over with A held (seen)
 
 After a game over the program goes back to `Task_Title`.  There the patched
-title loop (see [unused.md](Unused-Content#title-screen-and-mode-select)) forces
+title loop (see [unused.md](Unused-Content.md#title-screen-and-mode-select)) forces
 Start on every pass, and `Title_CheckStart` (`3D:B593`) then does:
 
 ```
@@ -36,7 +36,7 @@ buttons before the last life is lost, or reset.
 
 `StageLoop_CheckPause` (`3E:DAB4`) replaces the joypad value with 0 before it
 tests Start, so the game cannot be paused.  The pause code is intact (see
-[unused.md](Unused-Content#pause)).  This was probably done on purpose together with
+[unused.md](Unused-Content.md#pause)).  This was probably done on purpose together with
 the title patch, since Start is how the title screen is left.
 
 ## Sound_Stop points into code

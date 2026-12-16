@@ -1,4 +1,4 @@
-_This page is generated from [`docs/unused.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/unused.md); edit that file instead._
+_This page is generated from [`docs/unused.md`](../docs/unused.md); edit that file instead._
 
 # Unused content
 
@@ -9,11 +9,11 @@ recorded play show.  "Unused" here means one of:
 * **unreachable**: code that is referenced only from places that can never run
   (for example right after an unconditional `jmp`);
 * **not reached**: reachable in principle but never touched in the recorded
-  play ([coverage.md](Coverage-and-Tools)); these are listed separately because a
+  play ([coverage.md](Coverage-and-Tools.md)); these are listed separately because a
   longer or better player may reach them.
 
-The machine-generated list of candidates is [unused_report.md](Unused-Candidates).
-Game-play side effects of the leftovers are in [bugs.md](Bugs).
+The machine-generated list of candidates is [unused_report.md](Unused-Candidates.md).
+Game-play side effects of the leftovers are in [bugs.md](Bugs.md).
 
 ## Title screen and mode select
 
@@ -116,7 +116,7 @@ picked up, and also by the bonus plane's item, which was not collected in the
 recorded play.
 
 The APU streams of sounds 4, 6, `$0C` and `$0D` have no valid header, and sound
-`$12` has no terminator (see [bugs.md](Bugs)).
+`$12` has no terminator (see [bugs.md](Bugs.md)).
 
 ## Unread ROM: another game's screen, sprites and samples
 
@@ -252,4 +252,4 @@ cheat, plays through all 32 stages to the ending), so not confirmed as unused:
 
 * `StageClear_Perfect`: the 100% hit-rate bonus;
 * collecting the bonus plane's item (`Task_BonusPlane_Collected`, `3D:B49B`);
-* `AddLoop` wrapping at 10 loops (see [bugs.md](Bugs)).
+* `AddLoop` wrapping at 10 loops (see [bugs.md](Bugs.md)).

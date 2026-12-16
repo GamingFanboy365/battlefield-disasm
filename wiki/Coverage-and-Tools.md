@@ -1,10 +1,10 @@
-_This page is generated from [`docs/coverage.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/coverage.md); edit that file instead._
+_This page is generated from [`docs/coverage.md`](../docs/coverage.md); edit that file instead._
 
 # Coverage (code/data log)
 
 `coverage/merged.cdl.gz` records, for every byte of the ROM, how the console used
 it while the game was played in an emulator.  `tools/disasm.py` uses it to tell
-code from data, and the unused-content analysis ([unused.md](Unused-Content)) uses it to
+code from data, and the unused-content analysis ([unused.md](Unused-Content.md)) uses it to
 find what the game never touches.
 
 ## Format
@@ -91,7 +91,7 @@ Those bytes are kept as code with a `[[coderange]]` annotation
 * eight 30,000-frame random-play sessions (about 8 minutes each) and a short
   start-up run;
 * four 24,000-frame sessions with the disabled title menu restored (a cheat
-  that removes the forced Start at `3D:B51E`, see [unused.md](Unused-Content))
+  that removes the forced Start at `3D:B51E`, see [unused.md](Unused-Content.md))
   choosing each menu option, which covers the menu and the two-player mode.
   The cheat's own bytes (`3D:B51E-B529`) were masked out of the merged log;
 * eight 60,000-frame sessions with the "Infinite lives" cheat (RAM only);

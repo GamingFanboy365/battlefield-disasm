@@ -65,7 +65,7 @@ make
 | `coverage/merged.cdl.gz` | code/data log recorded in the emulator (which bytes ran, were read, were drawn) |
 | `tools/` | disassembler, progress tracker, emulator CDL patch; asset extractors: `extract_all.py` (`make extract`: everything below into `build/extracted/`), `extract_maps.py` (palettes, tiles, metatiles, stage maps), `extract_sprites.py` (sprite tiles, metasprite frames), `export_samples.py` (ADPCM samples to WAV), `render_unused_screen.py`, `render_gfx.py` (raw tiles) |
 | `docs/` | technical documentation |
-| `wiki/` | GitHub wiki pages (mostly generated from `docs/` by `tools/genwiki.py`) |
+| `wiki/` | the wiki: plain Markdown pages browsable in the repository, mostly generated from `docs/` by `tools/genwiki.py` |
 
 ## Documentation
 
@@ -79,7 +79,7 @@ make
 - [docs/routines.md](docs/routines.md) and [docs/unused_report.md](docs/unused_report.md): generated indexes
 - [docs/coverage.md](docs/coverage.md): how the code/data log is recorded
 - [docs/contributing.md](docs/contributing.md): how to name things and regenerate the sources
-- [wiki/Home.md](wiki/Home.md): wiki
+- [wiki/](wiki/README.md): the wiki (start at [wiki/Home.md](wiki/Home.md))
 
 ## Credits and licence
 

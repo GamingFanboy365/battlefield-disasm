@@ -1,4 +1,4 @@
-_This page is generated from [`docs/ram_map.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/ram_map.md); edit that file instead._
+_This page is generated from [`docs/ram_map.md`](../docs/ram_map.md); edit that file instead._
 
 # RAM map
 

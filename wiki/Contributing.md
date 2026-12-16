@@ -1,4 +1,4 @@
-_This page is generated from [`docs/contributing.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/contributing.md); edit that file instead._
+_This page is generated from [`docs/contributing.md`](../docs/contributing.md); edit that file instead._
 
 # Contributing
 
@@ -78,7 +78,7 @@ Only name what you have understood; a wrong name is worse than `sub_C124`.
 ## Marks in the output
 
 - `; [static]` the instruction was reached by static flow analysis but never seen
-  executing in the recorded play (see [coverage.md](Coverage-and-Tools)); it may be
+  executing in the recorded play (see [coverage.md](Coverage-and-Tools.md)); it may be
   unused, or simply not reached yet.
 - `.byte` runs inside code banks are bytes that were never executed; the ones the
   CPU read are data, the rest are unidentified.

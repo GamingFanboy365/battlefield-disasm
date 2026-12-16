@@ -1,4 +1,4 @@
-_This page is generated from [`docs/hardware.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/hardware.md); edit that file instead._
+_This page is generated from [`docs/hardware.md`](../docs/hardware.md); edit that file instead._
 
 # Hardware: VT369 and the Cube Tech cartridge
 
@@ -97,7 +97,7 @@ code/data log):
   `$2016 × $8000 + tile × 64` = `$20000 + tile × 64` (`$2016 = 4`).  The
   tile number's bits 8-10 come from attribute bits 2-4.  Pixel byte 0 is
   transparent; there is no sprite palette number.  See
-  [graphics.md](Graphics-and-Extraction#sprites).
+  [graphics.md](Graphics-and-Extraction.md#sprites).
 - `$2013-$2015` and `$2017` are written too but do not affect addressing in
   this mode, and `$2020-$2023` are never written.
 
@@ -108,7 +108,7 @@ sprite colours.  The game fills it by DMA from bank `$20` (see Fast DMA).
 `LoadPalette` (`3D:A5B0`) still writes an NES-style 32-byte palette to
 `$3F00`.  In this mode that is palette RAM entries 384-399, i.e. sprite
 colours `$80-$8F`, so those 32 bytes are read as sixteen 15-bit colours and
-do show on sprites; see [graphics.md](Graphics-and-Extraction#sprites).
+do show on sprites; see [graphics.md](Graphics-and-Extraction.md#sprites).
 
 `tools/render_gfx.py` renders raw tile data; `tools/extract_all.py` (`make
 extract`) writes every palette, tile sheet, metatile, stage map, sprite frame

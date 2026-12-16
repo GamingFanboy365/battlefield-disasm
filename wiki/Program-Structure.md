@@ -1,10 +1,10 @@
-_This page is generated from [`docs/program.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/program.md); edit that file instead._
+_This page is generated from [`docs/program.md`](../docs/program.md); edit that file instead._
 
 # How the program works
 
 An overview of the program's structure.  Routine-level detail is in the comments of
-`src/bank_*.s` and in the generated [routine index](Routine-Index); RAM is in the
-[RAM map](RAM-Map).
+`src/bank_*.s` and in the generated [routine index](Routine-Index.md); RAM is in the
+[RAM map](RAM-Map.md).
 
 ## Boot
 
@@ -64,7 +64,7 @@ Moving things are **objects**: 25 slots whose properties are stored as parallel
 tables of 25 bytes (`ObjFlags` `$048E`, `ObjScreenY`, `ObjScreenX`, `ObjFrame`,
 `ObjPalette`, `ObjDir`, world position `ObjYHi/Lo/Frac` and `ObjXHi/Lo/Frac`,
 `ObjSpeed`, `ObjType`, `ObjVar`, a target point and `ObjTimer`; see the
-[RAM map](RAM-Map)).  Slot 0 is the player, 1-2 the side fighters, 3-`$0A`
+[RAM map](RAM-Map.md)).  Slot 0 is the player, 1-2 the side fighters, 3-`$0A`
 enemy shots, `$0B`-`$0D` player shots, `$0E`-`$15` enemies and `$18` the bonus
 item.  `SpriteTask` turns every object with `ObjFlags` bit 7 into an entry of
 `SpriteList` and expands it into hardware sprites via the metasprite table.
@@ -117,4 +117,4 @@ title screen: it hides all sprites and then runs `NMI_Game`.
 Task 2 (`3D:B4B5`) is the title screen and mode select, but this release skips
 it: each pass the loop at `3D:B51B` stores `$10` (Start) into `JoyHeld`, turns
 rendering off and jumps over the menu code, so the game starts at once.  The
-menu code is still there; see [unused.md](Unused-Content#title-screen-and-mode-select).
+menu code is still there; see [unused.md](Unused-Content.md#title-screen-and-mode-select).

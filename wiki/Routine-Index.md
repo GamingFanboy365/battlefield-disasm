@@ -1,4 +1,4 @@
-_This page is generated from [`docs/routines.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/routines.md); edit that file instead._
+_This page is generated from [`docs/routines.md`](../docs/routines.md); edit that file instead._
 
 # Routine index
 
