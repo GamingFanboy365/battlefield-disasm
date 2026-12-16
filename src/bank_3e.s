@@ -2164,9 +2164,9 @@ loc_D1EC:                          ; 3E:D1EC
     jmp loc_D24C
 
 loc_D1FB:                          ; 3E:D1FB
-    lda #$09                        ; [static]
-    sta ObjFrame,y                  ; [static]
-    jmp loc_D24C                    ; [static]
+    lda #$09
+    sta ObjFrame,y
+    jmp loc_D24C
 
 loc_D203:                          ; 3E:D203
     lda ObjFlags                    ; [static]
@@ -3244,8 +3244,8 @@ StageLoop_PowerUp:                 ; 3E:D969
     jmp StageLoop_BonusItem
 
 loc_D973:                          ; 3E:D973
-    cmp #$00                        ; [static]
-    beq loc_D989                    ; [static]
+    cmp #$00
+    beq loc_D989
     cmp #$01                        ; [static]
     beq loc_D99A                    ; [static]
     cmp #$02                        ; [static]
@@ -3256,10 +3256,10 @@ loc_D973:                          ; 3E:D973
     jmp StageLoop_BonusItem         ; [static]
 
 loc_D989:                          ; 3E:D989
-    lda ObjFlags                    ; [static]
-    ora #$02                        ; [static]
-    sta ObjFlags                    ; [static]
-    jmp StageLoop_BonusItem         ; [static]
+    lda ObjFlags
+    ora #$02
+    sta ObjFlags
+    jmp StageLoop_BonusItem
 
 loc_D994:                          ; 3E:D994
     jsr AddLoop                     ; [static]
@@ -3323,20 +3323,20 @@ StageLoop_BonusItem:               ; 3E:D9F8
     lda KillsSinceItem
     cmp #$C8
     bcc StageLoop_Demo
-    lda #$1E                        ; [static]
-    jsr TaskStart                   ; [static]
-    inc BonusItemCount              ; [static]
-    jmp loc_DA20                    ; [static]
+    lda #$1E
+    jsr TaskStart
+    inc BonusItemCount
+    jmp loc_DA20
 
 loc_DA14:                          ; 3E:DA14
-    lda KillsSinceItem              ; [static]
-    cmp #$96                        ; [static]
-    bcc StageLoop_Demo              ; [static]
+    lda KillsSinceItem
+    cmp #$96
+    bcc StageLoop_Demo
     lda #$1E                        ; [static]
     jsr TaskStart                   ; [static]
 loc_DA20:                          ; 3E:DA20
-    lda #$00                        ; [static]
-    sta KillsSinceItem              ; [static]
+    lda #$00
+    sta KillsSinceItem
 
 ; Demo mode ($0384): replay (duration, buttons) pairs into ControlInput.  The
 ; replay reads from StageScriptTable+1 (an address that looks wrong for demo
@@ -3379,9 +3379,9 @@ loc_DA76:                          ; 3E:DA76
     lda ScrollScreen
     and #$07
     bne StageLoop_CheckPause
-    lda ScrollYPixel                ; [static]
-    cmp #$81                        ; [static]
-    bcs StageLoop_CheckPause        ; [static]
+    lda ScrollYPixel
+    cmp #$81
+    bcs StageLoop_CheckPause
     cmp #$71                        ; [static]
     bcc loc_DAA7                    ; [static]
     ldy #$03                        ; [static]

@@ -1329,7 +1329,7 @@ EnemyTaskMain:                     ; 3F:EC58
 loc_EC60:                          ; 3F:EC60
     inc TotalEnemies
     bne loc_EC68
-    inc TotalEnemies+1              ; [static]
+    inc TotalEnemies+1
 loc_EC68:                          ; 3F:EC68
     lda #$88
     sta ObjFlags,x
@@ -2695,7 +2695,7 @@ EnemyDestroyed:                    ; 3F:F635
 loc_F640:                          ; 3F:F640
     inc TotalKills
     bne loc_F648
-    inc TotalKills+1                ; [static]
+    inc TotalKills+1
 loc_F648:                          ; 3F:F648
     ldy #$04
 loc_F64A:                          ; 3F:F64A
@@ -2774,12 +2774,12 @@ EnemyDestroyed_Score:              ; 3F:F6B9
 ; Never seen in recorded play.  The lda at $F6F5 is shown as bytes because
 ; the CDL marks its operand as read; FormationBonus_Item is a tracing anchor.
 FormationBonus:                    ; 3F:F6D4
-    lda #$00                        ; [static]
-    jsr EnemyAwardPoints            ; [static]
-    ldy #$00                        ; [static]
-    lda ObjType,x                   ; [static]
-    cmp #$0A                        ; [static]
-    beq loc_F6F2                    ; [static]
+    lda #$00
+    jsr EnemyAwardPoints
+    ldy #$00
+    lda ObjType,x
+    cmp #$0A
+    beq loc_F6F2
     iny                             ; [static]
     cmp #$0B                        ; [static]
     beq loc_F6F2                    ; [static]
@@ -2791,40 +2791,40 @@ FormationBonus:                    ; 3F:F6D4
     bcc loc_F6F2                    ; [static]
     iny                             ; [static]
 loc_F6F2:                          ; 3F:F6F2
-    tya                             ; [static]
-    asl a                           ; [static]
-    tay                             ; [static]
-    .byte $B9,$7C,$FA
+    tya
+    asl a
+    tay
+    lda FormationItemFrames,y
 FormationBonus_Item:               ; 3F:F6F8
-    sta ObjFrame,x                  ; [static]
-    iny                             ; [static]
-    lda FormationItemFrames,y       ; [static]
-    sta ObjPalette,x                ; [static]
+    sta ObjFrame,x
+    iny
+    lda FormationItemFrames,y
+    sta ObjPalette,x
 loc_F702:                          ; 3F:F702
-    jsr EnemyUpdate                 ; [static]
-    beq EnemyRemove                 ; [static]
-    ldy #$01                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs loc_F722                    ; [static]
-    ldy #$02                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs loc_F722                    ; [static]
-    ldy #$00                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs loc_F722                    ; [static]
-    jsr TaskYield                   ; [static]
-    jmp loc_F702                    ; [static]
+    jsr EnemyUpdate
+    beq EnemyRemove
+    ldy #$01
+    jsr Obj_CheckCollision
+    bcs loc_F722
+    ldy #$02
+    jsr Obj_CheckCollision
+    bcs loc_F722
+    ldy #$00
+    jsr Obj_CheckCollision
+    bcs loc_F722
+    jsr TaskYield
+    jmp loc_F702
 
 loc_F722:                          ; 3F:F722
-    lda #$0F                        ; [static]
-    jsr Sound_Play                  ; [static]
-    lda ObjFrame,x                  ; [static]
-    sec                             ; [static]
-    sbc #$7A                        ; [static]
-    sta PowerUpPending              ; [static]
-    lda #$01                        ; [static]
-    jsr EnemyAwardPoints            ; [static]
-    jmp EnemyRemove                 ; [static]
+    lda #$0F
+    jsr Sound_Play
+    lda ObjFrame,x
+    sec
+    sbc #$7A
+    sta PowerUpPending
+    lda #$01
+    jsr EnemyAwardPoints
+    jmp EnemyRemove
 
 loc_F738:                          ; 3F:F738
     lda #$05
@@ -3937,9 +3937,9 @@ loc_FFB1:                          ; 3F:FFB1
     rts
 
 loc_FFB7:                          ; 3F:FFB7
-    lda #$09                        ; [static]
-    jsr Adpcm_PlayOnCh1             ; [static]
-    rts                             ; [static]
+    lda #$09
+    jsr Adpcm_PlayOnCh1
+    rts
 
 loc_FFBD:                          ; 3F:FFBD
     lda #$0A

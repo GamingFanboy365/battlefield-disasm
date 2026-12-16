@@ -1500,8 +1500,8 @@ Obj_GetHitbox_Chk08:               ; 3D:A99D
 Obj_GetHitbox_Chk09:               ; 3D:A9A6
     cmp #$09
     bne Obj_GetHitbox_Chk0A
-    lda #$03                        ; [static]
-    jmp Obj_GetHitbox_Ptr           ; [static]
+    lda #$03
+    jmp Obj_GetHitbox_Ptr
 
 Obj_GetHitbox_Chk0A:               ; 3D:A9AF
     cmp #$0A
@@ -1562,8 +1562,8 @@ Obj_GetHitbox_Chk79:               ; 3D:A9FB
 Obj_GetHitbox_Chk8E:               ; 3D:AA04
     cmp #$8E
     bcs Obj_GetHitbox_Chk8F
-    lda #$0E                        ; [static]
-    jmp Obj_GetHitbox_Ptr           ; [static]
+    lda #$0E
+    jmp Obj_GetHitbox_Ptr
 
 Obj_GetHitbox_Chk8F:               ; 3D:AA0D
     cmp #$8F
@@ -1640,8 +1640,8 @@ Score_Add_StoreHundreds:           ; 3D:AA92
     adc VramAddr
     cmp #$0A
     bcc Score_Add_StoreThousands
-    sec                             ; [static]
-    sbc #$0A                        ; [static]
+    sec
+    sbc #$0A
 Score_Add_StoreThousands:          ; 3D:AAA1
     sta Score+2
     lda Score+1
@@ -2644,9 +2644,9 @@ PlayerShot_Update_ChkEnemy:        ; 3D:B288
     bne PlayerShot_Update_NextEnemy
     cpy #$18
     bne PlayerShot_Update_ChkBoss
-    lda ObjFrame,y                  ; [static]
-    cmp #$79                        ; [static]
-    beq PlayerShot_Update_NextEnemy ; [static]
+    lda ObjFrame,y
+    cmp #$79
+    beq PlayerShot_Update_NextEnemy
 PlayerShot_Update_ChkBoss:         ; 3D:B297
     lda ObjType,y
     cmp #$FF
@@ -2859,60 +2859,60 @@ EnemyShot_Update_Hit:              ; 3D:B3D3
 ; once shot it turns into an item (sprite $79) that gives the player sound
 ; $0F and 3F:F7DA(9) when collected.  Ends with TaskExit.
 Task_BonusPlane:                   ; 3D:B3DE
-    ldx #$18                        ; [static]
-    lda #$0A                        ; [static]
-    sta ObjFlags,x                  ; [static]
-    lda SpawnVariant                ; [static]
-    and #$01                        ; [static]
-    asl a                           ; [static]
-    asl a                           ; [static]
-    tay                             ; [static]
-    lda BonusPlaneStart,y           ; [static]
-    sta ObjXHi,x                    ; [static]
-    iny                             ; [static]
-    lda BonusPlaneStart,y           ; [static]
-    sta ObjXLo,x                    ; [static]
-    iny                             ; [static]
-    lda BonusPlaneStart,y           ; [static]
-    sta ObjYHi,x                    ; [static]
-    iny                             ; [static]
-    lda BonusPlaneStart,y           ; [static]
-    sta ObjYLo,x                    ; [static]
-    lda #$02                        ; [static]
-    sta ObjPalette,x                ; [static]
-    lda #$01                        ; [static]
-    sta ObjSpeed,x                  ; [static]
-    lda #$00                        ; [static]
-    sta ObjDir,x                    ; [static]
-    lda #$10                        ; [static]
-    sta ObjFrame,x                  ; [static]
-    lda #$FF                        ; [static]
-    sta ObjTimer,x                  ; [static]
+    ldx #$18
+    lda #$0A
+    sta ObjFlags,x
+    lda SpawnVariant
+    and #$01
+    asl a
+    asl a
+    tay
+    lda BonusPlaneStart,y
+    sta ObjXHi,x
+    iny
+    lda BonusPlaneStart,y
+    sta ObjXLo,x
+    iny
+    lda BonusPlaneStart,y
+    sta ObjYHi,x
+    iny
+    lda BonusPlaneStart,y
+    sta ObjYLo,x
+    lda #$02
+    sta ObjPalette,x
+    lda #$01
+    sta ObjSpeed,x
+    lda #$00
+    sta ObjDir,x
+    lda #$10
+    sta ObjFrame,x
+    lda #$FF
+    sta ObjTimer,x
 Task_BonusPlane_Wait:              ; 3D:B421
-    jsr TaskYield                   ; [static]
-    jsr EnemyUpdate                 ; [static]
-    beq Task_BonusPlane_Wait        ; [static]
+    jsr TaskYield
+    jsr EnemyUpdate
+    beq Task_BonusPlane_Wait
 Task_BonusPlane_Loop:              ; 3D:B429
-    lda ObjFlags,x                  ; [static]
-    and #$01                        ; [static]
-    bne Task_BonusPlane_Shot        ; [static]
-    inc ObjTimer,x                  ; [static]
-    lda ObjTimer,x                  ; [static]
-    and #$03                        ; [static]
-    bne Task_BonusPlane_ChkPlayers  ; [static]
-    inc ObjSpeed,x                  ; [static]
+    lda ObjFlags,x
+    and #$01
+    bne Task_BonusPlane_Shot
+    inc ObjTimer,x
+    lda ObjTimer,x
+    and #$03
+    bne Task_BonusPlane_ChkPlayers
+    inc ObjSpeed,x
 Task_BonusPlane_ChkPlayers:        ; 3D:B43D
-    jsr EnemyUpdate                 ; [static]
-    beq Task_BonusPlane_Exit        ; [static]
-    ldy #$00                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs Task_BonusPlane_HitPlayer   ; [static]
-    ldy #$01                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs Task_BonusPlane_HitPlayer   ; [static]
-    ldy #$02                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcc Task_BonusPlane_Yield       ; [static]
+    jsr EnemyUpdate
+    beq Task_BonusPlane_Exit
+    ldy #$00
+    jsr Obj_CheckCollision
+    bcs Task_BonusPlane_HitPlayer
+    ldy #$01
+    jsr Obj_CheckCollision
+    bcs Task_BonusPlane_HitPlayer
+    ldy #$02
+    jsr Obj_CheckCollision
+    bcc Task_BonusPlane_Yield
 Task_BonusPlane_HitPlayer:         ; 3D:B457
     lda ObjFlags,y                  ; [static]
     ora #$01                        ; [static]
@@ -2920,8 +2920,8 @@ Task_BonusPlane_HitPlayer:         ; 3D:B457
     jmp EnemyDestroyed              ; [static]
 
 Task_BonusPlane_Yield:             ; 3D:B462
-    jsr TaskYield                   ; [static]
-    jmp Task_BonusPlane_Loop        ; [static]
+    jsr TaskYield
+    jmp Task_BonusPlane_Loop
 
 Task_BonusPlane_Shot:              ; 3D:B468
     lda #$20                        ; [static]
@@ -2954,7 +2954,7 @@ Task_BonusPlane_Collected:         ; 3D:B49B
     lda #$00                        ; [static]
     sta ObjFlags,x                  ; [static]
 Task_BonusPlane_Exit:              ; 3D:B4AA
-    jsr TaskExit                    ; [static]
+    jsr TaskExit
 
 
 ; Start position: X hi, X, Y hi, Y (two choices).
