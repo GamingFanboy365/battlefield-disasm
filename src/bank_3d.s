@@ -252,23 +252,23 @@ Sound_Update_FindFree:             ; 3D:A132
     bne Sound_Update_FindFree
 
 ; No free channel: take the first channel playing a sound with a higher id
-; than the new one, if that id is >= $0E (never happens in recorded play).
+; than the new one, if that id is >= $0E.
 Sound_Update_Steal:                ; 3D:A13C
-    ldy #$00                        ; [static]
-    lda SndId                       ; [static]
+    ldy #$00
+    lda SndId
 Sound_Update_StealLoop:            ; 3D:A140
-    cmp SoundChanId,y               ; [static]
-    bcc Sound_Update_StealCheck     ; [static]
+    cmp SoundChanId,y
+    bcc Sound_Update_StealCheck
 Sound_Update_StealNext:            ; 3D:A145
-    iny                             ; [static]
-    cpy #$06                        ; [static]
-    bne Sound_Update_StealLoop      ; [static]
+    iny
+    cpy #$06
+    bne Sound_Update_StealLoop
     jmp Sound_Update_NextBit        ; [static]
 
 Sound_Update_StealCheck:           ; 3D:A14D
-    lda SoundChanId,y               ; [static]
-    cmp #$0E                        ; [static]
-    bcc Sound_Update_StealNext      ; [static]
+    lda SoundChanId,y
+    cmp #$0E
+    bcc Sound_Update_StealNext
 Sound_Update_StartChannel:         ; 3D:A154
     lda SndId
     sta SoundChanId,y
@@ -1070,14 +1070,14 @@ CalcKillPercent:                   ; 3D:A6E9
 ; Unused.  Same as CalcKillPercent for the current stage
 ; (StageKills / StageEnemies).
 CalcStageKillPercent:              ; 3D:A704
-    lda StageKills                  ; [static]
-    sta PosBX                       ; [static]
-    lda StageKills+1                ; [static]
-    sta PosBXHi                     ; [static]
-    lda StageEnemies                ; [static]
-    sta PosAX                       ; [static]
-    lda StageEnemies+1              ; [static]
-    sta PosAXHi                     ; [static]
+    lda StageKills
+    sta PosBX
+    lda StageKills+1
+    sta PosBXHi
+    lda StageEnemies
+    sta PosAX
+    lda StageEnemies+1
+    sta PosAXHi
 
 ; 100 * (PosBXHi:PosBX) / (PosAXHi:PosAX) in decimal digits.  The 10 bytes
 ; at $A73C (divisor 0 -> result 0: lda #0 / sta ClearPtr+1 / sta ClearPtr /
@@ -1118,148 +1118,56 @@ CalcPercent_ToDecimal:             ; 3D:A759
     sec
     sbc #$0A
     bcc CalcPercent_ToDecimal
-    sta ClearPtr+1                  ; [static]
-    inc Math24Hi                    ; [static]
-    jmp CalcPercent_ToDecimal       ; [static]
-
+    .byte $85,$8B,$EE,$8B,$03,$4C,$59,$A7
 CalcPercent_Done:                  ; 3D:A773
     rts
 
 
 ; Unused.  Turn background and sprites off (PpuMaskShadow) and TaskYield.
 HideScreenAndYield:                ; 3D:A774
-    lda PpuMaskShadow               ; [static]
-    and #$E7                        ; [static]
-    sta PpuMaskShadow               ; [static]
-    jmp TaskYield                   ; [static]
-
+    .byte $A5,$8D,$29,$E7,$85,$8D,$4C,$6C,$C0
 
 ; Unused.  Turn background and sprites on (PpuMaskShadow).
 ShowScreen:                        ; 3D:A77D
-    lda PpuMaskShadow               ; [static]
-    ora #$18                        ; [static]
-    sta PpuMaskShadow               ; [static]
-    rts                             ; [static]
-
+    .byte $A5,$8D,$09,$18,$85,$8D,$60
 
 ; Unused.  Move the point SleepFrames/SleepFrames+1 by BoxTemp in direction
 ; A (0-6; 7 falls through to the case-6 tail) and clamp it to 3..$FA /
 ; 3..$EA.  Out: C = 1 if it hit the edge.
 MovePoint8Way:                     ; 3D:A784
-    cmp #$00                        ; [static]
-    bne MovePoint8Way_Chk1          ; [static]
-    jmp MovePoint8Way_Case0         ; [static]
-
+    .byte $C9,$00,$D0,$03,$4C,$0B,$A8
 MovePoint8Way_Chk1:                ; 3D:A78B
-    cmp #$01                        ; [static]
-    bne MovePoint8Way_Chk2          ; [static]
-    jmp MovePoint8Way_Case1         ; [static]
-
+    .byte $C9,$01,$D0,$03,$4C,$C3,$A7
 MovePoint8Way_Chk2:                ; 3D:A792
-    cmp #$02                        ; [static]
-    bne MovePoint8Way_Chk3          ; [static]
-    jmp MovePoint8Way_Case2         ; [static]
-
+    .byte $C9,$02,$D0,$03,$4C,$D1,$A7
 MovePoint8Way_Chk3:                ; 3D:A799
-    cmp #$03                        ; [static]
-    bne MovePoint8Way_Chk4          ; [static]
-    jmp MovePoint8Way_Case3         ; [static]
-
+    .byte $C9,$03,$D0,$03,$4C,$B5,$A7
 MovePoint8Way_Chk4:                ; 3D:A7A0
-    cmp #$04                        ; [static]
-    bne MovePoint8Way_Chk5          ; [static]
-    jmp MovePoint8Way_Case4         ; [static]
-
+    .byte $C9,$04,$D0,$03,$4C,$19,$A8
 MovePoint8Way_Chk5:                ; 3D:A7A7
-    cmp #$05                        ; [static]
-    bne MovePoint8Way_Chk6          ; [static]
-    jmp MovePoint8Way_Case5         ; [static]
-
+    .byte $C9,$05,$D0,$03,$4C,$E1,$A7
 MovePoint8Way_Chk6:                ; 3D:A7AE
-    cmp #$06                        ; [static]
-    bne MovePoint8Way_AddY          ; [static]
-    jmp MovePoint8Way_Case6         ; [static]
-
+    .byte $C9,$06,$D0,$4B,$4C,$EF,$A7
 MovePoint8Way_Case3:               ; 3D:A7B5
-    lda SleepFrames+1               ; [static]
-    sec                             ; [static]
-    sbc BoxTemp                     ; [static]
-    sta SleepFrames+1               ; [static]
-    cmp #$03                        ; [static]
-    bcs MovePoint8Way_Case2         ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$11,$4C,$24,$A8
 MovePoint8Way_Case1:               ; 3D:A7C3
-    lda SleepFrames+1               ; [static]
-    clc                             ; [static]
-    adc BoxTemp                     ; [static]
-    sta SleepFrames+1               ; [static]
-    cmp #$FA                        ; [static]
-    bcc MovePoint8Way_Case2         ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$03,$4C,$24,$A8
 MovePoint8Way_Case2:               ; 3D:A7D1
-    lda SleepFrames                 ; [static]
-    sec                             ; [static]
-    sbc BoxTemp                     ; [static]
-    bcc MovePoint8Way_Out           ; [static]
-    sta SleepFrames                 ; [static]
-    cmp #$03                        ; [static]
-    bcs MovePoint8Way_In            ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$86,$38,$E5,$B0,$90,$4C,$85,$86,$C9,$03,$B0,$48,$4C,$24,$A8
 MovePoint8Way_Case5:               ; 3D:A7E1
-    lda SleepFrames+1               ; [static]
-    sec                             ; [static]
-    sbc BoxTemp                     ; [static]
-    sta SleepFrames+1               ; [static]
-    cmp #$03                        ; [static]
-    bcs MovePoint8Way_AddY          ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$11,$4C,$24,$A8
 MovePoint8Way_Case6:               ; 3D:A7EF
-    lda SleepFrames+1               ; [static]
-    clc                             ; [static]
-    adc BoxTemp                     ; [static]
-    sta SleepFrames+1               ; [static]
-    cmp #$FA                        ; [static]
-    bcc MovePoint8Way_AddY          ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$03,$4C,$24,$A8
 MovePoint8Way_AddY:                ; 3D:A7FD
-    lda SleepFrames                 ; [static]
-    clc                             ; [static]
-    adc BoxTemp                     ; [static]
-    sta SleepFrames                 ; [static]
-    cmp #$EA                        ; [static]
-    bcc MovePoint8Way_In            ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$86,$18,$65,$B0,$85,$86,$C9,$EA,$90,$1E,$4C,$24,$A8
 MovePoint8Way_Case0:               ; 3D:A80B
-    lda SleepFrames+1               ; [static]
-    clc                             ; [static]
-    adc BoxTemp                     ; [static]
-    sta SleepFrames+1               ; [static]
-    cmp #$FA                        ; [static]
-    bcc MovePoint8Way_In            ; [static]
-    jmp MovePoint8Way_Out           ; [static]
-
+    .byte $A5,$87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$10,$4C,$24,$A8
 MovePoint8Way_Case4:               ; 3D:A819
-    lda SleepFrames+1               ; [static]
-    sec                             ; [static]
-    sbc BoxTemp                     ; [static]
-    sta SleepFrames+1               ; [static]
-    cmp #$03                        ; [static]
-    bcs MovePoint8Way_In            ; [static]
+    .byte $A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$02
 MovePoint8Way_Out:                 ; 3D:A824
-    sec                             ; [static]
-    rts                             ; [static]
-
+    .byte $38,$60
 MovePoint8Way_In:                  ; 3D:A826
-    clc                             ; [static]
-    rts                             ; [static]
-
-    .byte $60
+    .byte $18,$60,$60
 
 ; C = 1 if object X is within -$50..+$4F horizontally and -$20..+$1F
 ; vertically of the player (object 0).  Loads PosA = object X, PosB = player.
@@ -1482,8 +1390,8 @@ Obj_GetHitbox:                     ; 3D:A982
 Obj_GetHitbox_Chk01:               ; 3D:A98B
     cmp #$01
     bne Obj_GetHitbox_Chk07
-    lda #$01                        ; [static]
-    jmp Obj_GetHitbox_Ptr           ; [static]
+    lda #$01
+    jmp Obj_GetHitbox_Ptr
 
 Obj_GetHitbox_Chk07:               ; 3D:A994
     cmp #$07
@@ -1506,8 +1414,8 @@ Obj_GetHitbox_Chk09:               ; 3D:A9A6
 Obj_GetHitbox_Chk0A:               ; 3D:A9AF
     cmp #$0A
     bne Obj_GetHitbox_Chk0B
-    lda #$04                        ; [static]
-    jmp Obj_GetHitbox_Ptr           ; [static]
+    lda #$04
+    jmp Obj_GetHitbox_Ptr
 
 Obj_GetHitbox_Chk0B:               ; 3D:A9B8
     cmp #$0B
@@ -1524,8 +1432,8 @@ Obj_GetHitbox_Chk0C:               ; 3D:A9C1
 Obj_GetHitbox_Chk0D:               ; 3D:A9CA
     cmp #$0D
     bne Obj_GetHitbox_Chk0E
-    lda #$07                        ; [static]
-    jmp Obj_GetHitbox_Ptr           ; [static]
+    lda #$07
+    jmp Obj_GetHitbox_Ptr
 
 Obj_GetHitbox_Chk0E:               ; 3D:A9D3
     cmp #$0E
@@ -1568,8 +1476,8 @@ Obj_GetHitbox_Chk8E:               ; 3D:AA04
 Obj_GetHitbox_Chk8F:               ; 3D:AA0D
     cmp #$8F
     bcs Obj_GetHitbox_Last
-    lda #$0F                        ; [static]
-    jmp Obj_GetHitbox_Ptr           ; [static]
+    lda #$0F
+    jmp Obj_GetHitbox_Ptr
 
 Obj_GetHitbox_Last:                ; 3D:AA16
     lda #$10
@@ -1648,8 +1556,8 @@ Score_Add_StoreThousands:          ; 3D:AAA1
     adc VramAddr+1
     cmp #$0A
     bcc Score_Add_StoreTenThousands
-    sec                             ; [static]
-    sbc #$0A                        ; [static]
+    sec
+    sbc #$0A
 Score_Add_StoreTenThousands:       ; 3D:AAB0
     sta Score+1
     lda Score
@@ -1680,8 +1588,8 @@ Score_Add_ChkNext:                 ; 3D:AAE4
     lda Score
     cmp ExtraLifeNext
     beq Score_Add_ChkNextLow
-    bcs Score_Add_ExtraLife         ; [static]
-    jmp Score_CheckHiScore          ; [static]
+    bcs Score_Add_ExtraLife
+    jmp Score_CheckHiScore
 
 Score_Add_ChkNextLow:              ; 3D:AAF1
     lda Score+1
@@ -1696,14 +1604,14 @@ Score_Add_ExtraLife:               ; 3D:AAFC
     adc #$08
     cmp #$0A
     bcc Score_Add_StoreNext
-    sec                             ; [static]
-    sbc #$0A                        ; [static]
-    sta ExtraLifeNext+1             ; [static]
-    lda ExtraLifeNext               ; [static]
-    clc                             ; [static]
-    adc #$01                        ; [static]
-    sta ExtraLifeNext               ; [static]
-    jmp Score_CheckHiScore          ; [static]
+    sec
+    sbc #$0A
+    sta ExtraLifeNext+1
+    lda ExtraLifeNext
+    clc
+    adc #$01
+    sta ExtraLifeNext
+    jmp Score_CheckHiScore
 
 Score_Add_StoreNext:               ; 3D:AB1B
     sta ExtraLifeNext+1
@@ -1757,13 +1665,13 @@ Player_AddLife:                    ; 3D:AB64
     lda LivesOnes
     cmp #$0A
     bcc Player_AddLife_Sound
-    lda #$00                        ; [static]
-    sta LivesOnes                   ; [static]
-    lda LivesTens                   ; [static]
-    cmp #$09                        ; [static]
-    beq Player_AddLife_Max          ; [static]
-    inc LivesTens                   ; [static]
-    jmp Player_AddLife_Sound        ; [static]
+    lda #$00
+    sta LivesOnes
+    lda LivesTens
+    cmp #$09
+    beq Player_AddLife_Max
+    inc LivesTens
+    jmp Player_AddLife_Sound
 
 Player_AddLife_Max:                ; 3D:AB80
     lda #$09                        ; [static]
@@ -2651,7 +2559,7 @@ PlayerShot_Update_ChkBoss:         ; 3D:B297
     lda ObjType,y
     cmp #$FF
     bcc PlayerShot_Update_Test
-    jmp PlayerShot_Update_BossParts ; [static]
+    jmp PlayerShot_Update_BossParts
 
 PlayerShot_Update_Test:            ; 3D:B2A1
     jsr Obj_CheckCollision
@@ -2700,23 +2608,23 @@ PlayerShot_Update_VeryTough:       ; 3D:B2DF
     jmp PlayerShot_Update_Explode
 
 PlayerShot_Update_Boss:            ; 3D:B2E9
-    lda ObjVar,y                    ; [static]
-    sta SleepFrames                 ; [static]
-    sty SleepFrames+1               ; [static]
-    lda #$00                        ; [static]
-    sec                             ; [static]
-    sbc ScrollScreen                ; [static]
-    lsr a                           ; [static]
-    lsr a                           ; [static]
-    lsr a                           ; [static]
-    lsr a                           ; [static]
-    lsr a                           ; [static]
-    lsr a                           ; [static]
-    tay                             ; [static]
-    lda BossHits,y                  ; [static]
-    ldy SleepFrames+1               ; [static]
-    cmp SleepFrames                 ; [static]
-    bcc PlayerShot_Update_KillEnemy ; [static]
+    lda ObjVar,y
+    sta SleepFrames
+    sty SleepFrames+1
+    lda #$00
+    sec
+    sbc ScrollScreen
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tay
+    lda BossHits,y
+    ldy SleepFrames+1
+    cmp SleepFrames
+    bcc PlayerShot_Update_KillEnemy
 PlayerShot_Update_Explode:         ; 3D:B306
     lda ObjFlags,x
     ora #$20
@@ -2728,15 +2636,15 @@ PlayerShot_Update_Explode:         ; 3D:B306
     jmp PlayerShot_Update_Keep
 
 PlayerShot_Update_BossParts:       ; 3D:B31B
-    lda #$8E                        ; [static]
-    sta ObjFrame,y                  ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs PlayerShot_Update_Hit       ; [static]
-    lda #$8F                        ; [static]
-    sta ObjFrame,y                  ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs PlayerShot_Update_Hit       ; [static]
-    jmp PlayerShot_Update_Keep      ; [static]
+    lda #$8E
+    sta ObjFrame,y
+    jsr Obj_CheckCollision
+    bcs PlayerShot_Update_Hit
+    lda #$8F
+    sta ObjFrame,y
+    jsr Obj_CheckCollision
+    bcs PlayerShot_Update_Hit
+    jmp PlayerShot_Update_Keep
 
 
 ; Hits needed by an ObjType $FF enemy, indexed by (-ScrollScreen) / 64
@@ -2822,12 +2730,12 @@ EnemyShot_Update_Loop:             ; 3D:B3A4
 EnemyShot_Update_ChkTarget:        ; 3D:B3AC
     cpy #$00
     beq EnemyShot_Update_ChkInvuln
-    lda ObjFlags,y                  ; [static]
-    and #$08                        ; [static]
-    beq EnemyShot_Update_NextTarget ; [static]
-    lda ObjFlags,y                  ; [static]
-    and #$04                        ; [static]
-    bne EnemyShot_Update_NextTarget ; [static]
+    lda ObjFlags,y
+    and #$08
+    beq EnemyShot_Update_NextTarget
+    lda ObjFlags,y
+    and #$04
+    bne EnemyShot_Update_NextTarget
 EnemyShot_Update_ChkInvuln:        ; 3D:B3BE
     lda ObjFlags,y
     and #$10
@@ -2854,7 +2762,7 @@ EnemyShot_Update_Hit:              ; 3D:B3D3
 
 
 ; Task $1E: bonus target (object $18), started by 3E:DA08 after 200 kills
-; (then every 150, BonusKillCount); never reached in the recorded play.
+; (then every 150, BonusKillCount).
 ; Appears at BonusPlaneStart[$071F & 1], damages the player on contact;
 ; once shot it turns into an item (sprite $79) that gives the player sound
 ; $0F and 3F:F7DA(9) when collected.  Ends with TaskExit.
@@ -2914,10 +2822,10 @@ Task_BonusPlane_ChkPlayers:        ; 3D:B43D
     jsr Obj_CheckCollision
     bcc Task_BonusPlane_Yield
 Task_BonusPlane_HitPlayer:         ; 3D:B457
-    lda ObjFlags,y                  ; [static]
-    ora #$01                        ; [static]
-    sta ObjFlags,y                  ; [static]
-    jmp EnemyDestroyed              ; [static]
+    lda ObjFlags,y
+    ora #$01
+    sta ObjFlags,y
+    jmp EnemyDestroyed
 
 Task_BonusPlane_Yield:             ; 3D:B462
     jsr TaskYield

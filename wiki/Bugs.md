@@ -67,7 +67,7 @@ them all and change the stage state.  Not seen in play.
 * `ClearSpawnQueue` (`3E:DC8B`) fills 61 bytes (`ldx #$3C` ... `dex`/`bpl`) but
   `SpawnQueue` (`$06CD`) is 60 bytes long, so `StageTimerSel` (`$0709`) is
   overwritten with `$FF` until the stage script sets it again.
-* The dive animation of enemy type 7 (not reached in play) has two slips:
+* The dive animation of enemy type 7 has two slips:
   `EnemyDiveAnim_Type07` (`3F:F331`) tests the carry with `bcs` after an
   `and`, but the carry still holds the result of the earlier `cmp #$07` and is
   always set, so frame base `$4C` is never chosen; and

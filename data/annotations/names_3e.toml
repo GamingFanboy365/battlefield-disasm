@@ -940,3 +940,17 @@ name = "StageClear_KillWordLoop"
 [[label]]
 addr = "3E:DFFB"
 name = "PlayerLost_RoundCheckpoint"
+
+[[label]]
+addr = "3E:DF15"
+name = "StageClear_WaitMusic"
+comment = "Wait for sound $10 to end, then play the stage-clear jingle: sounds $0B,\n$0C and $0D ($0D replaces $0C at once on sample channel 0, so sample 6 is\nnever heard)."
+
+[[label]]
+addr = "3E:DF31"
+name = "StageClear_WaitJingle"
+
+[[label]]
+addr = "3E:DF56"
+name = "StageClear_Ending"
+comment = "After the last stage (ScrollScreen = 0): the \"CONGRATULATION\" screen."

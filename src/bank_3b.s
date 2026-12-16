@@ -297,10 +297,10 @@ Adpcm_UploadProgram_Vectors:       ; 3B:6176
 ;    3 $91D12-$98F54  29250   -    0   $08    yes
 ;    4 $98F55-$A119B  33350   -    0   $09    yes, also played by Reset
 ;    5 $A119C-$A8988  30700   -    0   $0A    yes
-;    6 $A8989-$AA9F5   8300   -    0   $0C    NO: sound $0C is never requested
-;    7 $AA9F6-$AD057   9825   -    0   $0D    NO: sound $0D is never requested
+;    6 $A8989-$AA9F5   8300   -    0   $0C    only 2 bytes: StageClear requests $0D right after $0C on the same channel, so it is never heard
+;    7 $AA9F6-$AD057   9825   -    0   $0D    yes (stage clear)
 ;    8 $AD058-$B1EDC  20100  yes   0   $16    yes
-;    9 $B1EDD-$B2FF4   4375   -    1   $0F    no (only static code requests $0F)
+;    9 $B1EDD-$B2FF4   4375   -    1   $0F    yes (POW item collected)
 ;   10 $B2FF5-$B76DB  18150   -    2   $11    yes
 ;   11 $B76DC-$BB8AE  16850   -    3   $12    yes
 ;   12 $BB8AF-$BC836   3975   -    3   $13    yes

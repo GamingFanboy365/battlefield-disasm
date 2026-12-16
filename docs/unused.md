@@ -51,7 +51,8 @@ Start does not pause the game.  `StageLoop_CheckPause` (`3E:DAB4`) loads
 `JoyHeld` and then overwrites it with `lda #$00` before testing the Start bit,
 so `StageLoop_Pause` (`3E:DAC4`) never runs.  That code is complete: it shows
 the word **PAUSE** from the sprite template `PauseSprites` (`3F:E044`), suspends
-tasks 6-`$1E`, plays sound 3 (silence) and waits for Start to be pressed and
+tasks 6-`$1E`, plays sound 3 (an ADPCM sample heard nowhere else, see
+[Unused sounds](#unused-sounds)) and waits for Start to be pressed and
 released.
 
 ## Demo recorder
@@ -106,10 +107,12 @@ From the sample table (`SampleTable`, `3B:6187`) and the sound streams
 
 | Sound | Sample | Status |
 |---|---|---|
-| `$0C` | 6 (`$A8989`-`$AA9F5`, 8300 bytes) | **never requested** anywhere |
-| `$0D` | 7 (`$AA9F6`-`$AD057`, 9825 bytes) | **never requested** anywhere |
-| `$03` | 0 (`$80000`-`$813BA`) | requested only by code not reached in play |
-| `$0F` | 9 (`$B1EDD`-`$B2FF4`) | requested only by code not reached in play (bonus item) |
+| `$03` | 0 (`$80000`-`$813BA`, 5050 bytes) | **unused**: only the disabled pause code (`StageLoop_PauseSuspendTasks`, `3E:DADD`) requests it, so this is the pause sound |
+| `$0C` | 6 (`$A8989`-`$AA9F5`, 8300 bytes) | **never heard**: the stage-clear code (`StageClear_WaitMusic`, `3E:DF15`) requests `$0B`, `$0C` and `$0D` in a row, and `$0D` takes over sample channel 0 at once (only 2 bytes of sample 6 are ever fetched) |
+
+Sound `$0F` (sample 9) is the "item collected" sound: played when a POW is
+picked up, and also by the bonus plane's item, which was not collected in the
+recorded play.
 
 The APU streams of sounds 4, 6, `$0C` and `$0D` have no valid header, and sound
 `$12` has no terminator (see [bugs.md](bugs.md)).
@@ -141,10 +144,12 @@ has been recorded.
 
 ## Not reached in play
 
-Reachable but never seen in the recorded play, so not confirmed:
+Reachable but never seen in the recorded play (which, with an invincibility
+cheat, now reaches about the eighth stage, including stage clears, the boss
+and the bonus plane), so not confirmed as unused:
 
-* `StageClear` (`3E:DC96`): landing on the carrier, results screen and bonus;
-* `BossTask` (`3F:EB60`): the boss plane and the six planes it releases;
-* `Task_BonusPlane` (`3D:B3DE`): the bonus target after 200 kills;
-* `StagePaletteAlt`: the palette of the last four stages;
-* the "CONGRATULATION" ending after the last stage.
+* `StagePaletteAlt` (`3D:A5A8` path): the palette of the last four stages;
+* `StageClear_Ending` (`3E:DF56`): the "CONGRATULATION" screen after the last stage;
+* `StageClear_Perfect`: the 100% hit-rate bonus;
+* collecting the bonus plane's item (`Task_BonusPlane_Collected`, `3D:B49B`);
+* `AddLoop` wrapping at 10 loops (see [bugs.md](bugs.md)).

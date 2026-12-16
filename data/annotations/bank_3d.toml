@@ -76,7 +76,7 @@ type = "loc"
 addr = "3D:A13C"
 name = "Sound_Update_Steal"
 type = "loc"
-comment = "No free channel: take the first channel playing a sound with a higher id\nthan the new one, if that id is >= $0E (never happens in recorded play)."
+comment = "No free channel: take the first channel playing a sound with a higher id\nthan the new one, if that id is >= $0E."
 
 [[label]]
 addr = "3D:A154"
@@ -857,7 +857,7 @@ comment = "Move enemy shot X (speed $13) and test it against the player (object 
 addr = "3D:B3DE"
 name = "Task_BonusPlane"
 type = "sub"
-comment = "Task $1E: bonus target (object $18), started by 3E:DA08 after 200 kills\n(then every 150, BonusKillCount); never reached in the recorded play.\nAppears at BonusPlaneStart[$071F & 1], damages the player on contact;\nonce shot it turns into an item (sprite $79) that gives the player sound\n$0F and 3F:F7DA(9) when collected.  Ends with TaskExit."
+comment = "Task $1E: bonus target (object $18), started by 3E:DA08 after 200 kills\n(then every 150, BonusKillCount).\nAppears at BonusPlaneStart[$071F & 1], damages the player on contact;\nonce shot it turns into an item (sprite $79) that gives the player sound\n$0F and 3F:F7DA(9) when collected.  Ends with TaskExit."
 
 [[label]]
 addr = "3D:B4AD"

@@ -33,14 +33,14 @@ PlayerLost_Back1Screen:            ; 3F:E007
 ; reached from StageLoop_PowerUp.  The first instruction is shown as bytes
 ; (CDL dummy read after an RTS); AddLoop_Body is a tracing anchor.
 AddLoop:                           ; 3F:E022
-    lda Loops                       ; [static]
+    lda Loops
 AddLoop_Body:                      ; 3F:E025
-    clc                             ; [static]
-    adc #$01                        ; [static]
-    cmp #$0A                        ; [static]
-    beq AddLoop_Wrap                ; [static]
-    sta Loops                       ; [static]
-    rts                             ; [static]
+    clc
+    adc #$01
+    cmp #$0A
+    beq AddLoop_Wrap
+    sta Loops
+    rts
 
 AddLoop_Wrap:                      ; 3F:E030
     lda #$00                        ; [static]
@@ -998,9 +998,9 @@ EnemyTask0:                        ; 3F:EA05
     jmp EnemyTaskMain
 
 EnemyTask0_Boss:                   ; 3F:EA1C
-    lda #$00                        ; [static]
-    sta SpreadFireActive            ; [static]
-    jmp BossTask                    ; [static]
+    lda #$00
+    sta SpreadFireActive
+    jmp BossTask
 
 EnemyTask0_Ready:                  ; 3F:EA24
     lda #$70
@@ -1010,11 +1010,11 @@ EnemyTask0_Ready:                  ; 3F:EA24
     jmp EnemyTask_ShowWord
 
 EnemyTask0_Results:                ; 3F:EA31
-    lda #$88                        ; [static]
-    sta ObjScreenX,x                ; [static]
-    lda #$48                        ; [static]
-    sta ObjScreenY,x                ; [static]
-    jmp EnemyTask_ShowWord          ; [static]
+    lda #$88
+    sta ObjScreenX,x
+    lda #$48
+    sta ObjScreenY,x
+    jmp EnemyTask_ShowWord
 
 
 ; Object $0F; see EnemyTask0.  Ends itself (EnemyCancel) when BossState = $FF.
@@ -1031,7 +1031,7 @@ EnemyTask1:                        ; 3F:EA3E
     jmp EnemyTaskMain
 
 EnemyTask1_Cancel:                 ; 3F:EA55
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 EnemyTask1_Ready:                  ; 3F:EA58
     lda #$78
@@ -1041,11 +1041,11 @@ EnemyTask1_Ready:                  ; 3F:EA58
     jmp EnemyTask_ShowWord
 
 EnemyTask1_Results:                ; 3F:EA65
-    lda #$68                        ; [static]
-    sta ObjScreenX,x                ; [static]
-    lda #$78                        ; [static]
-    sta ObjScreenY,x                ; [static]
-    jmp EnemyTask_ShowWord          ; [static]
+    lda #$68
+    sta ObjScreenX,x
+    lda #$78
+    sta ObjScreenY,x
+    jmp EnemyTask_ShowWord
 
 
 ; Object $10; see EnemyTask0.
@@ -1062,7 +1062,7 @@ EnemyTask2:                        ; 3F:EA72
     jmp EnemyTaskMain
 
 EnemyTask2_Cancel:                 ; 3F:EA89
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 EnemyTask2_Ready:                  ; 3F:EA8C
     lda #$68
@@ -1072,11 +1072,11 @@ EnemyTask2_Ready:                  ; 3F:EA8C
     jmp EnemyTask_ShowWord
 
 EnemyTask2_Results:                ; 3F:EA99
-    lda #$88                        ; [static]
-    sta ObjScreenX,x                ; [static]
-    lda #$88                        ; [static]
-    sta ObjScreenY,x                ; [static]
-    jmp EnemyTask_ShowWord          ; [static]
+    lda #$88
+    sta ObjScreenX,x
+    lda #$88
+    sta ObjScreenY,x
+    jmp EnemyTask_ShowWord
 
 
 ; Object $11; see EnemyTask0.
@@ -1093,7 +1093,7 @@ EnemyTask3:                        ; 3F:EAA6
     jmp EnemyTaskMain
 
 EnemyTask3_Cancel:                 ; 3F:EABD
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 
 ; READY screen word; frame + 2 when CurrentPlayer = 1 (player 2).
@@ -1110,13 +1110,13 @@ EnemyTask3_Show:                   ; 3F:EAD5
     jmp EnemyTask_ShowWord
 
 EnemyTask3_Results:                ; 3F:EAD8
-    lda #$58                        ; [static]
-    sta ObjScreenX,x                ; [static]
-    lda #$A8                        ; [static]
-    sta ObjScreenY,x                ; [static]
-    lda #$04                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jmp EnemyTask_ShowKeepPalette   ; [static]
+    lda #$58
+    sta ObjScreenX,x
+    lda #$A8
+    sta ObjScreenY,x
+    lda #$04
+    sta ObjPalette,x
+    jmp EnemyTask_ShowKeepPalette
 
 
 ; Object $12; see EnemyTask0.
@@ -1133,7 +1133,7 @@ EnemyTask4:                        ; 3F:EAEA
     jmp EnemyTaskMain
 
 EnemyTask4_Cancel:                 ; 3F:EB01
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 EnemyTask4_Ready:                  ; 3F:EB04
     lda #$18
@@ -1145,11 +1145,11 @@ EnemyTask4_Ready:                  ; 3F:EB04
     jmp EnemyTask_ShowKeepPalette
 
 EnemyTask4_Results:                ; 3F:EB16
-    lda #$A0                        ; [static]
-    sta ObjScreenX,x                ; [static]
-    lda #$B8                        ; [static]
-    sta ObjScreenY,x                ; [static]
-    jmp EnemyTask_ShowWord          ; [static]
+    lda #$A0
+    sta ObjScreenX,x
+    lda #$B8
+    sta ObjScreenY,x
+    jmp EnemyTask_ShowWord
 
 
 ; Object $13; see EnemyTask0.
@@ -1161,7 +1161,7 @@ EnemyTask5:                        ; 3F:EB23
     jmp EnemyTaskMain
 
 EnemyTask5_Cancel:                 ; 3F:EB2F
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 
 ; Object $14; see EnemyTask0.
@@ -1173,7 +1173,7 @@ EnemyTask6:                        ; 3F:EB32
     jmp EnemyTaskMain
 
 EnemyTask6_Cancel:                 ; 3F:EB3E
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 
 ; Object $15; see EnemyTask0.
@@ -1185,7 +1185,7 @@ EnemyTask7:                        ; 3F:EB41
     jmp EnemyTaskMain
 
 EnemyTask7_Cancel:                 ; 3F:EB4D
-    jmp EnemyCancel                 ; [static]
+    jmp EnemyCancel
 
 
 ; Palette 2, visible + in use, then idle until killed.
@@ -1202,104 +1202,104 @@ EnemyTask_Idle:                    ; 3F:EB5A
     jmp EnemyTask_Idle
 
 
-; Boss AI (type $FF, object $0E; never seen in recorded play): waits until
+; Boss AI (type $FF, object $0E): waits until
 ; visible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns
 ; six planes (type $A9 flags, positions BossDebrisX) while exploding, then
 ; awards points index $13 and ends.
 BossTask:                          ; 3F:EB60
-    jsr EnemyUpdate                 ; [static]
-    bne BossTask_Fight              ; [static]
-    jsr TaskYield                   ; [static]
-    jmp BossTask                    ; [static]
+    jsr EnemyUpdate
+    bne BossTask_Fight
+    jsr TaskYield
+    jmp BossTask
 
 BossTask_Fight:                    ; 3F:EB6B
-    jsr Obj_IsHit                   ; [static]
-    bne BossTask_Destroyed          ; [static]
-    jsr EnemyHitPlayer              ; [static]
-    jsr EnemySpreadFire             ; [static]
-    jsr EnemyUpdate                 ; [static]
-    jsr TaskYield                   ; [static]
-    jmp BossTask_Fight              ; [static]
+    jsr Obj_IsHit
+    bne BossTask_Destroyed
+    jsr EnemyHitPlayer
+    jsr EnemySpreadFire
+    jsr EnemyUpdate
+    jsr TaskYield
+    jmp BossTask_Fight
 
 BossTask_Destroyed:                ; 3F:EB7F
-    lda ObjFlags,x                  ; [static]
-    ora #$20                        ; [static]
-    sta ObjFlags,x                  ; [static]
-    lda #$00                        ; [static]
-    sta ObjPathIndex,x              ; [static]
-    lda #$FF                        ; [static]
-    sta BossState                   ; [static]
-    lda #$08                        ; [static]
-    sta ObjDir,x                    ; [static]
+    lda ObjFlags,x
+    ora #$20
+    sta ObjFlags,x
+    lda #$00
+    sta ObjPathIndex,x
+    lda #$FF
+    sta BossState
+    lda #$08
+    sta ObjDir,x
 
 ; One plane per pass at BossDebrisX[ObjPathIndex] (cycling through 6) while the boss explodes.
 BossTask_DebrisLoop:               ; 3F:EB96
-    lda ObjPathIndex,x              ; [static]
-    asl a                           ; [static]
-    tay                             ; [static]
-    lda BossDebrisX,y               ; [static]
-    sta BoxTemp                     ; [static]
-    iny                             ; [static]
-    lda BossDebrisX,y               ; [static]
-    sta BoxTemp+1                   ; [static]
-    ldy #$0F                        ; [static]
+    lda ObjPathIndex,x
+    asl a
+    tay
+    lda BossDebrisX,y
+    sta BoxTemp
+    iny
+    lda BossDebrisX,y
+    sta BoxTemp+1
+    ldy #$0F
 BossTask_FindSlot:                 ; 3F:EBA8
-    lda ObjFlags,y                  ; [static]
-    beq BossTask_SpawnDebris        ; [static]
-    iny                             ; [static]
-    cpy #$16                        ; [static]
-    bcc BossTask_FindSlot           ; [static]
-    jmp BossTask_Explode            ; [static]
+    lda ObjFlags,y
+    beq BossTask_SpawnDebris
+    iny
+    cpy #$16
+    bcc BossTask_FindSlot
+    jmp BossTask_Explode
 
 BossTask_SpawnDebris:              ; 3F:EBB5
-    lda #$A9                        ; [static]
-    sta ObjFlags,y                  ; [static]
-    lda #$80                        ; [static]
-    sta ObjFrame,y                  ; [static]
-    lda #$01                        ; [static]
-    sta ObjPalette,y                ; [static]
-    lda #$02                        ; [static]
-    sta ObjSpeed,y                  ; [static]
-    lda #$FF                        ; [static]
-    sta ObjTimer,y                  ; [static]
-    lda BoxTemp                     ; [static]
-    sta ObjXHi,y                    ; [static]
-    lda BoxTemp+1                   ; [static]
-    sta ObjXLo,y                    ; [static]
-    lda ObjYLo,x                    ; [static]
-    sta ObjYLo,y                    ; [static]
-    lda ObjYHi,x                    ; [static]
-    sta ObjYHi,y                    ; [static]
-    tya                             ; [static]
-    sec                             ; [static]
-    sbc #$0D                        ; [static]
-    asl a                           ; [static]
-    clc                             ; [static]
-    adc #$08                        ; [static]
-    jsr TaskStart                   ; [static]
-    inc ObjPathIndex,x              ; [static]
-    lda ObjPathIndex,x              ; [static]
-    cmp #$06                        ; [static]
-    bcc BossTask_Explode            ; [static]
-    lda #$00                        ; [static]
-    sta ObjPathIndex,x              ; [static]
+    lda #$A9
+    sta ObjFlags,y
+    lda #$80
+    sta ObjFrame,y
+    lda #$01
+    sta ObjPalette,y
+    lda #$02
+    sta ObjSpeed,y
+    lda #$FF
+    sta ObjTimer,y
+    lda BoxTemp
+    sta ObjXHi,y
+    lda BoxTemp+1
+    sta ObjXLo,y
+    lda ObjYLo,x
+    sta ObjYLo,y
+    lda ObjYHi,x
+    sta ObjYHi,y
+    tya
+    sec
+    sbc #$0D
+    asl a
+    clc
+    adc #$08
+    jsr TaskStart
+    inc ObjPathIndex,x
+    lda ObjPathIndex,x
+    cmp #$06
+    bcc BossTask_Explode
+    lda #$00
+    sta ObjPathIndex,x
 BossTask_Explode:                  ; 3F:EBFE
-    jsr EnemyUpdate                 ; [static]
-    beq BossTask_Done               ; [static]
-    jsr TaskYield                   ; [static]
-    jmp BossTask_DebrisLoop         ; [static]
+    jsr EnemyUpdate
+    beq BossTask_Done
+    jsr TaskYield
+    jmp BossTask_DebrisLoop
 
 BossTask_Done:                     ; 3F:EC09
-    lda #$78                        ; [static]
-    sta ObjScreenX,x                ; [static]
-    lda #$78                        ; [static]
-    sta ObjScreenY,x                ; [static]
-    lda #$88                        ; [static]
-    sta ObjFlags,x                  ; [static]
-    jsr TaskYield                   ; [static]
-    lda #$13                        ; [static]
-    jsr EnemyAwardPoints            ; [static]
-    jmp EnemyRemove                 ; [static]
+    lda #$78
+    sta ObjScreenX,x
+    lda #$78
+    sta ObjScreenY,x
+    lda #$88
+    sta ObjFlags,x
+    jsr TaskYield
+    lda #$13
+    jsr EnemyAwardPoints
+    jmp EnemyRemove
 
 
 ; World X (hi, lo) of the planes released by the destroyed boss.
@@ -1313,26 +1313,26 @@ BossDebrisX:                       ; 3F:EC23
 
 ; Explode at once (frames $80..$83, sound $13) and end, without points.
 EnemyCancel:                       ; 3F:EC2F
-    lda #$13                        ; [static]
-    jsr Sound_Play                  ; [static]
+    lda #$13
+    jsr Sound_Play
 EnemyCancel_Loop:                  ; 3F:EC34
-    inc ObjTimer,x                  ; [static]
-    lda ObjTimer,x                  ; [static]
-    lsr a                           ; [static]
-    cmp #$04                        ; [static]
-    bcs EnemyCancel_Done            ; [static]
-    clc                             ; [static]
-    adc #$80                        ; [static]
-    sta ObjFrame,x                  ; [static]
-    lda #$08                        ; [static]
-    sta ObjDir,x                    ; [static]
-    jsr EnemyUpdate                 ; [static]
-    beq EnemyCancel_Done            ; [static]
-    jsr TaskYield                   ; [static]
-    jmp EnemyCancel_Loop            ; [static]
+    inc ObjTimer,x
+    lda ObjTimer,x
+    lsr a
+    cmp #$04
+    bcs EnemyCancel_Done
+    clc
+    adc #$80
+    sta ObjFrame,x
+    lda #$08
+    sta ObjDir,x
+    jsr EnemyUpdate
+    beq EnemyCancel_Done
+    jsr TaskYield
+    jmp EnemyCancel_Loop
 
 EnemyCancel_Done:                  ; 3F:EC55
-    jmp EnemyRemove                 ; [static]
+    jmp EnemyRemove
 
 
 ; Count the enemy (StageEnemies, TotalEnemies), mark the object in
@@ -1340,7 +1340,7 @@ EnemyCancel_Done:                  ; 3F:EC55
 EnemyTaskMain:                     ; 3F:EC58
     inc StageEnemies
     bne EnemyTaskMain_CountTotal
-    inc StageEnemies+1              ; [static]
+    inc StageEnemies+1
 EnemyTaskMain_CountTotal:          ; 3F:EC60
     inc TotalEnemies
     bne EnemyTaskMain_Dispatch
@@ -1380,19 +1380,19 @@ EnemyType00:                       ; 3F:EC85
     jmp EnemyRemove
 
 EnemyType01:                       ; 3F:ECAD
-    lda #$13                        ; [static]
-    sta ObjSpeed,x                  ; [static]
-    lda #$02                        ; [static]
-    sta ObjPalette,x                ; [static]
-    lda #$5C                        ; [static]
-    sta ObjCurveParam,x             ; [static]
-    jsr EnemyMoveCurve4             ; [static]
-    lda ObjDir,x                    ; [static]
-    and #$FE                        ; [static]
-    sta ObjDir,x                    ; [static]
-    jsr EnemySetFrameDir            ; [static]
-    jsr EnemyFlyOn                  ; [static]
-    jmp EnemyRemove                 ; [static]
+    lda #$13
+    sta ObjSpeed,x
+    lda #$02
+    sta ObjPalette,x
+    lda #$5C
+    sta ObjCurveParam,x
+    jsr EnemyMoveCurve4
+    lda ObjDir,x
+    and #$FE
+    sta ObjDir,x
+    jsr EnemySetFrameDir
+    jsr EnemyFlyOn
+    jmp EnemyRemove
 
 
 ; Swoops at the player (EnemyMoveSwoop).
@@ -1406,14 +1406,14 @@ EnemyType03:                       ; 3F:ECD0
     jmp EnemyRemove
 
 EnemyType04:                       ; 3F:ECE3
-    lda #$12                        ; [static]
-    sta ObjSpeed,x                  ; [static]
-    lda #$00                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jsr EnemyMoveSwoop              ; [static]
-    jsr EnemyFlyTurnAtTop           ; [static]
-    jsr EnemyFlyOn                  ; [static]
-    jmp EnemyRemove                 ; [static]
+    lda #$12
+    sta ObjSpeed,x
+    lda #$00
+    sta ObjPalette,x
+    jsr EnemyMoveSwoop
+    jsr EnemyFlyTurnAtTop
+    jsr EnemyFlyOn
+    jmp EnemyRemove
 
 
 ; Types 5 and 6: waits beside the player, then dives (EnemyMoveDive).
@@ -1424,17 +1424,16 @@ EnemyType05:                       ; 3F:ECF9
     sta ObjPalette,x
     jsr EnemyMoveWait
     jsr EnemyMoveDive
-    jmp EnemyRemove                 ; [static]
-
+    .byte $4C,$43,$F7
 EnemyType07:                       ; 3F:ED0C
-    lda #$12                        ; [static]
-    sta ObjSpeed,x                  ; [static]
-    lda #$02                        ; [static]
-    sta ObjPalette,x                ; [static]
-    lda #$48                        ; [static]
-    sta ObjCurveParam,x             ; [static]
-    jsr EnemyMoveCurve4             ; [static]
-    jsr EnemyMoveDive               ; [static]
+    lda #$12
+    sta ObjSpeed,x
+    lda #$02
+    sta ObjPalette,x
+    lda #$48
+    sta ObjCurveParam,x
+    jsr EnemyMoveCurve4
+    jsr EnemyMoveDive
     jmp EnemyRemove                 ; [static]
 
 EnemyType08:                       ; 3F:ED24
@@ -1445,14 +1444,8 @@ EnemyType08:                       ; 3F:ED24
 
 ; Tracing anchor (CDL read flags on the operand of the sta before it).
 EnemyType08_Body:                  ; 3F:ED2E
-    lda #$35                        ; [static]
-    sta ObjCurveParam,x             ; [static]
-    jsr EnemyMoveSwoop              ; [static]
-    jsr EnemyFlyTurnAtTop           ; [static]
-    jsr EnemyMoveCurve              ; [static]
-    jsr EnemyFlyOn                  ; [static]
-    jmp EnemyRemove                 ; [static]
-
+    .byte $A9,$35,$9D,$B4,$06,$20,$4D,$EE,$20,$C7,$EE,$20,$6F,$EF,$20,$53
+    .byte $EF,$4C,$43,$F7
 
 ; Types $09..$16: formation member (bit 4, counted in FormationLeft) on a
 ; waypoint path (EnemyMovePath).
@@ -1472,7 +1465,7 @@ EnemyType09:                       ; 3F:ED42
     jmp EnemyRemove                 ; [static]
 
 EnemyType0B:                       ; 3F:ED64
-    jmp EnemyType09                 ; [static]
+    jmp EnemyType09
 
 
 ; Types $17..$21: path follower that does not shoot (bit 1).
@@ -1495,56 +1488,56 @@ EnemyType17_SetSpeed:              ; 3F:ED76
     jmp EnemyRemove                 ; [static]
 
 EnemyType21:                       ; 3F:ED87
-    jmp EnemyType17                 ; [static]
+    jmp EnemyType17
 
 
 ; Types $22..$28: frame $70 or $71, speed 6, then the type $17 path code (may shoot).
 EnemyPathSlow_Frame71:             ; 3F:ED8A
-    lda #$71                        ; [static]
-    jmp EnemyPathSlow_SetFrame      ; [static]
+    lda #$71
+    jmp EnemyPathSlow_SetFrame
 
 EnemyPathSlow_Frame70:             ; 3F:ED8F
-    lda #$70                        ; [static]
+    lda #$70
 EnemyPathSlow_SetFrame:            ; 3F:ED91
-    sta ObjFrame,x                  ; [static]
-    lda #$06                        ; [static]
-    jmp EnemyType17_SetSpeed        ; [static]
+    sta ObjFrame,x
+    lda #$06
+    jmp EnemyType17_SetSpeed
 
 EnemyType22:                       ; 3F:ED99
-    lda #$00                        ; [static]
-    sta ObjPalette,x                ; [static]
-    lda #$60                        ; [static]
-    sta ObjFrame,x                  ; [static]
-    jmp EnemyPathSlow_SetFrame      ; [static]
+    lda #$00
+    sta ObjPalette,x
+    lda #$60
+    sta ObjFrame,x
+    jmp EnemyPathSlow_SetFrame
 
 EnemyType23:                       ; 3F:EDA6
-    lda #$02                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jmp EnemyPathSlow_Frame70       ; [static]
+    lda #$02
+    sta ObjPalette,x
+    jmp EnemyPathSlow_Frame70
 
 EnemyType24:                       ; 3F:EDAE
-    lda #$00                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jmp EnemyPathSlow_Frame71       ; [static]
+    lda #$00
+    sta ObjPalette,x
+    jmp EnemyPathSlow_Frame71
 
 
 ; Types $25 and $28.
 EnemyType25:                       ; 3F:EDB6
-    lda #$00                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jmp EnemyPathSlow_Frame70       ; [static]
+    lda #$00
+    sta ObjPalette,x
+    jmp EnemyPathSlow_Frame70
 
 EnemyType26:                       ; 3F:EDBE
-    lda #$02                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jmp EnemyPathSlow_Frame71       ; [static]
+    lda #$02
+    sta ObjPalette,x
+    jmp EnemyPathSlow_Frame71
 
 EnemyType27:                       ; 3F:EDC6
-    lda #$02                        ; [static]
-    sta ObjPalette,x                ; [static]
-    lda #$60                        ; [static]
-    sta ObjFrame,x                  ; [static]
-    jmp EnemyType17_Init            ; [static]
+    lda #$02
+    sta ObjPalette,x
+    lda #$60
+    sta ObjFrame,x
+    jmp EnemyType17_Init
 
 
 ; Types $29..$30: big plane (EnemyMoveBigPlane).
@@ -1683,30 +1676,30 @@ EnemyMoveSwoop_TurnAround:         ; 3F:EEBA
 ; the screen (Y < $30), then turn around again (SwoopReverseDir) and return.
 ; Leaves through EnemyRemove when it goes off screen.
 EnemyFlyTurnAtTop:                 ; 3F:EEC7
-    jsr EnemyUpdate                 ; [static]
-    bne EnemyFlyTurnAtTop_Fly       ; [static]
-    jmp EnemyRemove                 ; [static]
+    jsr EnemyUpdate
+    bne EnemyFlyTurnAtTop_Fly
+    jmp EnemyRemove
 
 EnemyFlyTurnAtTop_Fly:             ; 3F:EECF
-    jsr EnemyAimedFire              ; [static]
-    lda ObjScreenY,x                ; [static]
-    cmp #$30                        ; [static]
-    bcc EnemyFlyTurnAtTop_Turn      ; [static]
-    jsr EnemyHitPlayer              ; [static]
-    bcc EnemyFlyTurnAtTop_Next      ; [static]
-    jmp EnemyDestroyed              ; [static]
+    jsr EnemyAimedFire
+    lda ObjScreenY,x
+    cmp #$30
+    bcc EnemyFlyTurnAtTop_Turn
+    jsr EnemyHitPlayer
+    bcc EnemyFlyTurnAtTop_Next
+    jmp EnemyDestroyed
 
 EnemyFlyTurnAtTop_Next:            ; 3F:EEE1
-    jsr TaskYield                   ; [static]
-    jsr Obj_IsHit                   ; [static]
-    beq EnemyFlyTurnAtTop           ; [static]
-    jmp EnemyDestroyed              ; [static]
+    jsr TaskYield
+    jsr Obj_IsHit
+    beq EnemyFlyTurnAtTop
+    jmp EnemyDestroyed
 
 EnemyFlyTurnAtTop_Turn:            ; 3F:EEEC
-    lda #$FF                        ; [static]
-    sta ObjTimer,x                  ; [static]
-    lda #$24                        ; [static]
-    sta ObjVar,x                    ; [static]
+    lda #$FF
+    sta ObjTimer,x
+    lda #$24
+    sta ObjVar,x
 
 ; Turn-around animation shared by EnemyMoveSwoop and EnemyFlyTurnAtTop: frames ObjVar+0..3, then the direction from SwoopReverseDir.
 EnemyTurnAnim:                     ; 3F:EEF6
@@ -1916,10 +1909,10 @@ EnemyCurve_NextPoint:              ; 3F:F070
     lda ObjType,x
     cmp #$07
     bne EnemyCurve_CalcPoint
-    lda ObjScreenY,x                ; [static]
-    cmp #$78                        ; [static]
-    bcc EnemyCurve_CalcPoint        ; [static]
-    rts                             ; [static]
+    lda ObjScreenY,x
+    cmp #$78
+    bcc EnemyCurve_CalcPoint
+    rts
 
 EnemyCurve_CalcPoint:              ; 3F:F07F
     ldy ObjVar,x
@@ -2022,34 +2015,34 @@ EnemyCurve_Exit:                   ; 3F:F13B
 ; Types 1 and 7: start at CurveStartPos[SpawnVariant & 3], curve set $0C or
 ; $2C by side, then continue in EnemyCurve.
 EnemyMoveCurve4:                   ; 3F:F145
-    lda SpawnVariant                ; [static]
-    and #$03                        ; [static]
-    asl a                           ; [static]
-    asl a                           ; [static]
-    tay                             ; [static]
-    inc SpawnVariant                ; [static]
-    lda CurveStartPos,y             ; [static]
-    sta ObjXHi,x                    ; [static]
-    iny                             ; [static]
-    lda CurveStartPos,y             ; [static]
-    sta ObjXLo,x                    ; [static]
-    iny                             ; [static]
-    lda CurveStartPos,y             ; [static]
-    sta ObjYHi,x                    ; [static]
-    iny                             ; [static]
-    lda CurveStartPos,y             ; [static]
-    sta ObjYLo,x                    ; [static]
-    lda ObjXHi,x                    ; [static]
-    cmp #$01                        ; [static]
-    beq EnemyMoveCurve4_Right       ; [static]
-    lda #$0C                        ; [static]
-    jmp EnemyMoveCurve4_SetCurve    ; [static]
+    lda SpawnVariant
+    and #$03
+    asl a
+    asl a
+    tay
+    inc SpawnVariant
+    lda CurveStartPos,y
+    sta ObjXHi,x
+    iny
+    lda CurveStartPos,y
+    sta ObjXLo,x
+    iny
+    lda CurveStartPos,y
+    sta ObjYHi,x
+    iny
+    lda CurveStartPos,y
+    sta ObjYLo,x
+    lda ObjXHi,x
+    cmp #$01
+    beq EnemyMoveCurve4_Right
+    lda #$0C
+    jmp EnemyMoveCurve4_SetCurve
 
 EnemyMoveCurve4_Right:             ; 3F:F177
-    lda #$2C                        ; [static]
+    lda #$2C
 EnemyMoveCurve4_SetCurve:          ; 3F:F179
-    sta ObjVar,x                    ; [static]
-    jmp EnemyCurve_Start            ; [static]
+    sta ObjVar,x
+    jmp EnemyCurve_Start
 
 
 ; ObjFrame = $10 (type 7: $40, type 1: $50) + ObjDir/2, unless the object is
@@ -2083,26 +2076,26 @@ EnemySetFrameDir_Done:             ; 3F:F1AF
     rts
 
 EnemySetFrameDir_Type07:           ; 3F:F1B0
-    lda ObjFlags,x                  ; [static]
-    and #$80                        ; [static]
-    beq EnemySetFrameDir_Base40     ; [static]
-    lda ObjDir,x                    ; [static]
-    and #$01                        ; [static]
-    bne EnemySetFrameDir_Done       ; [static]
+    lda ObjFlags,x
+    and #$80
+    beq EnemySetFrameDir_Base40
+    lda ObjDir,x
+    and #$01
+    bne EnemySetFrameDir_Done
 EnemySetFrameDir_Base40:           ; 3F:F1BE
-    lda #$40                        ; [static]
-    jmp EnemySetFrameDir_Set        ; [static]
+    lda #$40
+    jmp EnemySetFrameDir_Set
 
 EnemySetFrameDir_Type01:           ; 3F:F1C3
-    lda ObjFlags,x                  ; [static]
-    and #$80                        ; [static]
-    beq EnemySetFrameDir_Base50     ; [static]
-    lda ObjDir,x                    ; [static]
-    and #$01                        ; [static]
-    bne EnemySetFrameDir_Done       ; [static]
+    lda ObjFlags,x
+    and #$80
+    beq EnemySetFrameDir_Base50
+    lda ObjDir,x
+    and #$01
+    bne EnemySetFrameDir_Done
 EnemySetFrameDir_Base50:           ; 3F:F1D1
-    lda #$50                        ; [static]
-    jmp EnemySetFrameDir_Set        ; [static]
+    lda #$50
+    jmp EnemySetFrameDir_Set
 
 
 ; Object $18 (bonus item): frames $10..$17 cycling with ObjTimer.
@@ -2183,7 +2176,7 @@ EnemyMoveWait_CheckNear:           ; 3F:F272
 EnemyMoveWait_FlyOn:               ; 3F:F27D
     jsr EnemyHitPlayer
     bcc EnemyMoveWait_Next
-    jmp EnemyDestroyed              ; [static]
+    jmp EnemyDestroyed
 
 EnemyMoveWait_Next:                ; 3F:F285
     jsr TaskYield
@@ -2289,19 +2282,19 @@ EnemyDiveAnim_Yield:               ; 3F:F32D
 
 ; Type 7: the bcs tests the carry of the cmp #$07 (always set), so the base is always $48; continues in EnemySetFramePath's EnemyDiveAnim_Type07Frame.
 EnemyDiveAnim_Type07:              ; 3F:F331
-    lda ObjDir,x                    ; [static]
-    and #$0F                        ; [static]
-    bcs EnemyDiveAnim_Type07Base48  ; [static]
+    lda ObjDir,x
+    and #$0F
+    bcs EnemyDiveAnim_Type07Base48
     lda #$4C                        ; [static]
     jmp EnemyDiveAnim_Type07SetBase ; [static]
 
 EnemyDiveAnim_Type07Base48:        ; 3F:F33D
-    lda #$48                        ; [static]
+    lda #$48
 EnemyDiveAnim_Type07SetBase:       ; 3F:F33F
-    sta BoxTemp                     ; [static]
-    lda #$00                        ; [static]
-    sta ObjPalette,x                ; [static]
-    jmp EnemyDiveAnim_Type07Frame   ; [static]
+    sta BoxTemp
+    lda #$00
+    sta ObjPalette,x
+    jmp EnemyDiveAnim_Type07Frame
 
 
 ; World X hi, X lo, Y hi, Y lo.
@@ -2441,66 +2434,66 @@ EnemyMovePath_Hidden:              ; 3F:F454
 
 ; Waypoint straight behind: loop animation, frames ObjVar+0..3 ($24 heading up, $20 down, $98 right side, $9B left side).
 EnemyMovePath_Reverse:             ; 3F:F45A
-    lda ObjDir,x                    ; [static]
-    and #$07                        ; [static]
-    beq EnemyMovePath_ReverseVertical; [static]
-    lda ObjDir,x                    ; [static]
-    and #$08                        ; [static]
-    bne EnemyMovePath_ReverseFromLeft; [static]
-    jmp EnemyMovePath_ReverseFromRight; [static]
+    lda ObjDir,x
+    and #$07
+    beq EnemyMovePath_ReverseVertical
+    lda ObjDir,x
+    and #$08
+    bne EnemyMovePath_ReverseFromLeft
+    jmp EnemyMovePath_ReverseFromRight
 
 EnemyMovePath_ReverseVertical:     ; 3F:F46B
-    lda ObjDir,x                    ; [static]
-    and #$08                        ; [static]
-    bne EnemyMovePath_ReverseFromDown; [static]
-    lda #$24                        ; [static]
-    sta ObjVar,x                    ; [static]
-    jmp EnemyMovePath_LoopStart     ; [static]
+    lda ObjDir,x
+    and #$08
+    bne EnemyMovePath_ReverseFromDown
+    lda #$24
+    sta ObjVar,x
+    jmp EnemyMovePath_LoopStart
 
 EnemyMovePath_ReverseFromDown:     ; 3F:F47A
-    lda #$20                        ; [static]
-    sta ObjVar,x                    ; [static]
-    jmp EnemyMovePath_LoopStart     ; [static]
+    lda #$20
+    sta ObjVar,x
+    jmp EnemyMovePath_LoopStart
 
 EnemyMovePath_ReverseFromRight:    ; 3F:F482
-    lda #$98                        ; [static]
-    sta ObjVar,x                    ; [static]
-    jmp EnemyMovePath_LoopStart     ; [static]
+    lda #$98
+    sta ObjVar,x
+    jmp EnemyMovePath_LoopStart
 
 EnemyMovePath_ReverseFromLeft:     ; 3F:F48A
-    lda #$9B                        ; [static]
-    sta ObjVar,x                    ; [static]
+    lda #$9B
+    sta ObjVar,x
 EnemyMovePath_LoopStart:           ; 3F:F48F
-    lda #$FF                        ; [static]
-    sta ObjTimer,x                  ; [static]
+    lda #$FF
+    sta ObjTimer,x
 EnemyMovePath_LoopAnim:            ; 3F:F494
-    inc ObjTimer,x                  ; [static]
-    lda ObjTimer,x                  ; [static]
-    lsr a                           ; [static]
-    and #$07                        ; [static]
-    cmp #$04                        ; [static]
-    beq EnemyMovePath_LoopDone      ; [static]
-    clc                             ; [static]
-    adc ObjVar,x                    ; [static]
-    sta ObjFrame,x                  ; [static]
-    jsr EnemyHitPlayer              ; [static]
-    bcc EnemyMovePath_LoopCheckHit  ; [static]
-    jmp EnemyDestroyed              ; [static]
+    inc ObjTimer,x
+    lda ObjTimer,x
+    lsr a
+    and #$07
+    cmp #$04
+    beq EnemyMovePath_LoopDone
+    clc
+    adc ObjVar,x
+    sta ObjFrame,x
+    jsr EnemyHitPlayer
+    bcc EnemyMovePath_LoopCheckHit
+    jmp EnemyDestroyed
 
 EnemyMovePath_LoopCheckHit:        ; 3F:F4B0
-    jsr Obj_IsHit                   ; [static]
-    beq EnemyMovePath_LoopNext      ; [static]
-    jmp EnemyDestroyed              ; [static]
+    jsr Obj_IsHit
+    beq EnemyMovePath_LoopNext
+    jmp EnemyDestroyed
 
 EnemyMovePath_LoopNext:            ; 3F:F4B8
-    jsr TaskYield                   ; [static]
-    jmp EnemyMovePath_LoopAnim      ; [static]
+    jsr TaskYield
+    jmp EnemyMovePath_LoopAnim
 
 EnemyMovePath_LoopDone:            ; 3F:F4BE
-    lda ObjTurn,x                   ; [static]
-    sta ObjDir,x                    ; [static]
-    jsr EnemySetFramePath           ; [static]
-    jmp EnemyMovePath_Move          ; [static]
+    lda ObjTurn,x
+    sta ObjDir,x
+    jsr EnemySetFramePath
+    jmp EnemyMovePath_Move
 
 
 ; ClearPtr = EnemyPathTable[ObjType - $0A], Y = ObjPathIndex.
@@ -2609,7 +2602,7 @@ EnemySetFramePath_Type20:          ; 3F:F585
     lda ObjType,x
     cmp #$22
     bcc EnemySetFramePath_Base60
-    jmp EnemySetFramePath_Yield     ; [static]
+    jmp EnemySetFramePath_Yield
 
 EnemySetFramePath_Base60:          ; 3F:F58F
     lda #$60
@@ -2633,14 +2626,14 @@ EnemySetFramePath_Yield:           ; 3F:F5A7
 
 ; Type 7 banking frame BoxTemp + timer/2.  Bug: increments ObjTimer of object 0 (the player), not ObjTimer,x.
 EnemyDiveAnim_Type07Frame:         ; 3F:F5AA
-    inc ObjTimer                    ; [static]
-    lda ObjTimer                    ; [static]
-    lsr a                           ; [static]
-    and #$03                        ; [static]
-    adc BoxTemp                     ; [static]
-    sta ObjFrame,x                  ; [static]
-    jsr TaskYield                   ; [static]
-    rts                             ; [static]
+    inc ObjTimer
+    lda ObjTimer
+    lsr a
+    and #$03
+    adc BoxTemp
+    sta ObjFrame,x
+    jsr TaskYield
+    rts
 
 
 ; ObjDir[X] = A.
@@ -2694,9 +2687,9 @@ EnemyHitPlayer_Loop:               ; 3F:F5F7
     lda ObjFlags,y
     and #$08
     beq EnemyHitPlayer_Next
-    lda ObjFlags,y                  ; [static]
-    and #$04                        ; [static]
-    bne EnemyHitPlayer_Next         ; [static]
+    lda ObjFlags,y
+    and #$04
+    bne EnemyHitPlayer_Next
 EnemyHitPlayer_Check:              ; 3F:F609
     lda ObjFlags,y
     and #$10
@@ -2815,7 +2808,7 @@ EnemyDestroyed_Score:              ; 3F:F6B9
 ; Last formation member: points index 0, then the plane becomes a POW item
 ; (FormationItemFrames by type) that waits to be touched by the player or a
 ; side fighter: sound $0F, PowerUpPending = frame - $7A, points index 1.
-; Never seen in recorded play.  The lda at $F6F5 is shown as bytes because
+; The lda at $F6F5 is shown as bytes because
 ; the CDL marks its operand as read; FormationBonus_Item is a tracing anchor.
 FormationBonus:                    ; 3F:F6D4
     lda #$00
@@ -2824,16 +2817,16 @@ FormationBonus:                    ; 3F:F6D4
     lda ObjType,x
     cmp #$0A
     beq FormationBonus_SetItem
-    iny                             ; [static]
-    cmp #$0B                        ; [static]
-    beq FormationBonus_SetItem      ; [static]
-    iny                             ; [static]
-    cmp #$11                        ; [static]
-    bcc FormationBonus_SetItem      ; [static]
-    iny                             ; [static]
-    cmp #$14                        ; [static]
-    bcc FormationBonus_SetItem      ; [static]
-    iny                             ; [static]
+    iny
+    cmp #$0B
+    beq FormationBonus_SetItem
+    iny
+    cmp #$11
+    bcc FormationBonus_SetItem
+    iny
+    cmp #$14
+    bcc FormationBonus_SetItem
+    iny
 FormationBonus_SetItem:            ; 3F:F6F2
     tya
     asl a
@@ -3161,8 +3154,8 @@ EnemySpreadFire_CheckRate:         ; 3F:F90C
     lda ObjType,x
     cmp #$FF
     bne EnemySpreadFire_ByStage
-    lda #$02                        ; [static]
-    jmp EnemySpreadFire_LoadPattern ; [static]
+    lda #$02
+    jmp EnemySpreadFire_LoadPattern
 
 
 ; Pattern 0 (3-way), or 1 (5-way) once 128 or more screens have been played; the boss uses pattern 2 (7-way).
@@ -3243,7 +3236,7 @@ EnemySpreadFire_SlotLoop:          ; 3F:F9A8
     iny
     cpy #$0B
     bcc EnemySpreadFire_SlotLoop
-    jmp EnemySpreadFire_ReloadDelay ; [static]
+    jmp EnemySpreadFire_ReloadDelay
 
 EnemySpreadFire_Spawn:             ; 3F:F9B7
     lda BoxTemp
@@ -3265,28 +3258,28 @@ EnemySpreadFire_Spawn:             ; 3F:F9B7
     lda ObjType,x
     cmp #$FF
     bne EnemySpreadFire_MarkFired
-    lda ObjXLo,y                    ; [static]
-    sec                             ; [static]
-    sbc #$07                        ; [static]
-    sta ObjXLo,y                    ; [static]
-    lda ObjXHi,y                    ; [static]
-    sbc #$00                        ; [static]
-    sta ObjXHi,y                    ; [static]
-    lda ScrollYPixel                ; [static]
-    and #$0F                        ; [static]
-    clc                             ; [static]
-    adc ObjXLo,y                    ; [static]
-    sta ObjXLo,y                    ; [static]
-    lda ObjXHi,y                    ; [static]
-    adc #$00                        ; [static]
-    sta ObjXHi,y                    ; [static]
-    lda ObjYLo,y                    ; [static]
-    clc                             ; [static]
-    adc #$40                        ; [static]
-    sta ObjYLo,y                    ; [static]
-    lda ObjYHi,y                    ; [static]
-    adc #$00                        ; [static]
-    sta ObjYHi,y                    ; [static]
+    lda ObjXLo,y
+    sec
+    sbc #$07
+    sta ObjXLo,y
+    lda ObjXHi,y
+    sbc #$00
+    sta ObjXHi,y
+    lda ScrollYPixel
+    and #$0F
+    clc
+    adc ObjXLo,y
+    sta ObjXLo,y
+    lda ObjXHi,y
+    adc #$00
+    sta ObjXHi,y
+    lda ObjYLo,y
+    clc
+    adc #$40
+    sta ObjYLo,y
+    lda ObjYHi,y
+    adc #$00
+    sta ObjYHi,y
 EnemySpreadFire_MarkFired:         ; 3F:FA20
     ldy TmpSlot
     lda #$FF
@@ -3297,8 +3290,8 @@ EnemySpreadFire_ReloadDelay:       ; 3F:FA28
     lda ObjType,x
     cmp #$FF
     bne EnemySpreadFire_DelayByType
-    lda #$02                        ; [static]
-    jmp EnemySpreadFire_SetDelay    ; [static]
+    lda #$02
+    jmp EnemySpreadFire_SetDelay
 
 EnemySpreadFire_DelayByType:       ; 3F:FA34
     sec
@@ -3936,14 +3929,14 @@ PlaySoundSample_05:                ; 3F:FF62
     rts
 
 PlaySoundSample_06:                ; 3F:FF68
-    lda #$06                        ; [static]
-    jsr Adpcm_PlayOnCh0             ; [static]
-    rts                             ; [static]
+    lda #$06
+    jsr Adpcm_PlayOnCh0
+    rts
 
 PlaySoundSample_07:                ; 3F:FF6E
-    lda #$07                        ; [static]
-    jsr Adpcm_PlayOnCh0             ; [static]
-    rts                             ; [static]
+    lda #$07
+    jsr Adpcm_PlayOnCh0
+    rts
 
 
 ; Sound ids that use ADPCM samples: A = $06, $0C..$14, $18, $1A, $1E, $22..$2C

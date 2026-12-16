@@ -59,12 +59,20 @@ then `make disasm && make && make progress`.
 
 ## What the current log covers
 
-Eight 30,000-frame random-play sessions (about 8 minutes each), a short
-start-up run, and four 24,000-frame sessions with the disabled title menu
-restored (a cheat that removes the forced Start at `3D:B51E`, see
-[unused.md](Unused-Content)) choosing each menu option, which covers the menu and the
-two-player mode.  The cheat's own bytes (`3D:B51E-B529`) were masked out of the
-merged log.  Together they cover the carrier take-off, the first stages over sea and islands,
-deaths, game over and the results screen.  Later stages, bosses and anything
-behind a high score are under-represented; every `[static]` instruction in the
-sources is a candidate for more play-testing before it is called unused.
+* eight 30,000-frame random-play sessions (about 8 minutes each) and a short
+  start-up run;
+* four 24,000-frame sessions with the disabled title menu restored (a cheat
+  that removes the forced Start at `3D:B51E`, see [unused.md](Unused-Content))
+  choosing each menu option, which covers the menu and the two-player mode.
+  The cheat's own bytes (`3D:B51E-B529`) were masked out of the merged log;
+* eight 60,000-frame sessions with the "Infinite lives" cheat (RAM only);
+* three 80,000-frame sessions with the "Invincible" cheats, which skip the two
+  `jmp PlayerHit` at `3E:CFCB` and `3E:D015`; these reach about the eighth of
+  the 32 stages, with stage clears, results screens, the boss and the bonus
+  plane.  The patched jumps keep their opcode, so the log stays valid.
+
+The cheats are in `tools/cheats/battlefield.cfg`; the input scripts come from
+`tools/randplay.py` (seeds 1-8, 21-28, 41-43).  The last stages, the ending and
+anything that needs precise play are still missing; every `[static]`
+instruction in the sources is a candidate for more play-testing before it is
+called unused.

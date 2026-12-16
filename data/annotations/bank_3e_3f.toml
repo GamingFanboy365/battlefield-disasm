@@ -298,13 +298,13 @@ comment = "Explosion animation: frames $90..$97 for the player ($80..$83 for a s
 addr = "3E:D40E"
 name = "SideFighterLeave"
 type = "loc"
-comment = "Side fighter with bit 4: flies down off the screen (never seen)."
+comment = "Side fighter with bit 4: flies down off the screen."
 
 [[label]]
 addr = "3E:D435"
 name = "PlayerLand"
 type = "loc"
-comment = "Stage clear (StageState = $FF): fly the plane back to the carrier at world\nX $0102, Y page 0 line $D0 and wait until StageState changes; then the take-off is\nplayed again from PlayerTask.  Never seen in recorded play."
+comment = "Stage clear (StageState = $FF): fly the plane back to the carrier at world\nX $0102, Y page 0 line $D0 and wait until StageState changes; then the take-off is\nplayed again from PlayerTask."
 
 [[label]]
 addr = "3E:D002"
@@ -398,7 +398,7 @@ comment = "Count StageTimer down; at 0 set StageTimerDone and reload it from\nSt
 addr = "3E:D969"
 name = "StageLoop_PowerUp"
 type = "loc"
-comment = "Apply PowerUpPending (set when a POW is collected): 0 power shot (player\nbit 1), 1 destroy every enemy on screen, 2 side fighters, 3 one more loop\n(AddLoop), other 3D:AB64.  Then PowerUpPending = $FF.  Never seen in\nrecorded play."
+comment = "Apply PowerUpPending (set when a POW is collected): 0 power shot (player\nbit 1), 1 destroy every enemy on screen, 2 side fighters, 3 one more loop\n(AddLoop), other 3D:AB64.  Then PowerUpPending = $FF."
 
 [[label]]
 addr = "3E:D9F8"
@@ -445,7 +445,7 @@ comment = "After a respawn, start the stage music ($0E, $16) once the respawn ji
 addr = "3E:DB5C"
 name = "StageLoop_Boss"
 type = "loc"
-comment = "Boss sequence (BossState): at the ScrollScreen values in BossStagePositions\nall enemies are destroyed (1), then the boss (type $FF) is started in\nobject $0E (2) and the screen scrolls back and forth (BossScrollPhase)\nuntil the boss task sets BossState = $FF.  Never seen in recorded play."
+comment = "Boss sequence (BossState): at the ScrollScreen values in BossStagePositions\nall enemies are destroyed (1), then the boss (type $FF) is started in\nobject $0E (2) and the screen scrolls back and forth (BossScrollPhase)\nuntil the boss task sets BossState = $FF."
 
 [[label]]
 addr = "3E:DC3B"
@@ -483,7 +483,7 @@ comment = "Fill SpawnQueue with $FF (empty).  Bug: X starts at $3C, so 61 bytes 
 addr = "3E:DC96"
 name = "StageClear"
 type = "loc"
-comment = "End of a stage (never reached in recorded play).  StageState = $FF (enemies\nexplode, PlayerTask lands the plane), wait for the landing (frame $A0) or a\ndeath, then the results screen: hit rate (3D:A704) as ResultPercent with the\npercentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop\nleft (3D:A66C), words \"%\", \"BONUS\", \"PTS\"... (frames 2..6 in enemy objects),\nScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or,\nafter the last one, \"CONGRATULATION\" (TextCongratulation) and PlayerLost.\nNote: the first instruction (lda #$FF) is shown as bytes because the code/\ndata log marks $DC96 as read (dummy read of the RTS just before it), which\nstops the tracer; StageClear_Body is only a tracing anchor."
+comment = "End of a stage.  StageState = $FF (enemies\nexplode, PlayerTask lands the plane), wait for the landing (frame $A0) or a\ndeath, then the results screen: hit rate (3D:A704) as ResultPercent with the\npercentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop\nleft (3D:A66C), words \"%\", \"BONUS\", \"PTS\"... (frames 2..6 in enemy objects),\nScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or,\nafter the last one, \"CONGRATULATION\" (TextCongratulation) and PlayerLost.\nNote: the first instruction (lda #$FF) is shown as bytes because the code/\ndata log marks $DC96 as read (dummy read of the RTS just before it), which\nstops the tracer; StageClear_Body is only a tracing anchor."
 
 [[label]]
 addr = "3E:DC98"
@@ -702,7 +702,7 @@ comment = "Palette 2, visible + in use, then idle until killed."
 addr = "3F:EB60"
 name = "BossTask"
 type = "loc"
-comment = "Boss AI (type $FF, object $0E; never seen in recorded play): waits until\nvisible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns\nsix planes (type $A9 flags, positions BossDebrisX) while exploding, then\nawards points index $13 and ends."
+comment = "Boss AI (type $FF, object $0E): waits until\nvisible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns\nsix planes (type $A9 flags, positions BossDebrisX) while exploding, then\nawards points index $13 and ends."
 
 [[label]]
 addr = "3F:EC23"
@@ -954,7 +954,7 @@ type = "loc"
 addr = "3F:F6D4"
 name = "FormationBonus"
 type = "loc"
-comment = "Last formation member: points index 0, then the plane becomes a POW item\n(FormationItemFrames by type) that waits to be touched by the player or a\nside fighter: sound $0F, PowerUpPending = frame - $7A, points index 1.\nNever seen in recorded play.  The lda at $F6F5 is shown as bytes because\nthe CDL marks its operand as read; FormationBonus_Item is a tracing anchor."
+comment = "Last formation member: points index 0, then the plane becomes a POW item\n(FormationItemFrames by type) that waits to be touched by the player or a\nside fighter: sound $0F, PowerUpPending = frame - $7A, points index 1.\nThe lda at $F6F5 is shown as bytes because\nthe CDL marks its operand as read; FormationBonus_Item is a tracing anchor."
 
 [[label]]
 addr = "3F:F6F8"

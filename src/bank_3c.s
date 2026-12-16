@@ -88,11 +88,11 @@ Scroll_Update:                     ; 3C:804C
     bcc Scroll_Update_CheckRow
     cmp #$F8
     bcs Scroll_Update_WrapUp
-    inc ScrollScreen                ; [static]
-    clc                             ; [static]
-    adc #$10                        ; [static]
-    sta ScrollYPixel                ; [static]
-    jmp Scroll_Update_CheckRow      ; [static]
+    inc ScrollScreen
+    clc
+    adc #$10
+    sta ScrollYPixel
+    jmp Scroll_Update_CheckRow
 
 Scroll_Update_WrapUp:              ; 3C:808F
     dec ScrollScreen
@@ -147,8 +147,8 @@ Map_BuildRowUpdate:                ; 3C:80DA
     sta SleepFrames
     lda ScrollDY+2
     bmi Map_BuildRowUpdate_CalcY
-    lda #$EE                        ; [static]
-    sta SleepFrames                 ; [static]
+    lda #$EE
+    sta SleepFrames
 Map_BuildRowUpdate_CalcY:          ; 3C:80E7
     lda ScrollYPixel
     clc
