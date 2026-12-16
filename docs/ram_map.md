@@ -18,7 +18,21 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0064` | 1 | `NmiSaveX` |  |
 | `$0065` | 1 | `NmiSaveY` |  |
 | `$0066` | 1 | `TaskArg` | scratch: task slot passed in A |
+| `$006B` | 2 | `VramBufPtr` | set to VramBuf whenever the buffer is reset; never read (leftover) |
+| `$0072` | 1 | `SndBitCount` | Sound_Update: request bits left to shift |
+| `$0073` | 1 | `SndChanIdx` | Sound_UpdateHw: channel loop index |
+| `$0074` | 1 | `SndId` | Sound_Update: current sound id |
+| `$0075` | 2 | `SndActivePtr` | -> SoundChanActive (set by SoundInit) |
+| `$0077` | 2 | `SndStatePtr` | -> SoundChanState |
+| `$0079` | 2 | `SndStreamPtrs` | -> SoundStreamPtr |
+| `$007B` | 2 | `SndApuPtr` | -> $4000 + 4 * APU channel |
+| `$007D` | 4 | `SndHwBusy` | Sound_UpdateHw: APU channel taken (pulse 1, pulse 2, triangle, noise); first 4 bytes of the request shift register in Sound_Update |
+| `$0081` | 1 | `SndChan` | channel being stepped (0-5); 5th byte of the request shift register |
+| `$0082` | 1 | `SndRecOfs` | 8 * channel: offset of its record in SoundChanState |
+| `$0083` | 2 | `SndTemp` | sound driver pointer / period scratch |
+| `$0085` | 1 | `MulFactor` | multiplier of Math_Multiply |
 | `$0086` | 2 | `SleepFrames` | argument of TaskSleep |
+| `$0088` | 2 | `VramAddr` | PPU address for the 3C:801B copy; also divisor / second operand of the maths routines |
 | `$008A` | 2 | `ClearPtr` | pointer used by the RAM clear loop |
 | `$008C` | 1 | `PpuCtrlShadow` |  |
 | `$008D` | 1 | `PpuMaskShadow` |  |
@@ -32,6 +46,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$009E` | 2 | `OamWritePtr` | next sprite slot in the $0200 buffer |
 | `$00A0` | 2 | `SprPalPtr` | per-tile palette list of the metasprite being drawn |
 | `$00A2` | 2 | `SprOffsPtr` | per-tile (X, Y) offsets of the metasprite being drawn |
+| `$00B0` | 8 | `BoxTemp` | Pos_IsWithinRange limits (+0..+3); Obj_CheckCollision: hit box of object X (+0..+3) and Y (+4..+7) |
 | `$00C9` | 1 | `BgmResumed` | $FF once the stage music restarted after the respawn jingle |
 | `$00CA` | 1 | `MapScreenNum` | map screen number being drawn (0..255) |
 | `$00CB` | 1 | `MapScreenLayout` | its layout number (StageScreenTable) |
@@ -41,15 +56,41 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$00D4` | 2 | `StageScriptPtr` | next entry of the stage's enemy spawn script |
 | `$00D6` | 4 | `ResultDigits` | results screen: digits being shown |
 | `$00DB` | 1 | `AutoFireTimer` | passes since the last shot while B is held |
-| `$0300` | 1 | `AttrShadow0` | 64 bytes: attribute table of the even map screens' nametable ($23C0) |
-| `$0340` | 1 | `AttrShadow1` | 64 bytes: attribute table of the odd map screens' nametable ($2BC0) |
-| `$0388` | 1 | `PlayerButtonLatch` | bit 0: A held last pass (loop trigger), bit 4: B held (auto-fire) |
+| `$00DD` | 2 | `PrintSrc` | PrintSlow source; $DE is also a temporary in Pos_IsWithinRange |
+| `$00DF` | 2 | `PrintDst` | PrintSlow PPU address |
+| `$00E2` | 1 | `PrintCount` | PrintSlow tiles left |
+| `$0200` | 256 | `OamBuf` | sprite buffer; 3F:FED1 converts it into the DMA page $0A00 |
+| `$0300` | 64 | `AttrBuf0` | attribute table shadow of nametable 0 ($23C0), streamed to the PPU by the NMI 32 bytes per frame |
+| `$0340` | 64 | `AttrBuf1` | attribute table shadow of nametable 2 ($2BC0) |
+| `$0380` | 1 | `TitleActive` | $FF on the title screen: no sound stepping, no score sprites, shot task idles |
+| `$0381` | 1 | `TwoPlayerGame` | non-zero: 2-player game (from TitleCursor; always 0 since the menu is disabled) |
+| `$0382` | 1 | `TitleSelectLatch` | Select already handled (title menu) |
+| `$0383` | 1 | `DemoFinished` | set to $FF when a demo game ends; never read |
+| `$0384` | 1 | `DemoMode` | non-zero: attract demo (inputs played back by bank $3E) |
+| `$0385` | 1 | `HudActive` | non-zero: NMI draws the 1UP / roll HUD sprites |
+| `$0386` | 1 | `CurrentPlayer` | 0 = player 1, 1 = player 2 |
+| `$0388` | 1 | `PlayerButtonLatch` | bit 0: A (loop) held last pass, bit 4: B (fire) held; the title loop waits for 0 (see docs/bugs.md) |
+| `$038B` | 1 | `Math24Hi` | top byte of the 24-bit maths operands / third decimal digit; Score_Add keeps X here |
+| `$038C` | 1 | `SaveY` | Y saved by Score_Add and Pos_MoveDir; low byte of a velocity in Obj_CalcVelocity |
+| `$038D` | 1 | `Paused` | non-zero: game paused (sound stepping stops) |
 | `$038E` | 1 | `ScrollInRowsLeft` | Map_ScrollInScreen: rows still to scroll in |
+| `$0390` | 1 | `PosAXHi` |  |
+| `$0391` | 1 | `PosAX` | position A (maths routines) |
+| `$0392` | 1 | `PosAXFrac` |  |
+| `$0393` | 1 | `PosAYHi` |  |
+| `$0394` | 1 | `PosAY` |  |
+| `$0395` | 1 | `PosAYFrac` |  |
+| `$0396` | 1 | `PosBXHi` |  |
+| `$0397` | 1 | `PosBX` | position B / result of the maths routines |
+| `$0398` | 1 | `PosBXFrac` |  |
+| `$0399` | 1 | `PosBYHi` |  |
+| `$039A` | 1 | `PosBY` |  |
+| `$039B` | 1 | `PosBYFrac` |  |
 | `$039C` | 1 | `ScrollXFrac` | horizontal scroll position, fraction |
 | `$039D` | 1 | `ScrollXPixel` | horizontal scroll position, pixels (-> ScrollXShadow) |
 | `$039F` | 1 | `ScrollYFrac` | vertical scroll position, fraction |
 | `$03A0` | 1 | `ScrollYPixel` | vertical scroll position in the screen, 0..$EF (-> ScrollYShadow) |
-| `$03A1` | 1 | `ScrollScreen` | screen counter, counts down: -1 per 240 px scrolled up; bits 7-3 = stage index ($1F = first stage), bits 2-0 = screen in the stage |
+| `$03A1` | 1 | `ScrollScreen` | screen counter, counts down: -1 per 240 px scrolled; bits 7-3 = stage index ($1F = first stage), bits 2-0 = screen |
 | `$03A2` | 1 | `PrevScrollY` | ScrollYPixel before the last Scroll_Update |
 | `$03A3` | 1 | `PrevScrollScreen` | ScrollScreen before the last Scroll_Update |
 | `$03A4` | 3 | `ScrollDX` | X delta for Scroll_Update: fraction, pixels (+2 cleared, unused); reset after use |
@@ -57,46 +98,51 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$03AA` | 1 | `MapCursor` | metatile index in the current map screen: row*16 + column |
 | `$03AB` | 1 | `MapMetatile` | metatile number at MapCursor |
 | `$03AE` | 1 | `VramBufPending` | non-zero: NMI copies VramBuf to the PPU |
-| `$03AF` | 120 | `SpriteList` | SpriteTask: up to 29 x (screen Y, frame, palette, screen X), $FF terminated |
-| `$0431` | 1 | `LivesTens` |  |
-| `$0432` | 1 | `LivesOnes` | lives left (decimal digits with LivesTens) |
+| `$03AF` | 120 | `SpriteList` | built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated |
+| `$0427` | 6 | `Score` | current player's score, one decimal digit per byte, most significant first |
+| `$042E` | 1 | `ExtraLifeFlag` | $FF once the 20,000 extra life was given |
+| `$042F` | 2 | `ExtraLifeNext` | next extra life at (hundred-thousands, ten-thousands) digits |
+| `$0431` | 1 | `LivesTens` | lives left, tens digit |
+| `$0432` | 1 | `LivesOnes` | lives left, ones digit (HUD: plane icon + 2 digits) |
 | `$0433` | 1 | `StagesLeftTens` | READY screen "LAST nn STAGE" |
 | `$0434` | 1 | `StagesLeftOnes` |  |
 | `$0435` | 1 | `CheckpointPos` | ScrollScreen to restart from after a death |
-| `$0436` | 1 | `Loops` | loop-the-loops left (3 per life) |
+| `$0436` | 1 | `Loops` | loop-the-loops (evasive rolls) left, 3 per life; HUD 'R' counter |
 | `$0437` | 1 | `StageState` | 0 = fresh start (carrier take-off), +1 per death, $FF = stage cleared (uncertain) |
 | `$0438` | 1 | `StagesCleared` | number of stages done (32 - stage index - 1) |
-| `$0439` | 2 | `EnemiesSpawned` | this stage, for the hit rate |
-| `$043B` | 2 | `EnemiesKilled` | this stage, for the hit rate |
-| `$043D` | 2 | `EnemiesSpawnedTotal` |  |
-| `$043F` | 2 | `EnemiesKilledTotal` |  |
-| `$0441` | 5 | `ShotDownDigits` | enemies shot down, 5 decimal digits ("SHOOTING DOWN") |
+| `$0439` | 2 | `StageEnemies` | enemies that appeared this stage (hit rate) |
+| `$043B` | 2 | `StageKills` | enemies shot down this stage |
+| `$043D` | 2 | `TotalEnemies` | enemies that appeared this game |
+| `$043F` | 2 | `TotalKills` | enemies shot down this game |
+| `$0441` | 5 | `ShotDownDigits` | TotalKills in decimal, one digit per byte ('SHOOTING DOWN') |
 | `$0446` | 1 | `BonusItemCount` | bonus items started (first after 200 kills, then every 150) |
 | `$0447` | 1 | `KillsSinceItem` |  |
+| `$044A` | 33 | `P1Save` | player 1 copy of $0427-$0447 (starts with the score digits) |
+| `$046B` | 33 | `P2Save` | player 2 copy of $0427-$0447 |
 | `$048C` | 1 | `PlayerDead` | $FF when the player's explosion is over |
 | `$048D` | 1 | `PlayerPrevDir` | previous player direction (written only) |
-| `$048E` | 25 | `ObjFlags` | per object: $80 visible, $40 taking off/rammed, $20 exploding, $10 loop/leaving/formation, $08 in use, $04, $02, $01 hit |
-| `$04A7` | 25 | `ObjScreenY` |  |
-| `$04C0` | 25 | `ObjScreenX` |  |
-| `$04D9` | 25 | `ObjFrame` | metasprite number (MetaspriteTable) |
-| `$04F2` | 25 | `ObjPalette` | SprPaletteTable index 0..4 |
-| `$050B` | 25 | `ObjDir` | direction 0..$0F (0 up, 4 right, 8 down, $0C left) |
-| `$0524` | 25 | `ObjYHi` | world Y page (0/1, 240 lines each) |
-| `$053D` | 25 | `ObjYLo` |  |
-| `$0556` | 25 | `ObjYFrac` |  |
-| `$056F` | 25 | `ObjXHi` | world X bit 8 |
-| `$0588` | 25 | `ObjXLo` |  |
-| `$05A1` | 25 | `ObjXFrac` |  |
-| `$05BA` | 25 | `ObjSpeed` |  |
-| `$05D3` | 25 | `ObjType` | enemy type $00..$30 ($FF boss) |
-| `$05EC` | 25 | `ObjVar` | enemy: curve index / animation base |
-| `$0605` | 25 | `ObjTargetXHi` |  |
-| `$061E` | 25 | `ObjTargetXLo` |  |
-| `$0637` | 25 | `ObjTargetYHi` |  |
-| `$0650` | 25 | `ObjTargetYLo` |  |
+| `$048E` | 25 | `ObjFlags` | per object (25 slots: 0 player, 1-2 side fighters, 3-$0A enemy shots, $0B-$0D player shots, $0E-$15 enemies, $18 bonus item): $80 visible/active, $40 taking off/rammed, $20 exploding, $10 looping |
+| `$04A7` | 25 | `ObjScreenY` | per object: screen Y |
+| `$04C0` | 25 | `ObjScreenX` | per object: screen X |
+| `$04D9` | 25 | `ObjFrame` | per object: metasprite number (MetaspriteTable); also selects the hit box |
+| `$04F2` | 25 | `ObjPalette` | per object: SprPaletteTable index |
+| `$050B` | 25 | `ObjDir` | per object: direction 0-15 (0 up, 4 right, 8 down, $C left) |
+| `$0524` | 25 | `ObjYHi` | per object: world Y page (240-line pages) |
+| `$053D` | 25 | `ObjYLo` | per object: world Y |
+| `$0556` | 25 | `ObjYFrac` | per object: world Y fraction |
+| `$056F` | 25 | `ObjXHi` | per object: world X bit 8 |
+| `$0588` | 25 | `ObjXLo` | per object: world X |
+| `$05A1` | 25 | `ObjXFrac` | per object: world X fraction |
+| `$05BA` | 25 | `ObjSpeed` | per object: speed passed to Obj_Move |
+| `$05D3` | 25 | `ObjType` | per object: enemy type $00-$30 ($FF boss); also the toughness class (< $20 one hit, < $30 five, else ten) |
+| `$05EC` | 25 | `ObjVar` | per object: enemies' curve index / animation base; hit counter for tough enemies |
+| `$0605` | 25 | `ObjTargetXHi` | per object: point the object steers to |
+| `$061E` | 25 | `ObjTargetXLo` | per object |
+| `$0637` | 25 | `ObjTargetYHi` | per object |
+| `$0650` | 25 | `ObjTargetYLo` | per object |
 | `$0669` | 25 | `ObjTurn` | enemy: turn counter / wanted direction |
 | `$0682` | 25 | `ObjPathIndex` | enemy: offset in its waypoint path |
-| `$069B` | 25 | `ObjTimer` | animation / sequence counter |
+| `$069B` | 25 | `ObjTimer` | per object: animation / sequence counter |
 | `$06B4` | 25 | `ObjCurveParam` |  |
 | `$06CD` | 60 | `SpawnQueue` | 12 x (enemy type or $FF, countdown, interval, per wave, total left) |
 | `$0709` | 1 | `StageTimerSel` |  |
@@ -109,11 +155,19 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$0719` | 1 | `ShotsToFire` |  |
 | `$071A` | 1 | `ShotSlot` |  |
 | `$071B` | 1 | `WaveCount` |  |
-| `$071D` | 1 | `TmpSlot` | scratch object/slot index |
+| `$071D` | 1 | `TmpSlot` | scratch object/slot index (also Y saved by Obj_CheckCollision) |
 | `$071E` | 1 | `TmpIndex` | scratch index |
 | `$071F` | 1 | `SpawnVariant` | incremented per spawn, selects start positions |
-| `$0720` | 3 | `ResultPercent` | hit rate digits ($FF = blank) |
+| `$0720` | 3 | `ResultPercent` | hit-rate digits: hundreds ($FF = blank), tens, ones |
+| `$0723` | 1 | `VramLock` | set to $FF while VramBuf / sprites are being reset; never read |
+| `$0725` | 1 | `HudFrames` | NMI frame counter 0-59 for the HUD blink |
+| `$0726` | 1 | `HudSeconds` | incremented every 60 frames; bit 0 = 1UP visible |
 | `$072C` | 1 | `NmiSavedSP` |  |
+| `$0735` | 12 | `SoundStreamPtr` | per sound channel (6): start of the stream being played |
+| `$0741` | 5 | `SoundRequests` | 40 request bits, bit n = sound n (Sound_Play) |
+| `$0746` | 6 | `SoundChanId` | per channel: sound id playing, $FF = free |
+| `$074C` | 6 | `SoundChanActive` | per channel: non-zero while playing |
+| `$0752` | 48 | `SoundChanState` | per channel: 8-byte record (see Sound_Update) |
 | `$0783` | 1 | `DemoInputTimer` |  |
 | `$0784` | 1 | `DemoInputIndex` |  |
 | `$0785` | 1 | `ControlInput` | buttons of the active player (or the demo) |
@@ -121,7 +175,11 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$078D` | 1 | `BossState` | 0 none, 1 boss coming, 2 boss fight, $FF boss destroyed |
 | `$078E` | 1 | `BossScrollPhase` |  |
 | `$078F` | 1 | `VramBuf` | VRAM update list: addr hi, addr lo, count, bytes..., 0 |
+| `$07BB` | 1 | `TitleCursor` | title menu entry: 0 = 1 player, 1 = 2 players, 2 = continue |
+| `$07BC` | 1 | `ContinueSelected` | non-zero: continue the last game (keeps the stage position) |
 | `$07BD` | 2 | `WarmBootSig` | $55,$AA once RAM has been initialised |
+| `$07BF` | 6 | `HiScore` | decimal digits, survives a warm reset |
+| `$07C5` | 1 | `ContinueAvailable` | $FF once a game has been played (3E:D598); enables the continue entry |
 | `$07C6` | 1 | `SpreadFireTimer` |  |
 | `$07C7` | 1 | `AimedFireTimer` |  |
 | `$07FF` | 1 | `BackdropColor` | written to palette entry $3F00 every NMI |

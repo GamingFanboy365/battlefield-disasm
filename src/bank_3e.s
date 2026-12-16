@@ -10,20 +10,20 @@
     lda TaskStackTop,x
     sec
     sbc #$02
-    sta $88
+    sta VramAddr
     lda #$01
-    sta $89
+    sta VramAddr+1
     ldy #$00
     lda #$04
-    sta ($88),y
+    sta (VramAddr),y
     iny
     lda TaskEntry,x
-    sta ($88),y
+    sta (VramAddr),y
     iny
     lda TaskEntry+1,x
-    sta ($88),y
+    sta (VramAddr),y
     sec
-    lda $88
+    lda VramAddr
     sbc #$02
     sta TaskSP,x
 
@@ -304,8 +304,8 @@ TaskStackTop:                      ; 3E:C181
 ; Per task slot: entry point - 1 (tasks are started with rts).  Slot 0 unused.
 TaskEntry:                         ; 3E:C1A1
     .word $0000
-    .word sub_B4B5-1
-    .word sub_B62B-1
+    .word Task_Title-1
+    .word Task_Game-1
     .word SpriteTask-1
     .word PlayerTask-1
     .word EnemyTask0-1
@@ -316,9 +316,9 @@ TaskEntry:                         ; 3E:C1A1
     .word EnemyTask5-1
     .word EnemyTask6-1
     .word EnemyTask7-1
-    .word sub_B22B-1
-    .word sub_B35F-1
-    .word sub_B3DE-1
+    .word Task_PlayerShots-1
+    .word Task_EnemyShots-1
+    .word Task_BonusPlane-1
 
 ; Task $06: builds the sprite buffer at $0200 every scheduler pass.
 ; Collects every object whose ObjFlags bit 7 is set into SpriteList as
@@ -426,22 +426,22 @@ loc_C25A:                          ; 3E:C25A
     ldx #$00
     ldy #$00
     clc
-    sta $88
+    sta VramAddr
     lda #$00
-    sta $89
-    asl $88
-    rol $89
+    sta VramAddr+1
+    asl VramAddr
+    rol VramAddr+1
     clc
-    lda $88
+    lda VramAddr
     adc #$5C
-    sta $88
-    lda $89
+    sta VramAddr
+    lda VramAddr+1
     adc #$C3
-    sta $89
-    lda ($88),y
+    sta VramAddr+1
+    lda (VramAddr),y
     sta ClearPtr
     iny
-    lda ($88),y
+    lda (VramAddr),y
     sta ClearPtr+1
     lda (ClearPtr,x)
     sta SleepFrames+1
@@ -449,30 +449,30 @@ loc_C25A:                          ; 3E:C25A
     lda (ClearPtr,x)
     asl a
     adc #$05
-    sta $88
+    sta VramAddr
     lda #$00
     adc #$CC
-    sta $89
+    sta VramAddr+1
     ldy #$00
-    lda ($88),y
+    lda (VramAddr),y
     sta SprOffsPtr
     iny
-    lda ($88),y
+    lda (VramAddr),y
     sta SprOffsPtr+1
     jsr IncSprSrcPtr
     ldy #$02
     lda (SprListPtr),y
     asl a
     adc #$07
-    sta $88
+    sta VramAddr
     lda #$00
     adc #$CE
-    sta $89
+    sta VramAddr+1
     ldy #$00
-    lda ($88),y
+    lda (VramAddr),y
     sta SprPalPtr
     iny
-    lda ($88),y
+    lda (VramAddr),y
     sta SprPalPtr+1
 loc_C2BB:                          ; 3E:C2BB
     ldy #$01
@@ -1687,7 +1687,7 @@ PlayerTask:                        ; 3E:CE61
     sta ObjYFrac
     lda #$03
     sta ObjPalette
-    lda $07BC
+    lda ContinueSelected
     beq loc_CE9C
     lda StageState                  ; [static]
     bne loc_CE99                    ; [static]
@@ -1712,17 +1712,17 @@ loc_CEAC:                          ; 3E:CEAC
     sta ObjSpeed
 loc_CEB6:                          ; 3E:CEB6
     lda #$0A
-    jsr sub_A06B
+    jsr Sound_Play
     jsr PlayerTakeoffStep
     cmp #$28
     bcc loc_CEB6
     lda #$0A
-    jsr sub_A094
+    jsr Sound_Stop
     inc ObjFrame
     lda #$00
     sta ObjTimer
     lda #$15
-    jsr sub_A06B
+    jsr Sound_Play
 loc_CED4:                          ; 3E:CED4
     jsr PlayerTakeoffStep
     cmp #$08
@@ -1781,9 +1781,9 @@ loc_CF4B:                          ; 3E:CF4B
     bcc loc_CF4B
 PlayerTask_StartMusic:             ; 3E:CF52
     lda #$0E
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$16
-    jsr sub_A06B
+    jsr Sound_Play
 
 ; Flying position (world X $0102, Y page 1 line $30), speed $14, frame 0; clears the
 ; take-off (bit 6) and hit (bit 0) flags.
@@ -1802,7 +1802,7 @@ PlayerTask_InitFlight:             ; 3E:CF5C
     sta ObjFrame
     lda #$14
     sta ObjSpeed
-    jsr sub_B02D
+    jsr Obj_UpdateScreenPos
     lda ObjFlags
     and #$BE
     sta ObjFlags
@@ -1814,8 +1814,8 @@ PlayerTask_InitFlight:             ; 3E:CF5C
 ; yield, then return ++ObjTimer[0] in A.
 PlayerTakeoffStep:                 ; 3E:CF91
     lda #$08
-    jsr sub_AE9E
-    jsr sub_B02D
+    jsr Obj_Move
+    jsr Obj_UpdateScreenPos
     jsr TaskYield
     inc ObjTimer
     lda ObjTimer
@@ -1847,7 +1847,7 @@ loc_CFB7:                          ; 3E:CFB7
 loc_CFC1:                          ; 3E:CFC1
     jsr IsStageClear
     beq loc_CFCE
-    jsr sub_B225
+    jsr Obj_IsHit
     beq loc_CFCE
     jmp PlayerHit
 
@@ -1885,8 +1885,8 @@ loc_CFF3:                          ; 3E:CFF3
 ; its operand as read.  Side fighter: copy the player's Y, update screen
 ; position and visibility.
 SideFighter_UpdatePos:             ; 3E:D002
-    jsr sub_B02D                    ; [static]
-    jsr sub_B1D1                    ; [static]
+    jsr Obj_UpdateScreenPos         ; [static]
+    jsr Obj_UpdateVisibility        ; [static]
     jmp PlayerTask_Next             ; [static]
 
 
@@ -1895,7 +1895,7 @@ SideFighter_UpdatePos:             ; 3E:D002
 PlayerControl:                     ; 3E:D00B
     jsr IsStageClear
     beq loc_D018
-    jsr sub_B225
+    jsr Obj_IsHit
     beq loc_D018
     jmp PlayerHit                   ; [static]
 
@@ -2014,10 +2014,10 @@ loc_D0D4:                          ; 3E:D0D4
 PlayerLoopUpdate:                  ; 3E:D0D5
     ldx #$01
     jsr SideFighterFollow
-    jsr sub_B02D
+    jsr Obj_UpdateScreenPos
     ldx #$02
     jsr SideFighterFollow
-    jsr sub_B02D
+    jsr Obj_UpdateScreenPos
     ldx #$00
     jmp PlayerMoveJoypad
 
@@ -2050,7 +2050,7 @@ loc_D100:                          ; 3E:D100
     lda #$00
     sta ObjTimer
     lda #$15
-    jsr sub_A06B
+    jsr Sound_Play
 loc_D115:                          ; 3E:D115
     jsr PlayerLoopUpdate
     jsr PlayerLoopStepUp
@@ -2204,7 +2204,7 @@ loc_D24C:                          ; 3E:D24C
     lda #$01
     sta ObjPalette,y
     lda #$14
-    jsr sub_A06B
+    jsr Sound_Play
     dec ShotsToFire
     beq loc_D268
 loc_D25B:                          ; 3E:D25B
@@ -2396,8 +2396,8 @@ loc_D378:                          ; 3E:D378
 ; Move object X by ObjSpeed in ObjDir and update its screen position.
 PlayerMoveStep:                    ; 3E:D380
     lda ObjSpeed,x
-    jsr sub_AE9E
-    jsr sub_B02D
+    jsr Obj_Move
+    jsr Obj_UpdateScreenPos
 loc_D389:                          ; 3E:D389
     rts
 
@@ -2427,7 +2427,7 @@ PlayerHit:                         ; 3E:D39C
     lda #$01
     sta ObjPalette,x
     lda #$12
-    jsr sub_A06B
+    jsr Sound_Play
 
 ; Explosion animation: frames $90..$97 for the player ($80..$83 for a side
 ; fighter).  When the player's animation ends: blank frame, sleep $5A frames,
@@ -2483,7 +2483,7 @@ loc_D406:                          ; 3E:D406
 
 ; Side fighter with bit 4: flies down off the screen (never seen).
 SideFighterLeave:                  ; 3E:D40E
-    jsr sub_B1D1                    ; [static]
+    jsr Obj_UpdateVisibility        ; [static]
     lda ObjFlags,x                  ; [static]
     and #$80                        ; [static]
     beq loc_D42D                    ; [static]
@@ -2512,27 +2512,27 @@ PlayerLand:                        ; 3E:D435
     jsr TaskYield                   ; [static]
 loc_D43D:                          ; 3E:D43D
     lda #$01                        ; [static]
-    sta $0396                       ; [static]
+    sta PosBXHi                     ; [static]
     sta ObjTargetXHi,x              ; [static]
     lda #$00                        ; [static]
-    sta $0399                       ; [static]
+    sta PosBYHi                     ; [static]
     sta ObjTargetYHi,x              ; [static]
     lda #$02                        ; [static]
-    sta $0397                       ; [static]
+    sta PosBX                       ; [static]
     sta ObjTargetXLo,x              ; [static]
     lda #$D0                        ; [static]
-    sta $039A                       ; [static]
+    sta PosBY                       ; [static]
     sta ObjTargetYLo,x              ; [static]
-    jsr sub_AF12                    ; [static]
-    jsr sub_AC1F                    ; [static]
+    jsr Obj_LoadPosA                ; [static]
+    jsr Pos_GetDirection            ; [static]
     sta ObjDir,x                    ; [static]
     lda #$08                        ; [static]
-    jsr sub_AE9E                    ; [static]
-    jsr sub_B02D                    ; [static]
+    jsr Obj_Move                    ; [static]
+    jsr Obj_UpdateScreenPos         ; [static]
     jsr TaskYield                   ; [static]
-    jsr sub_AF58                    ; [static]
-    jsr sub_AF12                    ; [static]
-    jsr sub_A84A                    ; [static]
+    jsr Obj_LoadTargetB             ; [static]
+    jsr Obj_LoadPosA                ; [static]
+    jsr Pos_IsWithin6               ; [static]
     bcc loc_D43D                    ; [static]
 loc_D47C:                          ; 3E:D47C
     jsr TaskYield                   ; [static]
@@ -2549,7 +2549,7 @@ loc_D47C:                          ; 3E:D47C
 SideFighterEnter:                  ; 3E:D48F
     lda #$FF                        ; [static]
     sta ObjTimer,x                  ; [static]
-    jsr sub_B1D1                    ; [static]
+    jsr Obj_UpdateVisibility        ; [static]
     lda ObjFlags,x                  ; [static]
     and #$80                        ; [static]
     bne loc_D4A4                    ; [static]
@@ -2571,11 +2571,11 @@ loc_D4B8:                          ; 3E:D4B8
     jsr SideFighterTargetRight      ; [static]
 loc_D4BB:                          ; 3E:D4BB
     lda ObjYLo                      ; [static]
-    sta $039A                       ; [static]
+    sta PosBY                       ; [static]
     lda ObjYHi                      ; [static]
-    sta $0399                       ; [static]
-    jsr sub_AF12                    ; [static]
-    jsr sub_AC1F                    ; [static]
+    sta PosBYHi                     ; [static]
+    jsr Obj_LoadPosA                ; [static]
+    jsr Pos_GetDirection            ; [static]
     sta ObjDir,x                    ; [static]
     jsr PlayerMoveStep              ; [static]
     jsr SideFighterAtTarget         ; [static]
@@ -2607,18 +2607,18 @@ SideFighterTargetLeft:             ; 3E:D505
     sec                             ; [static]
     sbc #$15                        ; [static]
     bcs loc_D51C                    ; [static]
-    sta $0397                       ; [static]
+    sta PosBX                       ; [static]
     lda ObjXHi                      ; [static]
     sec                             ; [static]
     sbc #$01                        ; [static]
     and #$01                        ; [static]
-    sta $0396                       ; [static]
+    sta PosBXHi                     ; [static]
     rts                             ; [static]
 
 loc_D51C:                          ; 3E:D51C
-    sta $0397                       ; [static]
+    sta PosBX                       ; [static]
     lda ObjXHi                      ; [static]
-    sta $0396                       ; [static]
+    sta PosBXHi                     ; [static]
     rts                             ; [static]
 
 
@@ -2628,17 +2628,17 @@ SideFighterTargetRight:            ; 3E:D526
     clc                             ; [static]
     adc #$15                        ; [static]
     bcc loc_D53B                    ; [static]
-    sta $0397                       ; [static]
+    sta PosBX                       ; [static]
     lda ObjXHi                      ; [static]
     clc                             ; [static]
     adc #$01                        ; [static]
-    sta $0396                       ; [static]
+    sta PosBXHi                     ; [static]
     rts                             ; [static]
 
 loc_D53B:                          ; 3E:D53B
-    sta $0397                       ; [static]
+    sta PosBX                       ; [static]
     lda ObjXHi                      ; [static]
-    sta $0396                       ; [static]
+    sta PosBXHi                     ; [static]
     rts                             ; [static]
 
 
@@ -2646,17 +2646,17 @@ loc_D53B:                          ; 3E:D53B
 ; (3D:A856).
 SideFighterAtTarget:               ; 3E:D545
     ldy #$00                        ; [static]
-    jsr sub_AF3B                    ; [static]
-    jsr sub_AF12                    ; [static]
+    jsr Obj_LoadPosB                ; [static]
+    jsr Obj_LoadPosA                ; [static]
     lda #$30                        ; [static]
-    sta $B0                         ; [static]
+    sta BoxTemp                     ; [static]
     lda #$D0                        ; [static]
-    sta $B1                         ; [static]
+    sta BoxTemp+1                   ; [static]
     lda #$10                        ; [static]
-    sta $B2                         ; [static]
+    sta BoxTemp+2                   ; [static]
     lda #$F0                        ; [static]
-    sta $B3                         ; [static]
-    jmp sub_A856                    ; [static]
+    sta BoxTemp+3                   ; [static]
+    jmp Pos_IsWithinRange           ; [static]
 
 
 ; Object Y = the player's world position, 32 lines higher (wrapping the
@@ -2705,19 +2705,19 @@ IsStageClear:                      ; 3E:D592
 ; (sprites at $0230) for 60 passes while scrolling.  Then StageLoop.
 RunStage:                          ; 3E:D598
     lda #$FF
-    sta $07C5
+    sta ContinueAvailable
     sta PowerUpPending
     lda #$00
-    sta EnemiesSpawned
-    sta EnemiesSpawned+1
-    sta EnemiesKilled
-    sta EnemiesKilled+1
+    sta StageEnemies
+    sta StageEnemies+1
+    sta StageKills
+    sta StageKills+1
     lda PpuMaskShadow
     and #$E7
     sta PpuMaskShadow
     jsr TaskYield
     jsr ClearObjectFlags
-    lda $07BC
+    lda ContinueSelected
     bne loc_D5C4
     lda StageState
     beq loc_D5CA
@@ -2726,11 +2726,11 @@ loc_D5C4:                          ; 3E:D5C4
     sta ScrollScreen
 loc_D5CA:                          ; 3E:D5CA
     jsr Map_ScrollInScreen
-    jsr sub_A594
+    jsr LoadStagePalette
     lda #$00
     sta ClearPtr+1
     sta ClearPtr
-    jsr sub_AA6A
+    jsr Score_AddSmall
     lda PpuMaskShadow
     ora #$18
     sta PpuMaskShadow
@@ -2761,7 +2761,7 @@ loc_D5FF:                          ; 3E:D5FF
     jmp loc_D5FF
 
 loc_D60D:                          ; 3E:D60D
-    lda $07BC
+    lda ContinueSelected
     bne loc_D61A
     lda ObjFlags
     ora #$40
@@ -2804,17 +2804,17 @@ loc_D650:                          ; 3E:D650
     jsr TaskStart
     lda #$1C
     jsr TaskStart
-    jsr sub_BA52
-    lda $0384
+    jsr ResetVramBuf
+    lda DemoMode
     bne loc_D682
     lda StageState
     beq loc_D682
     lda #$04
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$05
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$06
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$00
     sta BgmResumed
 loc_D682:                          ; 3E:D682
@@ -2954,12 +2954,12 @@ loc_D77F:                          ; 3E:D77F
     ldy #$00
     lda (StageScriptPtr),y
     and #$07
-    sta $B0
+    sta BoxTemp
     lda ScrollScreen
     and #$07
-    sta $B1
-    lda $B0
-    cmp $B1
+    sta BoxTemp+1
+    lda BoxTemp
+    cmp BoxTemp+1
     beq loc_D7A6
     bcc loc_D7A6
     lda StageScriptPtr
@@ -2989,12 +2989,12 @@ StageLoop:                         ; 3E:D7A9
     ldy #$00
     lda (StageScriptPtr),y
     and #$07
-    sta $B0
+    sta BoxTemp
     lda ScrollScreen
     and #$07
-    sta $B1
-    lda $B0
-    cmp $B1
+    sta BoxTemp+1
+    lda BoxTemp
+    cmp BoxTemp+1
     beq loc_D7C6
     bcs loc_D7C3
     jmp StageLoop_Queue
@@ -3034,11 +3034,11 @@ loc_D7E9:                          ; 3E:D7E9
     bcc loc_D815
     cmp #$27
     bcs loc_D815
-    sta $B0
+    sta BoxTemp
     ldx #$00
 loc_D7FC:                          ; 3E:D7FC
     lda BigFormationIds,x
-    cmp $B0
+    cmp BoxTemp
     beq loc_D80B
     inx                             ; [static]
     cpx #$05                        ; [static]
@@ -3050,32 +3050,32 @@ loc_D80B:                          ; 3E:D80B
     sta FormationLeft
     jsr ClearSpawnQueue
 loc_D813:                          ; 3E:D813
-    lda $B0
+    lda BoxTemp
 loc_D815:                          ; 3E:D815
     asl a
     asl a
     tay
     lda FormationTable,y
-    sta $B1
+    sta BoxTemp+1
     iny
     lda FormationTable,y
-    sta $B2
+    sta BoxTemp+2
     iny
     lda FormationTable,y
-    sta $B3
+    sta BoxTemp+3
     iny
     lda FormationTable,y
     sta $B4
     ldy TmpIndex
-    lda $B1
+    lda BoxTemp+1
     sta SpawnQueue,y
     iny
-    lda $B2
+    lda BoxTemp+2
     sta SpawnQueue,y
     iny
     sta SpawnQueue,y
     iny
-    lda $B3
+    lda BoxTemp+3
     sta SpawnQueue,y
     iny
     lda $B4
@@ -3198,11 +3198,11 @@ loc_D91A:                          ; 3E:D91A
     lda SpawnQueue,y
     sec
     sbc WaveCount
-    sta $B0
+    sta BoxTemp
     iny
     lda SpawnQueue,y
     sec
-    sbc $B0
+    sbc BoxTemp
     bcc loc_D90F
     beq loc_D90F
     sta SpawnQueue,y
@@ -3252,7 +3252,7 @@ loc_D973:                          ; 3E:D973
     beq loc_D9B3                    ; [static]
     cmp #$03                        ; [static]
     beq loc_D994                    ; [static]
-    jsr sub_AB64                    ; [static]
+    jsr Player_AddLife              ; [static]
     jmp StageLoop_BonusItem         ; [static]
 
 loc_D989:                          ; 3E:D989
@@ -3342,7 +3342,7 @@ loc_DA20:                          ; 3E:DA20
 ; replay reads from StageScriptTable+1 (an address that looks wrong for demo
 ; data); the recorder that wrote such data follows as unreachable code.
 StageLoop_Demo:                    ; 3E:DA25
-    lda $0384
+    lda DemoMode
     beq StageLoop_Main
     lda DemoInputTimer              ; [static]
     bne loc_DA3D                    ; [static]
@@ -3413,7 +3413,7 @@ loc_DAA7:                          ; 3E:DAA7
 ; Pause is disabled: JoyHeld is loaded and then replaced by lda #$00, so
 ; the Start test below never succeeds and StageLoop_Pause is dead code.
 StageLoop_CheckPause:              ; 3E:DAB4
-    lda $0384
+    lda DemoMode
     bne loc_DAC1
     lda JoyHeld
     lda #$00
@@ -3448,27 +3448,27 @@ loc_DADD:                          ; 3E:DADD
     cmp #$20                        ; [static]
     bne loc_DADD                    ; [static]
     lda #$03                        ; [static]
-    jsr sub_A06B                    ; [static]
+    jsr Sound_Play                  ; [static]
 loc_DAEC:                          ; 3E:DAEC
     jsr TaskYield                   ; [static]
     ldy #$05                        ; [static]
     lda #$03                        ; [static]
 loc_DAF3:                          ; 3E:DAF3
-    cmp $0746,y                     ; [static]
+    cmp SoundChanId,y               ; [static]
     beq loc_DAEC                    ; [static]
     dey                             ; [static]
     bpl loc_DAF3                    ; [static]
     lda #$00                        ; [static]
-    jsr sub_A06B                    ; [static]
+    jsr Sound_Play                  ; [static]
     lda #$01                        ; [static]
-    jsr sub_A06B                    ; [static]
+    jsr Sound_Play                  ; [static]
     lda #$02                        ; [static]
-    jsr sub_A06B                    ; [static]
-    jsr sub_A0D0                    ; [static]
+    jsr Sound_Play                  ; [static]
+    jsr Sound_MuteNoise             ; [static]
 loc_DB0D:                          ; 3E:DB0D
     jsr TaskYield                   ; [static]
     lda #$FF                        ; [static]
-    sta $038D                       ; [static]
+    sta Paused                      ; [static]
     lda JoyHeld                     ; [static]
     and #$10                        ; [static]
     bne loc_DB0D                    ; [static]
@@ -3490,7 +3490,7 @@ loc_DB2F:                          ; 3E:DB2F
     cmp #$20                        ; [static]
     bne loc_DB2F                    ; [static]
     lda #$00                        ; [static]
-    sta $038D                       ; [static]
+    sta Paused                      ; [static]
 
 ; After a respawn, start the stage music ($0E, $16) once the respawn jingle
 ; (sound 6) has finished (BgmResumed).
@@ -3500,14 +3500,14 @@ StageLoop_Music:                   ; 3E:DB3E
     lda BgmResumed
     bne StageLoop_Boss
     lda #$06
-    jsr sub_A05B
+    jsr Sound_FindPlaying
     bcs StageLoop_Boss
     lda #$FF
     sta BgmResumed
     lda #$0E
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$16
-    jsr sub_A06B
+    jsr Sound_Play
 
 ; Boss sequence (BossState): at the ScrollScreen values in BossStagePositions
 ; all enemies are destroyed (1), then the boss (type $FF) is started in
@@ -3667,7 +3667,7 @@ loc_DC7A:                          ; 3E:DC7A
 ; ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playing
 ; ($0386).
 ReadControlInput:                  ; 3E:DC7B
-    lda $0386
+    lda CurrentPlayer
     bne loc_DC85
     lda JoyHeld
     jmp loc_DC87
@@ -3724,8 +3724,8 @@ loc_DCBD:                          ; 3E:DCBD
     lda ObjFrame                    ; [static]
     cmp #$A0                        ; [static]
     bne loc_DCAD                    ; [static]
-    jsr sub_A704                    ; [static]
-    lda $038B                       ; [static]
+    jsr CalcStageKillPercent        ; [static]
+    lda Math24Hi                    ; [static]
     bne loc_DCCE                    ; [static]
     lda #$FF                        ; [static]
 loc_DCCE:                          ; 3E:DCCE
@@ -3776,10 +3776,10 @@ loc_DD1B:                          ; 3E:DD1B
     asl a                           ; [static]
     tay                             ; [static]
     lda HitRateBonusLow,y           ; [static]
-    sta $89                         ; [static]
+    sta VramAddr+1                  ; [static]
     iny                             ; [static]
     lda HitRateBonusLow,y           ; [static]
-    sta $88                         ; [static]
+    sta VramAddr                    ; [static]
     iny                             ; [static]
     lda HitRateBonusLow,y           ; [static]
     sta ClearPtr+1                  ; [static]
@@ -3788,16 +3788,16 @@ loc_DD1B:                          ; 3E:DD1B
     sta ClearPtr                    ; [static]
     iny                             ; [static]
     lda HitRateBonusLow,y           ; [static]
-    sta $E0                         ; [static]
+    sta PrintDst+1                  ; [static]
     iny                             ; [static]
     lda HitRateBonusLow,y           ; [static]
-    sta $DF                         ; [static]
+    sta PrintDst                    ; [static]
     iny                             ; [static]
     lda HitRateBonusLow,y           ; [static]
-    sta $DE                         ; [static]
+    sta PrintSrc+1                  ; [static]
     iny                             ; [static]
     lda HitRateBonusLow,y           ; [static]
-    sta $DD                         ; [static]
+    sta PrintSrc                    ; [static]
     jmp loc_DE0C                    ; [static]
 
 
@@ -3819,10 +3819,10 @@ loc_DD79:                          ; 3E:DD79
     asl a                           ; [static]
     tay                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
-    sta $89                         ; [static]
+    sta VramAddr+1                  ; [static]
     iny                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
-    sta $88                         ; [static]
+    sta VramAddr                    ; [static]
     iny                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
     sta ClearPtr+1                  ; [static]
@@ -3831,16 +3831,16 @@ loc_DD79:                          ; 3E:DD79
     sta ClearPtr                    ; [static]
     iny                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
-    sta $E0                         ; [static]
+    sta PrintDst+1                  ; [static]
     iny                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
-    sta $DF                         ; [static]
+    sta PrintDst                    ; [static]
     iny                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
-    sta $DE                         ; [static]
+    sta PrintSrc+1                  ; [static]
     iny                             ; [static]
     lda HitRateBonusHigh,y          ; [static]
-    sta $DD                         ; [static]
+    sta PrintSrc                    ; [static]
     jmp loc_DE0C                    ; [static]
 
 
@@ -3853,37 +3853,37 @@ HitRateBonusHigh:                  ; 3E:DDB7
     .byte $02,$00,$00,$00,$FF,$02,$00,$00
 loc_DDDF:                          ; 3E:DDDF
     lda #$00                        ; [static]
-    sta $89                         ; [static]
-    sta $88                         ; [static]
+    sta VramAddr+1                  ; [static]
+    sta VramAddr                    ; [static]
     sta ClearPtr+1                  ; [static]
     sta ClearPtr                    ; [static]
     lda #$FF                        ; [static]
-    sta $E0                         ; [static]
-    sta $DF                         ; [static]
-    sta $DE                         ; [static]
-    sta $DD                         ; [static]
+    sta PrintDst+1                  ; [static]
+    sta PrintDst                    ; [static]
+    sta PrintSrc+1                  ; [static]
+    sta PrintSrc                    ; [static]
     jmp loc_DE0C                    ; [static]
 
 loc_DDF6:                          ; 3E:DDF6
     lda #$0A                        ; [static]
-    sta $89                         ; [static]
+    sta VramAddr+1                  ; [static]
     lda #$01                        ; [static]
-    sta $E0                         ; [static]
+    sta PrintDst+1                  ; [static]
     lda #$00                        ; [static]
     sta ClearPtr                    ; [static]
     sta ClearPtr+1                  ; [static]
-    sta $88                         ; [static]
-    sta $DD                         ; [static]
-    sta $DE                         ; [static]
-    sta $DF                         ; [static]
+    sta VramAddr                    ; [static]
+    sta PrintSrc                    ; [static]
+    sta PrintSrc+1                  ; [static]
+    sta PrintDst                    ; [static]
 loc_DE0C:                          ; 3E:DE0C
-    lda $E0                         ; [static]
+    lda PrintDst+1                  ; [static]
     sta ResultDigits                ; [static]
-    lda $DF                         ; [static]
+    lda PrintDst                    ; [static]
     sta ResultDigits+1              ; [static]
-    lda $DE                         ; [static]
+    lda PrintSrc+1                  ; [static]
     sta ResultDigits+2              ; [static]
-    lda $DD                         ; [static]
+    lda PrintSrc                    ; [static]
     sta ResultDigits+3              ; [static]
     ldy #$00                        ; [static]
     ldx #$0C                        ; [static]
@@ -3906,7 +3906,7 @@ loc_DE30:                          ; 3E:DE30
     inx                             ; [static]
     cpy #$04                        ; [static]
     bcc loc_DE30                    ; [static]
-    jsr sub_AA70                    ; [static]
+    jsr Score_Add                   ; [static]
     lda #$00                        ; [static]
     sta ClearPtr+1                  ; [static]
     sta ClearPtr                    ; [static]
@@ -3914,15 +3914,15 @@ loc_DE30:                          ; 3E:DE30
     beq loc_DE56                    ; [static]
     sta SleepFrames+1               ; [static]
 loc_DE4F:                          ; 3E:DE4F
-    jsr sub_A66C                    ; [static]
+    jsr IncDecimal3                 ; [static]
     dec SleepFrames+1               ; [static]
     bne loc_DE4F                    ; [static]
 loc_DE56:                          ; 3E:DE56
     lda ClearPtr+1                  ; [static]
-    sta $89                         ; [static]
+    sta VramAddr+1                  ; [static]
     sta ResultDigits                ; [static]
     lda ClearPtr                    ; [static]
-    sta $88                         ; [static]
+    sta VramAddr                    ; [static]
     sta ResultDigits+1              ; [static]
     lda #$00                        ; [static]
     sta ClearPtr+1                  ; [static]
@@ -3950,7 +3950,7 @@ loc_DE80:                          ; 3E:DE80
     inx                             ; [static]
     cpy #$05                        ; [static]
     bcc loc_DE80                    ; [static]
-    jsr sub_AA70                    ; [static]
+    jsr Score_Add                   ; [static]
     ldy #$0E                        ; [static]
     sty TmpSlot                     ; [static]
     lda #$02                        ; [static]

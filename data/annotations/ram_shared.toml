@@ -1,0 +1,38 @@
+# RAM shared by several banks (merged from the per-bank annotation files).
+
+[ram]
+"0x0300" = { name = "AttrBuf0", size = 64, comment = "attribute table shadow of nametable 0 ($23C0), streamed to the PPU by the NMI 32 bytes per frame" }
+"0x0340" = { name = "AttrBuf1", size = 64, comment = "attribute table shadow of nametable 2 ($2BC0)" }
+"0x0388" = { name = "PlayerButtonLatch", size = 1, comment = "bit 0: A (loop) held last pass, bit 4: B (fire) held; the title loop waits for 0 (see docs/bugs.md)" }
+"0x03A1" = { name = "ScrollScreen", size = 1, comment = "screen counter, counts down: -1 per 240 px scrolled; bits 7-3 = stage index ($1F = first stage), bits 2-0 = screen" }
+"0x03AF" = { name = "SpriteList", size = 120, comment = "built by SpriteTask: up to 29 x (screen Y, metasprite, palette, screen X), $FF-terminated" }
+"0x0431" = { name = "LivesTens", size = 1, comment = "lives left, tens digit" }
+"0x0432" = { name = "LivesOnes", size = 1, comment = "lives left, ones digit (HUD: plane icon + 2 digits)" }
+"0x0436" = { name = "Loops", size = 1, comment = "loop-the-loops (evasive rolls) left, 3 per life; HUD 'R' counter" }
+"0x0439" = { name = "StageEnemies", size = 2, comment = "enemies that appeared this stage (hit rate)" }
+"0x043B" = { name = "StageKills", size = 2, comment = "enemies shot down this stage" }
+"0x043D" = { name = "TotalEnemies", size = 2, comment = "enemies that appeared this game" }
+"0x043F" = { name = "TotalKills", size = 2, comment = "enemies shot down this game" }
+"0x0441" = { name = "ShotDownDigits", size = 5, comment = "TotalKills in decimal, one digit per byte ('SHOOTING DOWN')" }
+"0x048E" = { name = "ObjFlags", size = 25, comment = "per object (25 slots: 0 player, 1-2 side fighters, 3-$0A enemy shots, $0B-$0D player shots, $0E-$15 enemies, $18 bonus item): $80 visible/active, $40 taking off/rammed, $20 exploding, $10 looping" }
+"0x04A7" = { name = "ObjScreenY", size = 25, comment = "per object: screen Y" }
+"0x04C0" = { name = "ObjScreenX", size = 25, comment = "per object: screen X" }
+"0x04D9" = { name = "ObjFrame", size = 25, comment = "per object: metasprite number (MetaspriteTable); also selects the hit box" }
+"0x04F2" = { name = "ObjPalette", size = 25, comment = "per object: SprPaletteTable index" }
+"0x050B" = { name = "ObjDir", size = 25, comment = "per object: direction 0-15 (0 up, 4 right, 8 down, $C left)" }
+"0x0524" = { name = "ObjYHi", size = 25, comment = "per object: world Y page (240-line pages)" }
+"0x053D" = { name = "ObjYLo", size = 25, comment = "per object: world Y" }
+"0x0556" = { name = "ObjYFrac", size = 25, comment = "per object: world Y fraction" }
+"0x056F" = { name = "ObjXHi", size = 25, comment = "per object: world X bit 8" }
+"0x0588" = { name = "ObjXLo", size = 25, comment = "per object: world X" }
+"0x05A1" = { name = "ObjXFrac", size = 25, comment = "per object: world X fraction" }
+"0x05BA" = { name = "ObjSpeed", size = 25, comment = "per object: speed passed to Obj_Move" }
+"0x05D3" = { name = "ObjType", size = 25, comment = "per object: enemy type $00-$30 ($FF boss); also the toughness class (< $20 one hit, < $30 five, else ten)" }
+"0x05EC" = { name = "ObjVar", size = 25, comment = "per object: enemies' curve index / animation base; hit counter for tough enemies" }
+"0x0605" = { name = "ObjTargetXHi", size = 25, comment = "per object: point the object steers to" }
+"0x061E" = { name = "ObjTargetXLo", size = 25, comment = "per object" }
+"0x0637" = { name = "ObjTargetYHi", size = 25, comment = "per object" }
+"0x0650" = { name = "ObjTargetYLo", size = 25, comment = "per object" }
+"0x069B" = { name = "ObjTimer", size = 25, comment = "per object: animation / sequence counter" }
+"0x071D" = { name = "TmpSlot", size = 1, comment = "scratch object/slot index (also Y saved by Obj_CheckCollision)" }
+"0x0720" = { name = "ResultPercent", size = 3, comment = "hit-rate digits: hundreds ($FF = blank), tens, ones" }

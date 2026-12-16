@@ -132,6 +132,22 @@ class Disasm:
             return None if b is None else self.off(b, target)
         return None
 
+    def dummy_read(self, i):
+        """True if a data flag on byte i is explained by a 6502 dummy read:
+        the byte after an executed one-byte instruction (rts, rti, implied ops,
+        which read the next byte), or the byte just before an executed opcode
+        (rts dummy-reads the pulled address, entry-1)."""
+        c = self.cdl
+        if c[i] & (F_DMA | F_OAM | F_PPU | F_SND):
+            return False
+        prev = c[i - 1] if i > 0 else 0
+        nxt = c[i + 1] if i + 1 < len(c) else 0
+        if prev & F_OP and self.rom[i - 1] in OPS and MODES[OPS[self.rom[i - 1]][1]][0] == 1:
+            return True
+        if nxt & F_OP and not (prev & F_DATA and not prev & F_OP):
+            return True
+        return False
+
     def recent_4107(self, from_off):
         """Bank last stored to $4107 by `lda #n / sta $4107` shortly before from_off."""
         lo = max(from_off - 48, self.bank_of(from_off) * BANK_SIZE)
@@ -250,6 +266,7 @@ class Disasm:
                     # (the 6502 does a dummy read of the byte after a branch or an implied
                     # instruction, so a data flag on the first fallthrough byte means nothing)
                     bad = any((self.cdl[o + k] & (F_DATA | F_DMA | F_OAM)) and not (self.cdl[o + k] & F_OP)
+                              and not self.dummy_read(o + k)
                               for k in range(1 if fallthrough else 0, size)) or self.in_annotated_data(o)
                     if bad:
                         break

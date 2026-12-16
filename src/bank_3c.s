@@ -39,9 +39,9 @@ WritePpuBlock:                     ; 3C:801B
     lda #$00
     sta PPU_MASK
     lda PPU_STATUS
-    lda $89
+    lda VramAddr+1
     sta PPU_ADDR
-    lda $88
+    lda VramAddr
     sta PPU_ADDR
     ldy #$00
 loc_3C_8038:                       ; 3C:8038
@@ -153,17 +153,17 @@ loc_3C_80E7:                       ; 3C:80E7
     lda ScrollYPixel
     clc
     adc SleepFrames
-    sta $039A
+    sta PosBY
     bcs loc_3C_80F6
     cmp #$F0
     bcc loc_3C_810C
 loc_3C_80F6:                       ; 3C:80F6
     clc
     adc #$10
-    sta $039A
+    sta PosBY
     ldy ScrollScreen
     iny
-    sty $0399
+    sty PosBYHi
     jmp loc_3C_8112
 
 
@@ -171,14 +171,14 @@ loc_3C_80F6:                       ; 3C:80F6
     .byte $AD,$A0,$03,$8D,$9A,$03
 loc_3C_810C:                       ; 3C:810C
     lda ScrollScreen
-    sta $0399
+    sta PosBYHi
 loc_3C_8112:                       ; 3C:8112
     lda ScrollXPixel
     sec
     sbc #$08
-    sta $0397
+    sta PosBX
     lda #$00
-    sta $0396
+    sta PosBXHi
     jsr Map_SetRowScreen
     jsr Map_CalcRowVramAddr
     lda ClearPtr+1
@@ -194,14 +194,14 @@ loc_3C_8112:                       ; 3C:8112
     inx
     lda #$00
     sta SleepFrames
-    sta $88
+    sta VramAddr
     jsr Map_GetMetatileTiles
-    lda $0397
+    lda PosBX
     and #$08
     bne Map_BuildRowUpdate_RightTile
 Map_BuildRowUpdate_LeftTile:       ; 3C:814C
     ldy #$00
-    lda $039A
+    lda PosBY
     and #$08
     beq loc_3C_8157
     iny
@@ -211,13 +211,13 @@ loc_3C_8157:                       ; 3C:8157
     sta VramBuf,x
     inx
     inc SleepFrames
-    inc $88
+    inc VramAddr
     lda SleepFrames
     cmp #$22
     beq Map_BuildRowUpdate_Done
 Map_BuildRowUpdate_RightTile:      ; 3C:8167
     ldy #$01
-    lda $039A
+    lda PosBY
     and #$08
     beq loc_3C_8172
     iny
@@ -227,7 +227,7 @@ loc_3C_8172:                       ; 3C:8172
     sta VramBuf,x
     inx
     inc SleepFrames
-    inc $88
+    inc VramAddr
     lda SleepFrames
     cmp #$22
     beq Map_BuildRowUpdate_Done
@@ -236,10 +236,10 @@ loc_3C_8172:                       ; 3C:8172
     clc
     adc #$01
     and #$10
-    sta $85
+    sta MulFactor
     lda MapCursor
     and #$10
-    cmp $85
+    cmp MulFactor
     bne Map_BuildRowUpdate_NextNametable
     inc MapCursor
     jsr Map_GetMetatileTiles
@@ -247,10 +247,10 @@ loc_3C_8172:                       ; 3C:8172
 
 Map_BuildRowUpdate_NextNametable:  ; 3C:81A1
     ldy SleepFrames+1
-    lda $88
+    lda VramAddr
     sta VramBuf,y
     lda #$00
-    sta $88
+    sta VramAddr
     lda BossState,y
     eor #$04
     sta VramBuf,x
@@ -262,7 +262,7 @@ Map_BuildRowUpdate_NextNametable:  ; 3C:81A1
     stx SleepFrames+1
     inx
     lda #$00
-    sta $0397
+    sta PosBX
     lda MapScreenNum
     jsr Map_SetScreen
     jsr Map_GetMetatileTiles
@@ -272,7 +272,7 @@ Map_BuildRowUpdate_Done:           ; 3C:81D1
     jsr Map_UpdateAttribute
     lda #$00
     sta VramBuf,x
-    lda $88
+    lda VramAddr
     ldx SleepFrames+1
     sta VramBuf,x
     lda #$FF
@@ -283,7 +283,7 @@ Map_BuildRowUpdate_Done:           ; 3C:81D1
 ; A = -$0399 (map screen number of the row being built), then falls into
 ; Map_SetScreen.
 Map_SetRowScreen:                  ; 3C:81E6
-    lda $0399
+    lda PosBYHi
     eor #$FF
     clc
     adc #$01
@@ -303,31 +303,31 @@ Map_SetScreen:                     ; 3C:81EE
     lda #$4B
     sta MapScreenPtr
     lda MapScreenLayout
-    sta $038C
+    sta SaveY
     lda #$00
-    sta $038B
-    asl $038C
-    rol $038B
-    asl $038C
-    rol $038B
-    asl $038C
-    rol $038B
-    asl $038C
-    rol $038B
+    sta Math24Hi
+    asl SaveY
+    rol Math24Hi
+    asl SaveY
+    rol Math24Hi
+    asl SaveY
+    rol Math24Hi
+    asl SaveY
+    rol Math24Hi
     sec
     lda MapScreenPtr
-    sbc $038C
+    sbc SaveY
     sta MapScreenPtr
     lda MapScreenPtr+1
-    sbc $038B
+    sbc Math24Hi
     sta MapScreenPtr+1
-    lda $0397
+    lda PosBX
     lsr a
     lsr a
     lsr a
     lsr a
     sta MapCursor
-    lda $039A
+    lda PosBY
     and #$F0
     clc
     adc MapCursor
@@ -368,14 +368,14 @@ Map_GetMetatileTiles:              ; 3C:824F
 Map_CalcRowVramAddr:               ; 3C:826C
     lda #$00
     sta ClearPtr+1
-    lda $039A
+    lda PosBY
     and #$F8
     asl a
     rol ClearPtr+1
     asl a
     rol ClearPtr+1
     sta ClearPtr
-    lda $0397
+    lda PosBX
     lsr a
     lsr a
     lsr a
@@ -401,7 +401,7 @@ loc_3C_82A5:                       ; 3C:82A5
     lda ClearPtr+1
     ora #$20
     sta ClearPtr+1
-    lda $0399
+    lda PosBYHi
     and #$01
     beq loc_3C_82B8
     lda ClearPtr+1
@@ -412,8 +412,8 @@ loc_3C_82B8:                       ; 3C:82B8
 
 
 ; Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit
-; field of the attribute shadow byte for MapCursor: AttrShadow0 for even map
-; screens, AttrShadow1 for odd ones.  The NMI streams the shadows to the PPU.
+; field of the attribute shadow byte for MapCursor: AttrBuf0 for even map
+; screens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU.
 ; Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits).
 Map_UpdateAttribute:               ; 3C:82B9
     lda MapScreenNum
@@ -489,57 +489,57 @@ loc_3C_832D:                       ; 3C:832D
 ; A.  Perhaps a leftover ground-collision lookup.
 Map_GetMetatileAtObject:           ; 3C:8336
     lda ObjXLo,x                    ; [static]
-    sta $0397                       ; [static]
+    sta PosBX                       ; [static]
     lda ObjXHi,x                    ; [static]
-    sta $0396                       ; [static]
+    sta PosBXHi                     ; [static]
     lda ObjYLo,x                    ; [static]
     clc                             ; [static]
     adc #$04                        ; [static]
-    sta $039A                       ; [static]
+    sta PosBY                       ; [static]
     lda ObjYHi,x                    ; [static]
-    sta $0399                       ; [static]
-    lda $0399                       ; [static]
+    sta PosBYHi                     ; [static]
+    lda PosBYHi                     ; [static]
     sta $CE                         ; [static]
     tay                             ; [static]
     lda StageScreenTable,y          ; [static]
-    sta $E2                         ; [static]
+    sta PrintCount                  ; [static]
     clc                             ; [static]
     adc #$85                        ; [static]
-    sta $DE                         ; [static]
+    sta PrintSrc+1                  ; [static]
     lda #$4B                        ; [static]
-    sta $DD                         ; [static]
-    lda $E2                         ; [static]
-    sta $038C                       ; [static]
+    sta PrintSrc                    ; [static]
+    lda PrintCount                  ; [static]
+    sta SaveY                       ; [static]
     lda #$00                        ; [static]
-    sta $038B                       ; [static]
-    asl $038C                       ; [static]
-    rol $038B                       ; [static]
-    asl $038C                       ; [static]
-    rol $038B                       ; [static]
-    asl $038C                       ; [static]
-    rol $038B                       ; [static]
-    asl $038C                       ; [static]
-    rol $038B                       ; [static]
+    sta Math24Hi                    ; [static]
+    asl SaveY                       ; [static]
+    rol Math24Hi                    ; [static]
+    asl SaveY                       ; [static]
+    rol Math24Hi                    ; [static]
+    asl SaveY                       ; [static]
+    rol Math24Hi                    ; [static]
+    asl SaveY                       ; [static]
+    rol Math24Hi                    ; [static]
     sec                             ; [static]
-    lda $DD                         ; [static]
-    sbc $038C                       ; [static]
-    sta $DD                         ; [static]
-    lda $DE                         ; [static]
-    sbc $038B                       ; [static]
-    sta $DE                         ; [static]
-    lda $0397                       ; [static]
+    lda PrintSrc                    ; [static]
+    sbc SaveY                       ; [static]
+    sta PrintSrc                    ; [static]
+    lda PrintSrc+1                  ; [static]
+    sbc Math24Hi                    ; [static]
+    sta PrintSrc+1                  ; [static]
+    lda PosBX                       ; [static]
     lsr a                           ; [static]
     lsr a                           ; [static]
     lsr a                           ; [static]
     lsr a                           ; [static]
     sta $E1                         ; [static]
-    lda $039A                       ; [static]
+    lda PosBY                       ; [static]
     and #$F0                        ; [static]
     clc                             ; [static]
     adc $E1                         ; [static]
     sta $03AC                       ; [static]
     tay                             ; [static]
-    lda ($DD),y                     ; [static]
+    lda (PrintSrc),y                ; [static]
     rts                             ; [static]
 
 
@@ -555,7 +555,7 @@ Unused_StepByDirection:            ; 3C:83AE
     lda SleepFrames                 ; [static]
     and #$F8                        ; [static]
     sta SleepFrames                 ; [static]
-    lda $89                         ; [static]
+    lda VramAddr+1                  ; [static]
     and #$0F                        ; [static]
     cmp #$01                        ; [static]
     bne loc_3C_83C5                 ; [static]
@@ -1170,20 +1170,20 @@ MetatilePalettes:                  ; 3C:9EDB
 ; channel ($400C-$400F = 0,0,0,$FF, 3D:A0D0).  The body runs on into bank $3D at $A000.
 Sound_Init:                        ; 3C:9FDB
     lda #$4C
-    sta $75
+    sta SndActivePtr
     lda #$07
-    sta $76
+    sta SndActivePtr+1
     lda #$52
-    sta $77
+    sta SndStatePtr
     lda #$07
-    sta $78
-    lda dat_A417
-    sta $79
-    lda dat_A418
-    sta $7A
+    sta SndStatePtr+1
+    lda SoundStreamPtrAddr
+    sta SndStreamPtrs
+    lda SoundStreamPtrAddr+1
+    sta SndStreamPtrs+1
     lda #$00
-    sta $7B
+    sta SndApuPtr
     lda #$40
-    sta $7C
+    sta SndApuPtr+1
     ldy #$00
     .byte $A9

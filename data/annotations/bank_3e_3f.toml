@@ -712,7 +712,7 @@ comment = "Explode at once (frames $80..$83, sound $13) and end, without points.
 addr = "3F:EC58"
 name = "EnemyTaskMain"
 type = "loc"
-comment = "Count the enemy (EnemiesSpawned, EnemiesSpawnedTotal), mark the object in\nuse + visible and jump through EnemyTypeHandlers[ObjType]."
+comment = "Count the enemy (StageEnemies, TotalEnemies), mark the object in\nuse + visible and jump through EnemyTypeHandlers[ObjType]."
 
 [[label]]
 addr = "3F:EDEB"
@@ -888,7 +888,7 @@ per_line = 4
 addr = "3F:F369"
 name = "EnemyMovePath"
 type = "sub"
-comment = "Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints\n(4 bytes each, $FF = end).  ObjTargetX/Y = current waypoint, ObjPathIndex\n= offset in the path; the direction turns one step per pass towards the\nwaypoint (a reversal plays a loop animation)."
+comment = "Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints\n(4 bytes each, $FF = end).  ObjTargetXLo/Y = current waypoint, ObjPathIndex\n= offset in the path; the direction turns one step per pass towards the\nwaypoint (a reversal plays a loop animation)."
 
 [[label]]
 addr = "3F:F4CA"
@@ -930,7 +930,7 @@ comment = "Test enemy X against the player and the side fighters (3D:A8B7), skip
 addr = "3F:F635"
 name = "EnemyDestroyed"
 type = "loc"
-comment = "Enemy X shot down (never returns: ends the task).  Counts the kill\n(KillsSinceItem, EnemiesKilled, EnemiesKilledTotal, the 5 decimal\nShotDownDigits), sets the exploding flag, explosion animation by size\n(small < $20, medium < $30, big), then points: formation member +10 and,\nfor the last of the formation, its POW item; other small planes +5 (in\nscore units; probably 100 and 50 points, see PointsTable); medium/big\nEnemyAwardPoints."
+comment = "Enemy X shot down (never returns: ends the task).  Counts the kill\n(KillsSinceItem, StageKills, TotalKills, the 5 decimal\nShotDownDigits), sets the exploding flag, explosion animation by size\n(small < $20, medium < $30, big), then points: formation member +10 and,\nfor the last of the formation, its POW item; other small planes +5 (in\nscore units; probably 100 and 50 points, see PointsTable); medium/big\nEnemyAwardPoints."
 
 [[label]]
 addr = "3F:F6B9"
@@ -3831,47 +3831,17 @@ per_line = 4
 "0xD4" = { name = "StageScriptPtr", size = 2, comment = "next entry of the stage's enemy spawn script" }
 "0xD6" = { name = "ResultDigits", size = 4, comment = "results screen: digits being shown" }
 "0xDB" = { name = "AutoFireTimer", comment = "passes since the last shot while B is held" }
-"0x0388" = { name = "PlayerButtonLatch", comment = "bit 0: A held last pass (loop trigger), bit 4: B held (auto-fire)" }
-"0x03AF" = { name = "SpriteList", size = 120, comment = "SpriteTask: up to 29 x (screen Y, frame, palette, screen X), $FF terminated" }
-"0x0431" = { name = "LivesTens" }
-"0x0432" = { name = "LivesOnes", comment = "lives left (decimal digits with LivesTens)" }
 "0x0433" = { name = "StagesLeftTens", comment = "READY screen \"LAST nn STAGE\"" }
 "0x0434" = { name = "StagesLeftOnes" }
 "0x0435" = { name = "CheckpointPos", comment = "ScrollScreen to restart from after a death" }
-"0x0436" = { name = "Loops", comment = "loop-the-loops left (3 per life)" }
 "0x0437" = { name = "StageState", comment = "0 = fresh start (carrier take-off), +1 per death, $FF = stage cleared (uncertain)" }
 "0x0438" = { name = "StagesCleared", comment = "number of stages done (32 - stage index - 1)" }
-"0x0439" = { name = "EnemiesSpawned", size = 2, comment = "this stage, for the hit rate" }
-"0x043B" = { name = "EnemiesKilled", size = 2, comment = "this stage, for the hit rate" }
-"0x043D" = { name = "EnemiesSpawnedTotal", size = 2 }
-"0x043F" = { name = "EnemiesKilledTotal", size = 2 }
-"0x0441" = { name = "ShotDownDigits", size = 5, comment = "enemies shot down, 5 decimal digits (\"SHOOTING DOWN\")" }
 "0x0446" = { name = "BonusItemCount", comment = "bonus items started (first after 200 kills, then every 150)" }
 "0x0447" = { name = "KillsSinceItem" }
 "0x048C" = { name = "PlayerDead", comment = "$FF when the player's explosion is over" }
 "0x048D" = { name = "PlayerPrevDir", comment = "previous player direction (written only)" }
-"0x048E" = { name = "ObjFlags", size = 25, comment = "per object: $80 visible, $40 taking off/rammed, $20 exploding, $10 loop/leaving/formation, $08 in use, $04, $02, $01 hit" }
-"0x04A7" = { name = "ObjScreenY", size = 25 }
-"0x04C0" = { name = "ObjScreenX", size = 25 }
-"0x04D9" = { name = "ObjFrame", size = 25, comment = "metasprite number (MetaspriteTable)" }
-"0x04F2" = { name = "ObjPalette", size = 25, comment = "SprPaletteTable index 0..4" }
-"0x050B" = { name = "ObjDir", size = 25, comment = "direction 0..$0F (0 up, 4 right, 8 down, $0C left)" }
-"0x0524" = { name = "ObjYHi", size = 25, comment = "world Y page (0/1, 240 lines each)" }
-"0x053D" = { name = "ObjYLo", size = 25 }
-"0x0556" = { name = "ObjYFrac", size = 25 }
-"0x056F" = { name = "ObjXHi", size = 25, comment = "world X bit 8" }
-"0x0588" = { name = "ObjXLo", size = 25 }
-"0x05A1" = { name = "ObjXFrac", size = 25 }
-"0x05BA" = { name = "ObjSpeed", size = 25 }
-"0x05D3" = { name = "ObjType", size = 25, comment = "enemy type $00..$30 ($FF boss)" }
-"0x05EC" = { name = "ObjVar", size = 25, comment = "enemy: curve index / animation base" }
-"0x0605" = { name = "ObjTargetXHi", size = 25 }
-"0x061E" = { name = "ObjTargetXLo", size = 25 }
-"0x0637" = { name = "ObjTargetYHi", size = 25 }
-"0x0650" = { name = "ObjTargetYLo", size = 25 }
 "0x0669" = { name = "ObjTurn", size = 25, comment = "enemy: turn counter / wanted direction" }
 "0x0682" = { name = "ObjPathIndex", size = 25, comment = "enemy: offset in its waypoint path" }
-"0x069B" = { name = "ObjTimer", size = 25, comment = "animation / sequence counter" }
 "0x06B4" = { name = "ObjCurveParam", size = 25 }
 "0x06CD" = { name = "SpawnQueue", size = 60, comment = "12 x (enemy type or $FF, countdown, interval, per wave, total left)" }
 "0x0709" = { name = "StageTimerSel" }
@@ -3884,10 +3854,8 @@ per_line = 4
 "0x0719" = { name = "ShotsToFire" }
 "0x071A" = { name = "ShotSlot" }
 "0x071B" = { name = "WaveCount" }
-"0x071D" = { name = "TmpSlot", comment = "scratch object/slot index" }
 "0x071E" = { name = "TmpIndex", comment = "scratch index" }
 "0x071F" = { name = "SpawnVariant", comment = "incremented per spawn, selects start positions" }
-"0x0720" = { name = "ResultPercent", size = 3, comment = "hit rate digits ($FF = blank)" }
 "0x0783" = { name = "DemoInputTimer" }
 "0x0784" = { name = "DemoInputIndex" }
 "0x0785" = { name = "ControlInput", comment = "buttons of the active player (or the demo)" }

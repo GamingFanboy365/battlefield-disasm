@@ -56,7 +56,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3C:8246` | `Map_ReadMetatile` | MapMetatile = A = (MapScreenPtr)[MapCursor]. |
 | `3C:824F` | `Map_GetMetatileTiles` | ClearPtr = MetatileTiles + MapMetatile*4 (the metatile's 4 tile numbers: top-left, top-right, bottom-left, bottom-right). |
 | `3C:826C` | `Map_CalcRowVramAddr` | ClearPtr = nametable address of the row being built: $2000 + (Y/8)*32 + X/8 from $039A/$0397, + $0800 (lower nametable pair) when the row's screen $0399 is odd. |
-| `3C:82B9` | `Map_UpdateAttribute` | Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit field of the attribute shadow byte for MapCursor: AttrShadow0 for even map screens, AttrShadow1 for odd ones.  The NMI streams the shadows to the PPU. Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits). |
+| `3C:82B9` | `Map_UpdateAttribute` | Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit field of the attribute shadow byte for MapCursor: AttrBuf0 for even map screens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU. Scratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits). |
 | `3C:8336` | `Map_GetMetatileAtObject` | UNUSED (no caller anywhere): look up the map metatile under object X, using the object position tables $0588/$056F (X), $053D (Y, +4) and $0524 (screen).  Same arithmetic as Map_SetScreen but with its own zero-page pointer ($DD/$DE) and $03AC as the metatile index; returns the metatile in A.  Perhaps a leftover ground-collision lookup. |
 | `3C:83AE` | `Unused_StepByDirection` | UNUSED (no caller): round $86/$87 down to a multiple of 8, then move them by 8 pixels according to a joypad-style direction in the low nibble of $89 (1 R, 2 L, 4 D, 8 U and diagonals).  Probably a debug / editor cursor leftover.  Broken: direction 1 jumps to $0004 (zero page) instead of $8431, and some diagonal cases move the wrong way. |
 | `3C:844B` | `StageScreenTable` | Map screen sequence: layout number (MapScreen00..16) of each map screen, indexed by map screen number (-ScrollScreen).  8 screens per stage, one line per stage, 32 stages.  Every stage starts with layout 0 then 1 (open sea); every 4th stage is open sea only.  All 23 layouts are used. |
@@ -69,9 +69,131 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 
 | Address | Name | Description |
 |---|---|---|
+| `3D:A001` | `SoundInit_Cont` | Second half of SoundInit (3C:9FDB), which falls through from the end of bank $3C into this bank ($9FFF/$A000 = lda #$00).  Marks the 6 sound channels inactive, clears byte 0 of every channel record, silences pulse 1/2 and triangle ($70 to $4000/$4004/$4008), clears the request bits, frees every channel (SoundChanId = $FF), clears the stream pointers and mutes the noise channel. |
+| `3D:A050` | `Sound_ClearRequests` | Clear the 40 sound request bits (SoundRequests, 5 bytes). |
+| `3D:A05B` | `Sound_FindPlaying` | Is sound A playing?  Out: C = 1 and Y = channel (0-5) if a channel is playing sound A, C = 0 otherwise. |
+| `3D:A06B` | `Sound_Play` | Request sound A (0-$16): sets bit A of SoundRequests.  The NMI (Sound_Update) starts it on a free channel at the next frame.  A request for a sound that is already playing is ignored.  Destroys Y, ClearPtr and SleepFrames+1. |
+| `3D:A08C` | `BitMasks` | 1 << n, n = 0..7 |
+| `3D:A094` | `Sound_Stop` | Stop sound A if it is playing: restores the channel's hardware type from SoundChannelType and points its stream at $A73B.  NOTE: $A73B is inside the code of CalcPercent (the operand of a bne), not sound data; the first event there is a silent note (period 0) held for $A9 frames, after which the driver keeps reading code bytes as notes (seen in the recorded play up to ~$A774).  Probably a stale pointer from an earlier build.  Used for the take-off engine sound ($0A) and at the title (A = 0). |
+| `3D:A0D0` | `Sound_MuteNoise` | Silence the noise channel: $400C = 0, $400D = 0, $400E = 0, $400F = $FF. |
+| `3D:A0EA` | `Sound_Update` | Sound driver, called once per frame from the NMI. 1. Shifts the 40 request bits out of a copy of SoundRequests (SndHwBusy..    SndChan used as a 5-byte shift register); for every requested sound that    is not already playing, takes a free channel (SoundChanId = $FF), sets it    active, triggers the matching ADPCM sample (3F:FF74, A = id*2) and loads    the channel's stream pointer from SoundStreams.  Then clears the requests. 2. Hardware arbitration (Sound_UpdateHw): channels are visited in sound id    order (lower id = higher priority); a channel whose record type is 1-4    (pulse 1, pulse 2, triangle, noise) claims that APU channel if no higher    priority sound holds it, marks the record type +4 (= uploaded) and copies    record bytes 1-4 to $4000+4*(type-1). 3. Steps every active channel's stream (Sound_StepChannels), unless    Paused, TitleActive or DemoMode is set. Channel record (SoundChanState + 8*channel):   +0 type (0 = needs header, 1-4 = APU channel, +4 once uploaded)   +1 $4000 (duty/volume)  +2 $4001 (sweep)  +3 $4002 (period lo)   +4 $4003 (period hi/length)  +5/+6 stream pointer  +7 frames left of the   current note. |
+| `3D:A13C` | `Sound_Update_Steal` | No free channel: take the first channel playing a sound with a higher id than the new one, if that id is >= $0E (never happens in recorded play). |
+| `3D:A192` | `Sound_UpdateHw` | Hardware arbitration: SndHwBusy[0..3] = APU channel taken this frame, SndId walks the sound ids 0..$16, SndChanIdx the 6 channels. |
+| `3D:A21F` | `Sound_StepChannels` | Advance the stream of each active channel by one frame. |
+| `3D:A261` | `Sound_NextEvent` | Read the next stream event of channel SndChan:   $F0-$FF command (SoundCmdTable)   $C0-$EF rest/hold: keep the period, next byte = duration   $00-$BF note: high nibble = NotePeriods index, low nibble = right shift           (octave); next byte = duration in frames.  On the noise channel           the byte is written to $400E as is. A new note sets the record type back to 1-4 so it is uploaded again. |
+| `3D:A2F8` | `SoundCmdTable` | Stream commands $F0-$FF (indexed by the low nibble). |
+| `3D:A318` | `Sound_CmdLoop` | $F0: restart the stream from its header (looping sound). |
+| `3D:A324` | `Sound_CmdEnd` | $F2/$F3/$F5/$F7-$FF ($FF in the data): end the sound and free the channel. |
+| `3D:A338` | `Sound_CmdDuty` | $F1 xx: record+1 = (record+1 & $3F) \| xx (set the duty bits). |
+| `3D:A350` | `Sound_CmdVolume` | $F6 xx: record+1 = xx ($4000 value). |
+| `3D:A360` | `Sound_CmdSweep` | $F4 xx: record+2 = xx ($4001 sweep). |
+| `3D:A370` | `Sound_ReadByte` | Return the next byte of channel SndChan's stream (record offset SndRecOfs) in A and advance the pointer. |
+| `3D:A395` | `Sound_LoadHeader` | Start channel SndChan from the beginning of its stream: pointer from SoundStreamPtr[SndChan], then the 4-byte header: type (1-4), $4000, $4001, $4003 values.  Returns the type in A. |
+| `3D:A3E8` | `SoundChannelType` | Per sound id 0-$16: APU channel type (1 = pulse 1, 2 = pulse 2, 3 = triangle, 4 = noise); only used by Sound_Stop. |
+| `3D:A3FF` | `NotePeriods` | 12 note periods (one octave from about A2), big-endian: hi, lo. Shifted right by the note's low nibble for higher octaves. |
+| `3D:A417` | `SoundStreamPtrAddr` | Address of SoundStreamPtr ($0735), loaded into SndStreamPtrs by SoundInit. |
+| `3D:A419` | `SoundStreams` | Stream of each sound id 0-$16.  A stream is a 4-byte header (type, $4000, $4001, $4003) followed by events (see Sound_NextEvent). Sounds 0/1/2 are a silent note on pulse 1/pulse 2/triangle (used to mute the channels when pausing).  Sounds 4, 6, $0C and $0D do not start with a valid header (their first byte is $43/$33/$43/$71), so the driver uses note bytes as the header; they look like headerless streams (data bug?). Sound $12 has no terminator and runs into sound $13's data. |
+| `3D:A594` | `LoadStagePalette` | Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20, i.e. in the last 4 of the 32 stages (not reached in the recorded play). |
+| `3D:A5B0` | `LoadPalette` | Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte also goes to BackdropColor.  Turns NMIs and rendering off while writing. |
+| `3D:A5E6` | `StagePaletteAlt` | Palette of the last 4 stages (ScrollScreen $20-$01). |
+| `3D:A606` | `Inc16_ClearPtr` | Unused maths helpers ($A606-$A689, nothing calls them). ClearPtr += 1. |
+| `3D:A60E` | `Inc16_VramAddr` | Unused.  VramAddr += 1. |
+| `3D:A616` | `Double16_ClearPtr` | Unused.  ClearPtr *= 2. |
+| `3D:A624` | `Add16_ClearPtr` | Unused.  ClearPtr += VramAddr. |
+| `3D:A632` | `Sub16_ClearPtr` | Unused.  ClearPtr -= VramAddr (with a buggy borrow: the high byte is decremented AND the second sbc starts with sec). |
+| `3D:A645` | `AddDecimal2` | Unused.  Two decimal digits (one per byte): ClearPtr/ClearPtr+1 += VramAddr/VramAddr+1, carry out of the top digit into Math24Hi. |
+| `3D:A66C` | `IncDecimal3` | Unused.  Increment the 3-digit decimal number ClearPtr (ones), ClearPtr+1 (tens), Math24Hi (hundreds). |
+| `3D:A68A` | `Math_Divide` | 24-bit / 16-bit division by repeated subtraction. In:  Math24Hi:ClearPtr+1:ClearPtr = dividend, VramAddr = divisor. Out: SleepFrames = quotient (8 bits). |
+| `3D:A6AB` | `Math_Multiply` | 24-bit x 8-bit multiplication. In:  Math24Hi:ClearPtr+1:ClearPtr = multiplicand, MulFactor = multiplier. Out: Math24Hi:ClearPtr+1:ClearPtr = product.  MulFactor ends up 0. |
+| `3D:A6E9` | `CalcKillPercent` | Shot-down percentage for the game-over screen: 100 * TotalKills / TotalEnemies (0 if no enemy appeared), as three decimal digits: Math24Hi = hundreds, ClearPtr+1 = tens, ClearPtr = ones. |
+| `3D:A704` | `CalcStageKillPercent` | Unused.  Same as CalcKillPercent for the current stage (StageKills / StageEnemies). |
+| `3D:A71C` | `CalcPercent` | 100 * (PosBXHi:PosBX) / (PosAXHi:PosAX) in decimal digits.  The 10 bytes at $A73C (divisor 0 -> result 0: lda #0 / sta ClearPtr+1 / sta ClearPtr / sta Math24Hi / rts) are left as .byte because the sound driver reads them as note data (see Sound_Stop). |
+| `3D:A774` | `HideScreenAndYield` | Unused.  Turn background and sprites off (PpuMaskShadow) and TaskYield. |
+| `3D:A77D` | `ShowScreen` | Unused.  Turn background and sprites on (PpuMaskShadow). |
+| `3D:A784` | `MovePoint8Way` | Unused.  Move the point SleepFrames/SleepFrames+1 by BoxTemp in direction A (0-6; 7 falls through to the case-6 tail) and clamp it to 3..$FA / 3..$EA.  Out: C = 1 if it hit the edge. |
+| `3D:A829` | `Obj_IsNearPlayer` | C = 1 if object X is within -$50..+$4F horizontally and -$20..+$1F vertically of the player (object 0).  Loads PosA = object X, PosB = player. |
+| `3D:A84A` | `Pos_IsWithin6` | C = 1 if PosB is within 6 pixels of PosA (both axes); continues into Pos_IsWithinRange. |
+| `3D:A856` | `Pos_IsWithinRange` | C = 1 if PosA - PosB lies inside the box set in BoxTemp: +0 = positive X limit, +1 = negative X limit (as $100-n), +2/+3 the same for Y.  Corrects dY by 16 when the two Y values are on different 240-line pages. PosB is replaced by the difference. |
+| `3D:A8B7` | `Obj_CheckCollision` | Hit-box test between object X and object Y using their screen positions (ObjScreenX/Y) and the hit boxes of their sprites (Obj_GetHitbox). Out: C = 1 if the boxes overlap.  X and Y preserved (Y via TmpSlot). |
+| `3D:A982` | `Obj_GetHitbox` | ClearPtr = Hitboxes entry for sprite id A: 0->0, 1->1, 8->2, 9..$0F->3..9, 7->$0A, $10-$5F->$0B, other <$72->$0C, $72-$78->$0D, $79-$8D->$0E, $8E->$0F, $8F+->$10. |
+| `3D:AA26` | `Hitboxes` | 17 hit boxes: left, right, up, down extent from the sprite position. |
+| `3D:AA6A` | `Score_AddSmall` | Score_Add with zero thousands / ten-thousands. |
+| `3D:AA70` | `Score_Add` | Add to the score (one decimal digit per byte): ClearPtr = tens, ClearPtr+1 = hundreds, VramAddr = thousands, VramAddr+1 = ten-thousands. Updates the score sprites, gives an extra life at 20,000 and then every 80,000 (ExtraLifeNext), and copies the score to HiScore when it is beaten. X and Y preserved. |
+| `3D:AB64` | `Player_AddLife` | One more life (LivesTens, two decimal digits, capped at 99) and play sounds $10 and $11. |
+| `3D:AB8F` | `Hud_DrawScore` | Copy the score digits to the current player's save area (P1Save/P2Save) and rebuild the 6 score sprites at OamBuf+$0C from ScoreSpritesP1/P2. Does nothing on the title screen (TitleActive = $FF). |
+| `3D:ABEF` | `ScoreSpritesP1` | Sprite template of the 1P score (Y, tile, attr, X) x 6, X = $20-$48. |
+| `3D:AC07` | `ScoreSpritesP2` | Sprite template of the 2P score, X = $B0-$D8. |
+| `3D:AC1F` | `Pos_GetDirection` | Direction from PosA to PosB as 0-15 (0 = up, clockwise).  Works out the quadrant, scales \|dx\|,\|dy\| below 16 and looks the angle up in AtanTable. Clobbers PosB.  Y preserved. |
+| `3D:ACE2` | `Pos_SwapDeltaXY` | Exchange PosBXHi:PosBX and PosBYHi:PosBY. |
+| `3D:AD03` | `Pos_NormalizeHi` | Effectively a no-op: if PosBXHi + PosAXHi = 7 (or the Y pair), sets one of them to $FF.  The hi bytes are 0/1 here, so the sum is never 7 and the inner code is [static]; probably left over from another coordinate format. |
+| `3D:AD46` | `Pos_MoveDir` | Move PosB by MulFactor/256 pixels in direction SleepFrames (0-15), using the unit vectors in DirVectors.  Y wraps at 240 lines.  Y preserved. |
+| `3D:ADAB` | `Pos_ScaleVector` | Next DirVectors word (at Y) times MulFactor; returns the integer part in A, sign in Math24Hi, C = 0. |
+| `3D:ADD0` | `Obj_CalcVelocity` | In: A = speed, X = object.  Velocity of the object for this frame: DirSteps[ObjDir,x] added A times, giving PosBY/PosBYFrac (dy) and PosBX/PosBXFrac (dx) as signed 16.8 values. |
+| `3D:ADDF` | `Obj_CalcVelocity_Dir` | Entry with the direction in A (used by Obj_MoveBackward). |
+| `3D:AE84` | `Obj_MoveBackward` | Unused.  Like Obj_Move but in the opposite direction (ObjDir + 8). |
+| `3D:AE9E` | `Obj_Move` | In: A = speed, X = object.  Move the object one frame along ObjDir (Obj_CalcVelocity), with the Y axis wrapping every 240 lines.  Y preserved. |
+| `3D:AF06` | `Obj_LoadPosAFrac` | Unused entry: Obj_LoadPosA including the fractions (PosAXFrac/PosAYFrac). |
+| `3D:AF12` | `Obj_LoadPosA` | PosA = position of object X (integer parts). |
+| `3D:AF2F` | `Obj_LoadPosBFrac` | Unused entry: Obj_LoadPosB including the fractions. |
+| `3D:AF3B` | `Obj_LoadPosB` | PosB = position of object Y (integer parts). |
+| `3D:AF58` | `Obj_LoadTargetB` | PosB = the target point of object X (ObjTargetXLo/ObjTargetYLo). |
+| `3D:AF75` | `Pos_Delta` | PosB = PosA - PosB (both axes, integer parts). |
+| `3D:AF7B` | `Pos_DeltaFrac` | Unused.  Pos_Delta including the fractions. |
+| `3D:AF81` | `Pos_DeltaX` | PosBX = PosAX - PosBX.  Enters with sec / bcs to skip the fraction; the unused entry at $AF84 subtracts the fractions too. |
+| `3D:AF84` | `Pos_DeltaXFrac` | Unused entry: Pos_DeltaX including the fraction (PosBXFrac = PosAXFrac - PosBXFrac). |
+| `3D:AF9E` | `Pos_DeltaY` | PosBY = PosAY - PosBY (same trick; $AFA1 is the fraction entry). |
+| `3D:AFA1` | `Pos_DeltaYFrac` | Unused entry: Pos_DeltaY including the fraction. |
+| `3D:AFBB` | `Pos_SetScreenOriginFrac` | Unused entry: also clears the PosB fractions. |
+| `3D:AFC5` | `Pos_SetScreenOrigin` | PosB = ($080, $070), the world position of the top-left screen corner. |
+| `3D:AFDE` | `Obj_StorePosB` | Unused.  Position of object X = PosB. |
+| `3D:AFFB` | `Obj_CopyPos` | Unused.  Copy the position (with fractions) of object X to object Y. |
+| `3D:B024` | `Obj_DeltaPos` | Unused.  PosB = position of object X - position of object Y. |
+| `3D:B02D` | `Obj_UpdateScreenPos` | ObjScreenX/ObjScreenY of object X = world position - ($080, $070) (Y minus 16 more on the second 240-line page). |
+| `3D:B051` | `AtanTable` | 16 x 16 table, index dy*16 + dx (both 0-15, absolute): angle within a quadrant in 1/16 turns (0-4). |
+| `3D:B151` | `DirSteps` | Per direction 0-15 (0 = up, clockwise): dy, dx as signed 8.8 words; length $39/256 vertically, $40/256 horizontally.  Used by Obj_CalcVelocity (multiplied by the speed). |
+| `3D:B191` | `DirVectors` | Per direction 0-15: dx, dy unit vectors as signed 8.8 words (Pos_MoveDir). |
+| `3D:B1D1` | `Obj_UpdateVisibility` | From the world position of object X: inside the screen (X $080-$180, Y $070-$170) -> set ObjFlags bit 7; in a 64-pixel margin around it -> clear bit 7; further away -> ObjFlags = 0 (object removed). |
+| `3D:B225` | `Obj_IsHit` | A = ObjFlags bit 0 of object X (set when the object has been hit). |
+| `3D:B22B` | `Task_PlayerShots` | Task $1A: player shots (objects $0B-$0D).  Each frame moves every active shot (PlayerShot_Update), runs its explosion animation (ObjFlags bit 5) or removes it.  On the title screen (TitleActive = $FF) it only shows object $0B as sprite 1 and idles. |
+| `3D:B260` | `PlayerShot_Update` | Move shot X (speed $34 along ObjDir) and test it against the enemies (objects $0E-$18) unless $078C is set.  Enemies with ObjType < $20 die at once (ObjFlags bit 0); tougher ones count hits in ObjVar and die after 5 (< $30) or 10 hits; $FF (boss) needs BossHits[progress] hits. A shot that hit a tough enemy explodes (bit 5). Out: C = 1 to remove the shot (off-screen or used up). |
+| `3D:B332` | `BossHits` | Hits needed by an ObjType $FF enemy, indexed by (-ScrollScreen) / 64 (one entry per 8 stages). |
+| `3D:B336` | `PlayerShot_Explode` | Explosion of a shot: sprite $80/$81 for 4 frames, then removed. |
+| `3D:B35F` | `Task_EnemyShots` | Task $1C: enemy shots (objects 3-$0A, sprite 7): moves them and removes the ones that left the screen or hit the player. |
+| `3D:B389` | `EnemyShot_Update` | Move enemy shot X (speed $13) and test it against the player (object 0) and the escort planes (objects 1-2, only with ObjFlags bit 3 and not bit 2); a target with ObjFlags bit 4 (invulnerable, e.g. rolling) is skipped. A hit sets the target's ObjFlags bit 0.  Out: C = 1 to remove the shot. |
+| `3D:B3DE` | `Task_BonusPlane` | Task $1E: bonus target (object $18), started by 3E:DA08 after 200 kills (then every 150, BonusKillCount); never reached in the recorded play. Appears at BonusPlaneStart[$071F & 1], damages the player on contact; once shot it turns into an item (sprite $79) that gives the player sound $0F and 3F:F7DA(9) when collected.  Ends with TaskExit. |
+| `3D:B4AD` | `BonusPlaneStart` | Start position: X hi, X, Y hi, Y (two choices). |
+| `3D:B4B5` | `Task_Title` | Task 2: title screen.  Clears the screen, draws it (Title_Draw), puts the menu cursor (object $0B) up and starts Task_PlayerShots (which holds it). The menu has been patched out: Title_Loop stores Start into JoyHeld and turns rendering off every frame, then jumps past the Select handling (Title_Menu), so the game starts at once with menu entry 0 (1 player). Ends by starting Task_Game (task 4) and TaskExit. |
+| `3D:B52A` | `Title_Menu` | Unreachable (skipped by the jmp above).  Select cycles TitleCursor through 0 = 1 player, 1 = 2 players, 2 = continue (only if ContinueAvailable; sets ContinueSelected), moving the cursor sprite to Y = $7F/$8F/$9F. |
+| `3D:B586` | `Title_SelectRepeat` | Unreachable: auto-repeat of Select every $14 frames. |
+| `3D:B5AC` | `Title_Blink` | Every 4th frame invert 5 attribute bytes ($032A-$032E) to blink a line. |
+| `3D:B5E7` | `UnusedB5E7` | Unused: 4 bytes, then an exact copy of StagePalette + StagePaletteAlt. |
+| `3D:B62B` | `Task_Game` | Task 4: one game.  Unless continuing, clears the game state and starts at scroll page 1; initialises sound, shows the HUD, 8 lives, clears the scores.  1 player (or demo): plays lives with 3E:D598 until LivesTens runs out (the demo stops after one), then Game_Over.  The 2-player alternation (Game_TwoPlayers) is never reached because the title menu is disabled. Ends by starting Task_Title again and TaskExit. |
+| `3D:B6AA` | `Game_TwoPlayers` | 2-player game: the players take turns, swapping their state with SwapToPlayer2 / SwapToPlayer1 (all [static]). |
+| `3D:B78A` | `ClearScores` | Zero Score and the score digits of both save areas. |
+| `3D:B7A5` | `ClearSprites` | With NMI off: fill OamBuf and SpriteList with $FF (all sprites hidden). |
+| `3D:B7D4` | `ClearNametables` | Fill the 30 tile rows of nametables $2000 and $2800 with tile $FF (BlankRow via 3C:801B); the attribute tables are left alone. |
+| `3D:B82D` | `BlankRow` | 32 x tile $FF |
+| `3D:B84D` | `ClearGameState` | Zero $0427-$078E (player state, save areas, objects, sound, ...). |
+| `3D:B87A` | `Title_Draw` | Title screen: TitlePalette, attributes (TitleAttrs to AttrBuf0 and $23C0), 1UP/HI-SCORE labels with the 1P score (P1Save) and HiScore, 2UP + 2P score in a 2-player game, graphics upload (3F:FE2A), then the menu lines. All the title strings (TitleText*) are blank ($FF tiles) in this ROM. The 2-player part at $B913-$B940 (2UP label at $2059, P2Save score at $2077) is left as .byte: never executed, and the CDL shows data reads there. |
+| `3D:B9DC` | `TitleAttrs` | 64 attribute bytes for $23C0 (also copied to AttrBuf0). |
+| `3D:BA1C` | `TitleText1UP` | Title strings, all blank ($FF) in this ROM: 3 chars at $2045 ("1UP"), 3 at $2059 ("2UP"), 8 at $204C ("HI-SCORE"), 1 at $2100, menu lines 9 at $220B, 9 at $224B, 8 at $228B (continue, only if ContinueAvailable), 13 at $2309. |
+| `3D:BA52` | `ResetVramBuf` | Empty VramBuf (VramBufPtr = VramBuf), clear $048C and set HudActive = 1. Called when a life starts (3E:D598). |
+| `3D:BA7B` | `Sleep10` | TaskSleep for 10 frames. |
+| `3D:BA86` | `PlayTypeSound` | Sound_Play(8): typewriter click. |
+| `3D:BA8B` | `PrintSlow` | Typewriter text: copy PrintCount tiles from (PrintSrc) to PPU (PrintDst), one every 10 frames with a click, then wait 10 more frames. |
+| `3D:BABD` | `ClearScreen` | Nametable 0, scroll 0, no sprites, blank nametables, TitlePalette, zero AttrBuf+0..$3F, TitleAttrs to $23C0, switch pattern tables (PPU_CTRL bit 3 on, bit 4 off) and TaskYield. |
+| `3D:BB06` | `GameOverScreen` | Game-over screen.  Plays sounds 7 and 9, saves the score to the player's save area, then draws 1UP/HI-SCORE and scores, types "SHOOTING DOWN" + KillDigits and "PERCENTAGE" + CalcKillPercent + "%" (PrintSlow), "GAME OVER" and "PLAYER 1"/"PLAYER 2".  Waits 128 frames, blanks the nametables and restores the pattern table selection. |
+| `3D:BCDB` | `Text1UP` | Text: tiles 0-9 = digits, $0A-$23 = A-Z, $24 = '-', $25 = '%', $26 = apostrophe, $FF = space. |
+| `3D:BCE1` | `TextHiScore` | "HI-SCORE" |
+| `3D:BD1A` | `TextTodaysTop` | Unused: "TODY'S TOP" (sic; probably a leftover "TODAY'S TOP" label). |
+| `3D:BD24` | `SwapToPlayer2` | 2-player mode only ([static]): save the current player state ($0427-$0447) to P1Save, load P2Save, CurrentPlayer = 1. |
+| `3D:BD40` | `SwapToPlayer1` | Save the current player state to P2Save, then LoadPlayer1. |
+| `3D:BD4B` | `LoadPlayer1` | Load P1Save into the current player state, CurrentPlayer = 0. |
 | `3D:BD5C` | `GameStart` | Cold/warm start of the game proper.  Reset jumps here after the VT369 setup, and the IRQ vector points here too (IRQs are never enabled, so an IRQ would restart the game).  Clears RAM unless the warm-boot signature $55/$AA is found at WarmBootSig, resets the PPU shadows and sprite buffer, then enters the main loop at $C0B7. |
 | `3D:BDFC` | `NMI` | NMI vector (vertical blank). |
 | `3D:BE0C` | `NMI_Game` | Normal in-game NMI: sprite DMA, VRAM update buffer, one nametable row from the scroll stream, palette 0, scroll, then the per-frame tasks. |
+| `3D:BE69` | `NMI_StreamAttrRow` | Copy 32 bytes of AttrBuf0 (RowSrcPtr cycles $0300-$0360) to RowVramAddr, which cycles through the attribute tables $23C0/$23E0 and $2BC0/$2BE0, so the attribute tables are refreshed every 4 frames. |
+| `3D:BF58` | `NMI_Show1UP` | While HudActive: a frame counter (HudFrames/HudSeconds) blinks the "1UP" sprites (3E:C15D, "2UP" 3E:C169 for player 2) once a second, and the roll indicator (3E:C175 + Loops) is redrawn every frame. |
 | `3D:BFA4` | `ReadJoypads` | Strobe and read both controllers (called from the NMI). |
 | `3D:BFBE` | `ReadJoypad` | Read controller X (0/1) into JoyHeld[X*2]; JoyPressed[X*2] gets the same byte, except that A is dropped if it was already held (A must be re-pressed). |
 | `3D:BFEC` | `TaskStart` | Start task A (an even slot number 2..$20) unless it is already running. Builds an initial stack frame for the task in page 1 from TaskStackTop/ TaskEntryLo/Hi and marks the slot runnable ($80).  Preserves A, X, Y and P. The body continues into bank $3E at $C000. |
@@ -379,7 +501,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:EB60` | `BossTask` | Boss AI (type $FF, object $0E; never seen in recorded play): waits until visible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns six planes (type $A9 flags, positions BossDebrisX) while exploding, then awards points index $13 and ends. |
 | `3F:EC23` | `BossDebrisX` | World X (hi, lo) of the planes released by the destroyed boss. |
 | `3F:EC2F` | `EnemyCancel` | Explode at once (frames $80..$83, sound $13) and end, without points. |
-| `3F:EC58` | `EnemyTaskMain` | Count the enemy (EnemiesSpawned, EnemiesSpawnedTotal), mark the object in use + visible and jump through EnemyTypeHandlers[ObjType]. |
+| `3F:EC58` | `EnemyTaskMain` | Count the enemy (StageEnemies, TotalEnemies), mark the object in use + visible and jump through EnemyTypeHandlers[ObjType]. |
 | `3F:EC85` | `EnemyType00` | Types 0 and 2: small plane on a curve (EnemyMoveCurve), speed $11. |
 | `3F:ECD0` | `EnemyType03` | Swoops at the player (EnemyMoveSwoop). |
 | `3F:ECF9` | `EnemyType05` | Types 5 and 6: waits beside the player, then dives (EnemyMoveDive). |
@@ -401,14 +523,14 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:F225` | `EnemyMoveWait` | Start at DiveStartPos[SpawnVariant & 7] flying down, and fly on until the player is within $40 lines below and $50 pixels sideways. |
 | `3F:F2B3` | `EnemyMoveDive` | Turn towards the player's side (direction 6 or $0A), speed +2, and fly on with the banking animation (EnemyDiveAnim) until off screen. |
 | `3F:F349` | `DiveStartPos` | World X hi, X lo, Y hi, Y lo. |
-| `3F:F369` | `EnemyMovePath` | Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints (4 bytes each, $FF = end).  ObjTargetX/Y = current waypoint, ObjPathIndex = offset in the path; the direction turns one step per pass towards the waypoint (a reversal plays a loop animation). |
+| `3F:F369` | `EnemyMovePath` | Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints (4 bytes each, $FF = end).  ObjTargetXLo/Y = current waypoint, ObjPathIndex = offset in the path; the direction turns one step per pass towards the waypoint (a reversal plays a loop animation). |
 | `3F:F4CA` | `EnemyGetPath` | ClearPtr = EnemyPathTable[ObjType - $0A], Y = ObjPathIndex. |
 | `3F:F4E1` | `EnemyMoveBigPlane` | Big plane: enters from the side away from the player (world X $00C0 or $0140), then EnemyMovePath. |
 | `3F:F56E` | `EnemySetFramePath` | ObjFrame from type and direction (base $10, $60 for types $20/$21, $72 for big planes), then yield. |
 | `3F:F5BC` | `EnemySetDir` | ObjDir[X] = A. |
 | `3F:F5C6` | `EnemyUpdate` | Per-pass update of enemy X: if StageState = $FF it is destroyed (EnemyDestroyed).  Moves it by ObjSpeed in ObjDir, updates its screen position and visibility (3D:B1D1); once it is gone (not in use) and its type is not $FF, frees the object and ends the task. Out: A = ObjFlags & $80 (Z set = not visible). |
 | `3F:F5F5` | `EnemyHitPlayer` | Test enemy X against the player and the side fighters (3D:A8B7), skipping those looping or exploding.  On contact: sets the hit bit of that plane and bit 6 of the enemy, carry set. |
-| `3F:F635` | `EnemyDestroyed` | Enemy X shot down (never returns: ends the task).  Counts the kill (KillsSinceItem, EnemiesKilled, EnemiesKilledTotal, the 5 decimal ShotDownDigits), sets the exploding flag, explosion animation by size (small < $20, medium < $30, big), then points: formation member +10 and, for the last of the formation, its POW item; other small planes +5 (in score units; probably 100 and 50 points, see PointsTable); medium/big EnemyAwardPoints. |
+| `3F:F635` | `EnemyDestroyed` | Enemy X shot down (never returns: ends the task).  Counts the kill (KillsSinceItem, StageKills, TotalKills, the 5 decimal ShotDownDigits), sets the exploding flag, explosion animation by size (small < $20, medium < $30, big), then points: formation member +10 and, for the last of the formation, its POW item; other small planes +5 (in score units; probably 100 and 50 points, see PointsTable); medium/big EnemyAwardPoints. |
 | `3F:F6D4` | `FormationBonus` | Last formation member: points index 0, then the plane becomes a POW item (FormationItemFrames by type) that waits to be touched by the player or a side fighter: sound $0F, PowerUpPending = frame - $7A, points index 1. Never seen in recorded play.  The lda at $F6F5 is shown as bytes because the CDL marks its operand as read; FormationBonus_Item is a tracing anchor. |
 | `3F:F743` | `EnemyRemove` | Free object X (ClearObject) and end the task. |
 | `3F:F7DA` | `EnemyAwardPoints` | Show the score pop-up frame $B0+A (palette 3) and add PointsTable[A] to the score (3D:AA70).  An enemy that crashed into the player (bit 6) gives index 9 (big planes $12) instead.  Then sleeps $28 frames. |

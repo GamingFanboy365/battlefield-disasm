@@ -425,7 +425,7 @@ comment = "ClearPtr = nametable address of the row being built: $2000 + (Y/8)*32
 addr = "3C:82B9"
 name = "Map_UpdateAttribute"
 type = "sub"
-comment = "Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit\nfield of the attribute shadow byte for MapCursor: AttrShadow0 for even map\nscreens, AttrShadow1 for odd ones.  The NMI streams the shadows to the PPU.\nScratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits)."
+comment = "Write the palette of MapMetatile (MetatilePalettes) into the right 2-bit\nfield of the attribute shadow byte for MapCursor: AttrBuf0 for even map\nscreens, AttrBuf1 for odd ones.  The NMI streams the shadows to the PPU.\nScratch: $0732 (attribute index), $0733 (old byte), $0734 (palette bits)."
 
 [[label]]
 addr = "3C:8336"
@@ -702,7 +702,6 @@ comment = "Reset the APU sound engine (the engine itself is in bank $3D).\nSets 
 "0x039D" = { name = "ScrollXPixel", comment = "horizontal scroll position, pixels (-> ScrollXShadow)" }
 "0x039F" = { name = "ScrollYFrac", comment = "vertical scroll position, fraction" }
 "0x03A0" = { name = "ScrollYPixel", comment = "vertical scroll position in the screen, 0..$EF (-> ScrollYShadow)" }
-"0x03A1" = { name = "ScrollScreen", comment = "screen counter, counts down: -1 per 240 px scrolled up; bits 7-3 = stage index ($1F = first stage), bits 2-0 = screen in the stage" }
 "0x03A2" = { name = "PrevScrollY", comment = "ScrollYPixel before the last Scroll_Update" }
 "0x03A3" = { name = "PrevScrollScreen", comment = "ScrollScreen before the last Scroll_Update" }
 "0x03A4" = { name = "ScrollDX", size = 3, comment = "X delta for Scroll_Update: fraction, pixels (+2 cleared, unused); reset after use" }
@@ -712,8 +711,6 @@ comment = "Reset the APU sound engine (the engine itself is in bank $3D).\nSets 
 "0xCA" = { name = "MapScreenNum", comment = "map screen number being drawn (0..255)" }
 "0xCB" = { name = "MapScreenLayout", comment = "its layout number (StageScreenTable)" }
 "0xCC" = { name = "MapScreenPtr", size = 2, comment = "pointer to the layout's 240 metatile numbers" }
-"0x0300" = { name = "AttrShadow0", comment = "64 bytes: attribute table of the even map screens' nametable ($23C0)" }
-"0x0340" = { name = "AttrShadow1", comment = "64 bytes: attribute table of the odd map screens' nametable ($2BC0)" }
 # Sound-CPU RAM seen through the main-CPU window $4800-$4FFF (= sound CPU $1800-$1FFF)
 "0x4800" = { name = "SndChHeader", comment = "ADPCM channel state, 8 bytes per channel (X*8): +0 frame header" }
 "0x4801" = { name = "SndChData", comment = "+1 current data byte (two nibbles)" }

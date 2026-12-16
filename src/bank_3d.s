@@ -7,83 +7,97 @@
 .segment "BANK_3D"
 
     .byte $00
-loc_A001:                          ; 3D:A001
-    sta ($75),y
+
+; Second half of SoundInit (3C:9FDB), which falls through from the end of
+; bank $3C into this bank ($9FFF/$A000 = lda #$00).  Marks the 6 sound channels
+; inactive, clears byte 0 of every channel record, silences pulse 1/2 and
+; triangle ($70 to $4000/$4004/$4008), clears the request bits, frees every
+; channel (SoundChanId = $FF), clears the stream pointers and mutes the noise
+; channel.
+SoundInit_Cont:                    ; 3D:A001
+    sta (SndActivePtr),y
     iny
     cpy #$06
-    bne loc_A001
+    bne SoundInit_Cont
     ldy #$00
     lda #$06
     sta SleepFrames+1
-loc_A00E:                          ; 3D:A00E
+SoundInit_ClearRecords:            ; 3D:A00E
     lda #$00
-    sta ($77),y
+    sta (SndStatePtr),y
     tya
     clc
     adc #$08
     tay
     dec SleepFrames+1
-    bne loc_A00E
+    bne SoundInit_ClearRecords
     lda #$00
-    sta $88
+    sta VramAddr
     lda #$40
-    sta $89
+    sta VramAddr+1
     lda #$03
     sta SleepFrames+1
     ldy #$00
-loc_A029:                          ; 3D:A029
+SoundInit_SilenceApu:              ; 3D:A029
     lda #$70
-    sta ($88),y
+    sta (VramAddr),y
     iny
     iny
     iny
     iny
     dec SleepFrames+1
-    bne loc_A029
-    jsr sub_A050
+    bne SoundInit_SilenceApu
+    jsr Sound_ClearRequests
     ldy #$05
     lda #$FF
-loc_A03C:                          ; 3D:A03C
-    sta $0746,y
+SoundInit_FreeChannels:            ; 3D:A03C
+    sta SoundChanId,y
     dey
-    bpl loc_A03C
+    bpl SoundInit_FreeChannels
     ldy #$0B
     lda #$00
-loc_A046:                          ; 3D:A046
-    sta $0735,y
+SoundInit_ClearPtrs:               ; 3D:A046
+    sta SoundStreamPtr,y
     dey
-    bpl loc_A046
-    jsr sub_A0D0
+    bpl SoundInit_ClearPtrs
+    jsr Sound_MuteNoise
     rts
 
 
-sub_A050:                          ; 3D:A050
+; Clear the 40 sound request bits (SoundRequests, 5 bytes).
+Sound_ClearRequests:               ; 3D:A050
     ldy #$04
     lda #$00
-loc_A054:                          ; 3D:A054
-    sta $0741,y
+Sound_ClearRequests_Loop:          ; 3D:A054
+    sta SoundRequests,y
     dey
-    bpl loc_A054
+    bpl Sound_ClearRequests_Loop
     rts
 
 
-sub_A05B:                          ; 3D:A05B
+; Is sound A playing?  Out: C = 1 and Y = channel (0-5) if a channel is
+; playing sound A, C = 0 otherwise.
+Sound_FindPlaying:                 ; 3D:A05B
     ldy #$00
-loc_A05D:                          ; 3D:A05D
-    cmp $0746,y
-    beq loc_A069
+Sound_FindPlaying_Loop:            ; 3D:A05D
+    cmp SoundChanId,y
+    beq Sound_FindPlaying_Found
     iny
     cpy #$06
-    bne loc_A05D
+    bne Sound_FindPlaying_Loop
     clc
     rts
 
-loc_A069:                          ; 3D:A069
+Sound_FindPlaying_Found:           ; 3D:A069
     sec
     rts
 
 
-sub_A06B:                          ; 3D:A06B
+; Request sound A (0-$16): sets bit A of SoundRequests.  The NMI
+; (Sound_Update) starts it on a free channel at the next frame.  A request for
+; a sound that is already playing is ignored.  Destroys Y, ClearPtr and
+; SleepFrames+1.
+Sound_Play:                        ; 3D:A06B
     tay
     lsr a
     lsr a
@@ -99,23 +113,32 @@ sub_A06B:                          ; 3D:A06B
     tya
     and #$07
     tay
-    lda dat_A08C,y
+    lda BitMasks,y
     ldy #$00
     ora (ClearPtr),y
     sta (ClearPtr),y
     rts
 
-dat_A08C:                          ; 3D:A08C
+
+; 1 << n, n = 0..7
+BitMasks:                          ; 3D:A08C
     .byte $01,$02,$04,$08,$10,$20,$40,$80
 
-sub_A094:                          ; 3D:A094
-    jsr sub_A05B
-    bcs loc_A09A
+; Stop sound A if it is playing: restores the channel's hardware type from
+; SoundChannelType and points its stream at $A73B.  NOTE: $A73B is inside the
+; code of CalcPercent (the operand of a bne), not sound data; the first event
+; there is a silent note (period 0) held for $A9 frames, after which the
+; driver keeps reading code bytes as notes (seen in the recorded play up to
+; ~$A774).  Probably a stale pointer from an earlier build.  Used for the
+; take-off engine sound ($0A) and at the title (A = 0).
+Sound_Stop:                        ; 3D:A094
+    jsr Sound_FindPlaying
+    bcs Sound_Stop_Playing
     rts
 
-loc_A09A:                          ; 3D:A09A
+Sound_Stop_Playing:                ; 3D:A09A
     sty SleepFrames+1
-    lda $0746,y
+    lda SoundChanId,y
     sta SleepFrames
     lda #$E8
     clc
@@ -132,20 +155,21 @@ loc_A09A:                          ; 3D:A09A
     asl SleepFrames+1
     ldy SleepFrames+1
     lda ClearPtr+1
-    sta ($77),y
+    sta (SndStatePtr),y
     lda #$05
     clc
     adc SleepFrames+1
     tay
     lda #$3B
-    sta ($77),y
+    sta (SndStatePtr),y
     iny
     lda #$A7
-    sta ($77),y
+    sta (SndStatePtr),y
     rts
 
 
-sub_A0D0:                          ; 3D:A0D0
+; Silence the noise channel: $400C = 0, $400D = 0, $400E = 0, $400F = $FF.
+Sound_MuteNoise:                   ; 3D:A0D0
     lda #$0C
     sta ClearPtr
     lda #$40
@@ -163,257 +187,292 @@ sub_A0D0:                          ; 3D:A0D0
     rts
 
 
-sub_A0EA:                          ; 3D:A0EA
-    lda $0741
-    sta $7D
-    lda $0742
-    sta $7E
-    lda $0743
-    sta $7F
-    lda $0744
-    sta $80
+; Sound driver, called once per frame from the NMI.
+; 1. Shifts the 40 request bits out of a copy of SoundRequests (SndHwBusy..
+;    SndChan used as a 5-byte shift register); for every requested sound that
+;    is not already playing, takes a free channel (SoundChanId = $FF), sets it
+;    active, triggers the matching ADPCM sample (3F:FF74, A = id*2) and loads
+;    the channel's stream pointer from SoundStreams.  Then clears the requests.
+; 2. Hardware arbitration (Sound_UpdateHw): channels are visited in sound id
+;    order (lower id = higher priority); a channel whose record type is 1-4
+;    (pulse 1, pulse 2, triangle, noise) claims that APU channel if no higher
+;    priority sound holds it, marks the record type +4 (= uploaded) and copies
+;    record bytes 1-4 to $4000+4*(type-1).
+; 3. Steps every active channel's stream (Sound_StepChannels), unless
+;    Paused, TitleActive or DemoMode is set.
+; Channel record (SoundChanState + 8*channel):
+;   +0 type (0 = needs header, 1-4 = APU channel, +4 once uploaded)
+;   +1 $4000 (duty/volume)  +2 $4001 (sweep)  +3 $4002 (period lo)
+;   +4 $4003 (period hi/length)  +5/+6 stream pointer  +7 frames left of the
+;   current note.
+Sound_Update:                      ; 3D:A0EA
+    lda SoundRequests
+    sta SndHwBusy
+    lda SoundRequests+1
+    sta SndHwBusy+1
+    lda SoundRequests+2
+    sta SndHwBusy+2
+    lda SoundRequests+3
+    sta SndHwBusy+3
     lda $0745
-    sta $81
+    sta SndChan
     lda #$28
-    sta $72
-loc_A107:                          ; 3D:A107
-    lsr $81
-    ror $80
-    ror $7F
-    ror $7E
-    ror $7D
-    bcs loc_A11D
-loc_A113:                          ; 3D:A113
-    dec $72
-    bne loc_A107
-    jsr sub_A050
-    jmp loc_A192
+    sta SndBitCount
+Sound_Update_ScanRequests:         ; 3D:A107
+    lsr SndChan
+    ror SndHwBusy+3
+    ror SndHwBusy+2
+    ror SndHwBusy+1
+    ror SndHwBusy
+    bcs Sound_Update_Request
+Sound_Update_NextBit:              ; 3D:A113
+    dec SndBitCount
+    bne Sound_Update_ScanRequests
+    jsr Sound_ClearRequests
+    jmp Sound_UpdateHw
 
-loc_A11D:                          ; 3D:A11D
+Sound_Update_Request:              ; 3D:A11D
     lda #$28
     sec
-    sbc $72
-    sta $74
+    sbc SndBitCount
+    sta SndId
     ldy #$05
-loc_A126:                          ; 3D:A126
-    cmp $0746,y
-    beq loc_A113
+Sound_Update_CheckPlaying:         ; 3D:A126
+    cmp SoundChanId,y
+    beq Sound_Update_NextBit
     dey
-    bpl loc_A126
+    bpl Sound_Update_CheckPlaying
     ldy #$00
     lda #$FF
-loc_A132:                          ; 3D:A132
-    cmp $0746,y
-    beq loc_A154
+Sound_Update_FindFree:             ; 3D:A132
+    cmp SoundChanId,y
+    beq Sound_Update_StartChannel
     iny
     cpy #$06
-    bne loc_A132
+    bne Sound_Update_FindFree
+
+; No free channel: take the first channel playing a sound with a higher id
+; than the new one, if that id is >= $0E (never happens in recorded play).
+Sound_Update_Steal:                ; 3D:A13C
     ldy #$00                        ; [static]
-    lda $74                         ; [static]
-loc_A140:                          ; 3D:A140
-    cmp $0746,y                     ; [static]
-    bcc loc_A14D                    ; [static]
-loc_A145:                          ; 3D:A145
+    lda SndId                       ; [static]
+Sound_Update_StealLoop:            ; 3D:A140
+    cmp SoundChanId,y               ; [static]
+    bcc Sound_Update_StealCheck     ; [static]
+Sound_Update_StealNext:            ; 3D:A145
     iny                             ; [static]
     cpy #$06                        ; [static]
-    bne loc_A140                    ; [static]
-    jmp loc_A113                    ; [static]
+    bne Sound_Update_StealLoop      ; [static]
+    jmp Sound_Update_NextBit        ; [static]
 
-loc_A14D:                          ; 3D:A14D
-    lda $0746,y                     ; [static]
+Sound_Update_StealCheck:           ; 3D:A14D
+    lda SoundChanId,y               ; [static]
     cmp #$0E                        ; [static]
-    bcc loc_A145                    ; [static]
-loc_A154:                          ; 3D:A154
-    lda $74
-    sta $0746,y
-    sta $74
+    bcc Sound_Update_StealNext      ; [static]
+Sound_Update_StartChannel:         ; 3D:A154
+    lda SndId
+    sta SoundChanId,y
+    sta SndId
     lda #$01
-    sta $074C,y
+    sta SoundChanActive,y
     tya
     asl a
-    sta $82
+    sta SndRecOfs
     asl a
     asl a
     tay
     lda #$00
-    sta ($77),y
-    lda $74
+    sta (SndStatePtr),y
+    lda SndId
     clc
-    adc $74
+    adc SndId
     tay
     pha
     jsr PlaySoundSample
     pla
     tay
-    lda dat_A419,y
+    lda SoundStreams,y
     sta $6F
     iny
-    lda dat_A419,y
+    lda SoundStreams,y
     sta $70
-    ldy $82
+    ldy SndRecOfs
     lda $6F
-    sta $0735,y
+    sta SoundStreamPtr,y
     iny
     lda $70
-    sta $0735,y
-    jmp loc_A113
+    sta SoundStreamPtr,y
+    jmp Sound_Update_NextBit
 
-loc_A192:                          ; 3D:A192
+
+; Hardware arbitration: SndHwBusy[0..3] = APU channel taken this frame,
+; SndId walks the sound ids 0..$16, SndChanIdx the 6 channels.
+Sound_UpdateHw:                    ; 3D:A192
     lda #$00
-    sta $7D
-    sta $7E
-    sta $7F
-    sta $80
-    sta $82
-    sta $84
+    sta SndHwBusy
+    sta SndHwBusy+1
+    sta SndHwBusy+2
+    sta SndHwBusy+3
+    sta SndRecOfs
+    sta SndTemp+1
     lda #$7D
-    sta $83
+    sta SndTemp
     lda #$00
-    sta $74
-    sta $73
-loc_A1AA:                          ; 3D:A1AA
-    lda $74
+    sta SndId
+    sta SndChanIdx
+Sound_UpdateHw_Loop:               ; 3D:A1AA
+    lda SndId
     cmp #$17
-    beq loc_A21F
-    lda $73
+    beq Sound_StepChannels
+    lda SndChanIdx
     cmp #$06
-    beq loc_A1C8
-    ldy $73
-    lda $0746,y
+    beq Sound_UpdateHw_NextId
+    ldy SndChanIdx
+    lda SoundChanId,y
     cmp #$FF
-    beq loc_A1C3
-    cmp $74
-    beq loc_A1D1
-loc_A1C3:                          ; 3D:A1C3
-    inc $73
-    jmp loc_A1AA
+    beq Sound_UpdateHw_NextChan
+    cmp SndId
+    beq Sound_UpdateHw_Found
+Sound_UpdateHw_NextChan:           ; 3D:A1C3
+    inc SndChanIdx
+    jmp Sound_UpdateHw_Loop
 
-loc_A1C8:                          ; 3D:A1C8
+Sound_UpdateHw_NextId:             ; 3D:A1C8
     lda #$00
-    sta $73
-    inc $74
-    jmp loc_A1AA
+    sta SndChanIdx
+    inc SndId
+    jmp Sound_UpdateHw_Loop
 
-loc_A1D1:                          ; 3D:A1D1
+Sound_UpdateHw_Found:              ; 3D:A1D1
     tya
     asl a
     asl a
     asl a
-    sta $82
-    inc $73
-    inc $74
-    ldy $82
-    lda ($77),y
-    beq loc_A1AA
+    sta SndRecOfs
+    inc SndChanIdx
+    inc SndId
+    ldy SndRecOfs
+    lda (SndStatePtr),y
+    beq Sound_UpdateHw_Loop
     cmp #$05
-    bcc loc_A1F0
+    bcc Sound_UpdateHw_Claim
     sec
     sbc #$05
     tay
     lda #$01
-    sta ($83),y
-    jmp loc_A1AA
+    sta (SndTemp),y
+    jmp Sound_UpdateHw_Loop
 
-loc_A1F0:                          ; 3D:A1F0
+Sound_UpdateHw_Claim:              ; 3D:A1F0
     sec
     sbc #$01
     tay
-    lda ($83),y
-    bne loc_A1AA
+    lda (SndTemp),y
+    bne Sound_UpdateHw_Loop
     lda #$01
-    sta ($83),y
+    sta (SndTemp),y
     tya
     tax
     clc
     adc #$05
-    ldy $82
-    sta ($77),y
+    ldy SndRecOfs
+    sta (SndStatePtr),y
     txa
     asl a
     asl a
-    sta $7B
+    sta SndApuPtr
     ldx #$00
     lda #$04
-loc_A20E:                          ; 3D:A20E
+Sound_UpdateHw_CopyRegs:           ; 3D:A20E
     pha
     iny
-    lda ($77),y
-    sta ($7B,x)
-    inc $7B
+    lda (SndStatePtr),y
+    sta (SndApuPtr,x)
+    inc SndApuPtr
     pla
     sec
     sbc #$01
-    bne loc_A20E
-    jmp loc_A1AA
+    bne Sound_UpdateHw_CopyRegs
+    jmp Sound_UpdateHw_Loop
 
-loc_A21F:                          ; 3D:A21F
+
+; Advance the stream of each active channel by one frame.
+Sound_StepChannels:                ; 3D:A21F
     ldy #$00
-    sty $81
-    sty $82
-loc_A225:                          ; 3D:A225
-    lda $038D
-    beq loc_A22D
-    jmp loc_A2D2                    ; [static]
+    sty SndChan
+    sty SndRecOfs
+Sound_StepChannels_Loop:           ; 3D:A225
+    lda Paused
+    beq Sound_StepChannels_ChkTitle
+    jmp Sound_NextChannel           ; [static]
 
-loc_A22D:                          ; 3D:A22D
-    lda $0380
-    beq loc_A235
-    jmp loc_A2D2
+Sound_StepChannels_ChkTitle:       ; 3D:A22D
+    lda TitleActive
+    beq Sound_StepChannels_ChkDemo
+    jmp Sound_NextChannel
 
-loc_A235:                          ; 3D:A235
-    lda $0384
-    beq loc_A23D
-    jmp loc_A2D2                    ; [static]
+Sound_StepChannels_ChkDemo:        ; 3D:A235
+    lda DemoMode
+    beq Sound_StepChannels_ChkActive
+    jmp Sound_NextChannel           ; [static]
 
-loc_A23D:                          ; 3D:A23D
-    ldy $81
-    lda ($75),y
-    bne loc_A246
-    jmp loc_A2D2
+Sound_StepChannels_ChkActive:      ; 3D:A23D
+    ldy SndChan
+    lda (SndActivePtr),y
+    bne Sound_StepChannels_Active
+    jmp Sound_NextChannel
 
-loc_A246:                          ; 3D:A246
-    ldy $82
-    lda ($77),y
-    bne loc_A252
-    jsr sub_A395
-    jmp loc_A261
+Sound_StepChannels_Active:         ; 3D:A246
+    ldy SndRecOfs
+    lda (SndStatePtr),y
+    bne Sound_StepChannels_Countdown
+    jsr Sound_LoadHeader
+    jmp Sound_NextEvent
 
-loc_A252:                          ; 3D:A252
-    lda $82
+Sound_StepChannels_Countdown:      ; 3D:A252
+    lda SndRecOfs
     clc
     adc #$07
     tay
-    lda ($77),y
+    lda (SndStatePtr),y
     sec
     sbc #$01
-    sta ($77),y
-    bne loc_A2D2
-loc_A261:                          ; 3D:A261
-    jsr sub_A370
-    cmp #$F0
-    bcc loc_A26B
-    jmp loc_A2E7
+    sta (SndStatePtr),y
+    bne Sound_NextChannel
 
-loc_A26B:                          ; 3D:A26B
+; Read the next stream event of channel SndChan:
+;   $F0-$FF command (SoundCmdTable)
+;   $C0-$EF rest/hold: keep the period, next byte = duration
+;   $00-$BF note: high nibble = NotePeriods index, low nibble = right shift
+;           (octave); next byte = duration in frames.  On the noise channel
+;           the byte is written to $400E as is.
+; A new note sets the record type back to 1-4 so it is uploaded again.
+Sound_NextEvent:                   ; 3D:A261
+    jsr Sound_ReadByte
+    cmp #$F0
+    bcc Sound_NextEvent_NotCmd
+    jmp Sound_DoCommand
+
+Sound_NextEvent_NotCmd:            ; 3D:A26B
     cmp #$C0
-    bcs loc_A2C5
+    bcs Sound_NextEvent_Duration
     pha
-    ldy $82
-    lda ($77),y
+    ldy SndRecOfs
+    lda (SndStatePtr),y
     cmp #$05
-    bcc loc_A27B
+    bcc Sound_NextEvent_ChkNoise
     sec
     sbc #$04
-loc_A27B:                          ; 3D:A27B
+Sound_NextEvent_ChkNoise:          ; 3D:A27B
     cmp #$04
-    bne loc_A286
+    bne Sound_NextEvent_Note
     pla
     iny
     iny
     iny
-    jmp loc_A2B6
+    jmp Sound_NextEvent_Store
 
-loc_A286:                          ; 3D:A286
+Sound_NextEvent_Note:              ; 3D:A286
     pla
     pha
     and #$F0
@@ -421,321 +480,562 @@ loc_A286:                          ; 3D:A286
     lsr a
     lsr a
     tax
-    lda dat_A3FF,x
-    sta $83
-    lda dat_A400,x
-    sta $84
+    lda NotePeriods,x
+    sta SndTemp
+    lda NotePeriods+1,x
+    sta SndTemp+1
     pla
     and #$0F
-    beq loc_A2A5
+    beq Sound_NextEvent_SetPeriod
     tax
-loc_A29E:                          ; 3D:A29E
-    lsr $83
-    ror $84
+Sound_NextEvent_Shift:             ; 3D:A29E
+    lsr SndTemp
+    ror SndTemp+1
     dex
-    bne loc_A29E
-loc_A2A5:                          ; 3D:A2A5
-    lda $82
+    bne Sound_NextEvent_Shift
+Sound_NextEvent_SetPeriod:         ; 3D:A2A5
+    lda SndRecOfs
     clc
     adc #$04
     tay
-    lda ($77),y
+    lda (SndStatePtr),y
     and #$F8
-    ora $83
-    sta ($77),y
-    lda $84
+    ora SndTemp
+    sta (SndStatePtr),y
+    lda SndTemp+1
     dey
-loc_A2B6:                          ; 3D:A2B6
-    sta ($77),y
-    ldy $82
-    lda ($77),y
+Sound_NextEvent_Store:             ; 3D:A2B6
+    sta (SndStatePtr),y
+    ldy SndRecOfs
+    lda (SndStatePtr),y
     cmp #$05
-    bcc loc_A2C5
+    bcc Sound_NextEvent_Duration
     sec
     sbc #$04
-    sta ($77),y
-loc_A2C5:                          ; 3D:A2C5
-    jsr sub_A370
+    sta (SndStatePtr),y
+Sound_NextEvent_Duration:          ; 3D:A2C5
+    jsr Sound_ReadByte
     pha
-    lda $82
+    lda SndRecOfs
     clc
     adc #$07
     tay
     pla
-    sta ($77),y
-loc_A2D2:                          ; 3D:A2D2
-    lda $82
+    sta (SndStatePtr),y
+Sound_NextChannel:                 ; 3D:A2D2
+    lda SndRecOfs
     clc
     adc #$08
-    sta $82
-    lda $81
+    sta SndRecOfs
+    lda SndChan
     adc #$01
-    sta $81
+    sta SndChan
     cmp #$06
-    bcs loc_A2E6
-    jmp loc_A225
+    bcs Sound_StepChannels_Done
+    jmp Sound_StepChannels_Loop
 
-loc_A2E6:                          ; 3D:A2E6
+Sound_StepChannels_Done:           ; 3D:A2E6
     rts
 
-loc_A2E7:                          ; 3D:A2E7
+Sound_DoCommand:                   ; 3D:A2E7
     and #$0F
     asl a
     tax
-    lda dat_A2F8,x
-    sta $83
-    lda dat_A2F9,x
-    sta $84
-    jmp ($0083)
+    lda SoundCmdTable,x
+    sta SndTemp
+    lda SoundCmdTable+1,x
+    sta SndTemp+1
+    jmp (SndTemp)
 
-dat_A2F8:                          ; 3D:A2F8
-    .byte $18
-dat_A2F9:                          ; 3D:A2F9
-    .byte $A3,$38,$A3,$24,$A3,$24,$A3,$60,$A3,$24,$A3,$50,$A3,$24,$A3,$24
-    .byte $A3,$24,$A3,$24,$A3,$24,$A3,$24,$A3,$24,$A3,$24,$A3,$24,$A3
-    ldy $82
-    lda #$00
-    sta ($77),y
-    jsr sub_A395
-    jmp loc_A261
 
-    ldy $81
+; Stream commands $F0-$FF (indexed by the low nibble).
+SoundCmdTable:                     ; 3D:A2F8
+    .word Sound_CmdLoop
+    .word Sound_CmdDuty
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdSweep
+    .word Sound_CmdEnd
+    .word Sound_CmdVolume
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+    .word Sound_CmdEnd
+
+; $F0: restart the stream from its header (looping sound).
+Sound_CmdLoop:                     ; 3D:A318
+    ldy SndRecOfs
     lda #$00
-    sta ($75),y
-    ldy $82
-    sta ($77),y
-    ldy $81
+    sta (SndStatePtr),y
+    jsr Sound_LoadHeader
+    jmp Sound_NextEvent
+
+
+; $F2/$F3/$F5/$F7-$FF ($FF in the data): end the sound and free the channel.
+Sound_CmdEnd:                      ; 3D:A324
+    ldy SndChan
+    lda #$00
+    sta (SndActivePtr),y
+    ldy SndRecOfs
+    sta (SndStatePtr),y
+    ldy SndChan
     lda #$FF
-    sta $0746,y
-    jmp loc_A2D2
+    sta SoundChanId,y
+    jmp Sound_NextChannel
 
-    .byte $20,$70,$A3,$48,$A5,$82,$18,$69,$01,$A8,$B1,$77,$29,$3F,$91,$77
-    .byte $68,$11,$77,$91,$77,$4C,$61,$A2,$20,$70,$A3,$48,$A5,$82,$18,$69
-    .byte $01,$A8,$68,$91,$77,$4C,$61,$A2,$20,$70,$A3,$48,$A5,$82,$18,$69
-    .byte $02,$A8,$68,$91,$77,$4C,$61,$A2
 
-sub_A370:                          ; 3D:A370
-    lda $82
+; $F1 xx: record+1 = (record+1 & $3F) | xx (set the duty bits).
+Sound_CmdDuty:                     ; 3D:A338
+    jsr Sound_ReadByte              ; [static]
+    pha                             ; [static]
+    lda SndRecOfs                   ; [static]
+    clc                             ; [static]
+    adc #$01                        ; [static]
+    tay                             ; [static]
+    lda (SndStatePtr),y             ; [static]
+    and #$3F                        ; [static]
+    sta (SndStatePtr),y             ; [static]
+    pla                             ; [static]
+    ora (SndStatePtr),y             ; [static]
+    sta (SndStatePtr),y             ; [static]
+    jmp Sound_NextEvent             ; [static]
+
+
+; $F6 xx: record+1 = xx ($4000 value).
+Sound_CmdVolume:                   ; 3D:A350
+    jsr Sound_ReadByte              ; [static]
+    pha                             ; [static]
+    lda SndRecOfs                   ; [static]
+    clc                             ; [static]
+    adc #$01                        ; [static]
+    tay                             ; [static]
+    pla                             ; [static]
+    sta (SndStatePtr),y             ; [static]
+    jmp Sound_NextEvent             ; [static]
+
+
+; $F4 xx: record+2 = xx ($4001 sweep).
+Sound_CmdSweep:                    ; 3D:A360
+    jsr Sound_ReadByte              ; [static]
+    pha                             ; [static]
+    lda SndRecOfs                   ; [static]
+    clc                             ; [static]
+    adc #$02                        ; [static]
+    tay                             ; [static]
+    pla                             ; [static]
+    sta (SndStatePtr),y             ; [static]
+    jmp Sound_NextEvent             ; [static]
+
+
+; Return the next byte of channel SndChan's stream (record offset SndRecOfs)
+; in A and advance the pointer.
+Sound_ReadByte:                    ; 3D:A370
+    lda SndRecOfs
     clc
     adc #$05
     tay
-    lda ($77),y
-    sta $83
+    lda (SndStatePtr),y
+    sta SndTemp
     iny
-    lda ($77),y
-    sta $84
+    lda (SndStatePtr),y
+    sta SndTemp+1
     ldx #$00
-    lda ($83,x)
+    lda (SndTemp,x)
     pha
-    lda $83
+    lda SndTemp
     dey
     clc
     adc #$01
-    sta ($77),y
-    lda $84
+    sta (SndStatePtr),y
+    lda SndTemp+1
     adc #$00
     iny
-    sta ($77),y
+    sta (SndStatePtr),y
     pla
     rts
 
 
-sub_A395:                          ; 3D:A395
-    lda $81
+; Start channel SndChan from the beginning of its stream: pointer from
+; SoundStreamPtr[SndChan], then the 4-byte header: type (1-4), $4000, $4001,
+; $4003 values.  Returns the type in A.
+Sound_LoadHeader:                  ; 3D:A395
+    lda SndChan
     asl a
     tay
-    lda ($79),y
+    lda (SndStreamPtrs),y
     pha
-    lda $82
+    lda SndRecOfs
     adc #$05
     tay
     pla
-    sta ($77),y
-    lda $81
+    sta (SndStatePtr),y
+    lda SndChan
     asl a
     adc #$01
     tay
-    lda ($79),y
+    lda (SndStreamPtrs),y
     pha
-    lda $82
+    lda SndRecOfs
     adc #$06
     tay
     pla
-    sta ($77),y
-    jsr sub_A370
-    ldy $82
-    sta ($77),y
-    jsr sub_A370
+    sta (SndStatePtr),y
+    jsr Sound_ReadByte
+    ldy SndRecOfs
+    sta (SndStatePtr),y
+    jsr Sound_ReadByte
     tax
-    lda $82
+    lda SndRecOfs
     clc
     adc #$01
     tay
     txa
-    sta ($77),y
-    jsr sub_A370
+    sta (SndStatePtr),y
+    jsr Sound_ReadByte
     tax
-    lda $82
+    lda SndRecOfs
     clc
     adc #$02
     tay
     txa
-    sta ($77),y
-    jsr sub_A370
+    sta (SndStatePtr),y
+    jsr Sound_ReadByte
     tax
-    lda $82
+    lda SndRecOfs
     clc
     adc #$04
     tay
     txa
-    sta ($77),y
-    ldy $82
-    lda ($77),y
+    sta (SndStatePtr),y
+    ldy SndRecOfs
+    lda (SndStatePtr),y
     rts
 
+
+; Per sound id 0-$16: APU channel type (1 = pulse 1, 2 = pulse 2,
+; 3 = triangle, 4 = noise); only used by Sound_Stop.
+SoundChannelType:                  ; 3D:A3E8
     .byte $01,$02,$03,$01,$01,$02,$03,$01,$03,$04,$01,$01,$02,$03,$01,$02
     .byte $02,$03,$04,$04,$04,$02,$04
-dat_A3FF:                          ; 3D:A3FF
-    .byte $03
-dat_A400:                          ; 3D:A400
-    .byte $F9,$03,$C0,$03,$8A,$03,$57,$03,$27,$02,$FA,$02,$CF,$02,$A7,$02
-    .byte $81,$02,$5D,$02,$3B,$02,$1B
-dat_A417:                          ; 3D:A417
-    .byte $35
-dat_A418:                          ; 3D:A418
-    .byte $07
-dat_A419:                          ; 3D:A419
-    .byte $47,$A4,$4E,$A4,$55,$A4,$5C,$A4,$73,$A4,$7C,$A4,$95,$A4,$9C,$A4
-    .byte $B1,$A4,$B8,$A4,$CF,$A4,$D8,$A4,$E9,$A4,$EE,$A4,$FB,$A4,$18,$A5
-    .byte $25,$A5,$34,$A5,$43,$A5,$51,$A5,$58,$A5,$65,$A5,$70,$A5,$01,$70
-    .byte $7F,$58,$0F,$01,$FF,$02,$70,$7F,$58,$0F,$01,$FF,$03,$70,$7F,$58
-    .byte $0F,$01,$FF,$01,$6F,$01,$04,$71,$04,$22,$04,$62,$03,$03,$04,$71
-    .byte $04,$22,$04,$62,$03,$03,$04,$0F,$01,$FF,$43,$21,$83,$16,$B3,$58
-    .byte $0F,$01,$FF,$02,$9F,$7F,$56,$62,$37,$62,$0B,$62,$16,$62,$21,$62
-    .byte $37,$92,$21,$82,$21,$B2,$16,$23,$58,$0F,$01,$FF,$33,$16,$43,$16
-    .byte $0F,$01,$FF,$01,$9F,$7F,$56,$03,$15,$03,$07,$43,$1C,$43,$0E,$33
-    .byte $0E,$23,$0E,$73,$70,$0F,$01,$FF,$04,$83,$FF,$FF,$05,$01,$FF,$03
-    .byte $81,$03,$03,$91,$38,$42,$38,$91,$38,$42,$38,$91,$38,$B1,$1C,$02
-    .byte $07,$02,$70,$0F,$01,$FF,$01,$1F,$84,$4F,$C9,$02,$C9,$02,$F0,$01
-    .byte $FF,$7F,$58,$C0,$08,$72,$08,$92,$08,$72,$10,$72,$08,$03,$48,$FF
-    .byte $43,$0C,$0F,$01,$FF,$71,$18,$71,$08,$B1,$08,$22,$08,$02,$0C,$0F
-    .byte $01,$FF,$01,$8F,$48,$13,$43,$01,$43,$01,$43,$02,$43,$12,$43,$01
-    .byte $43,$01,$C0,$16,$43,$01,$43,$01,$43,$02,$43,$12,$C0,$2C,$F0,$02
-    .byte $8F,$9B,$00,$23,$03,$93,$03,$23,$03,$93,$03,$FF,$02,$8F,$FF,$58
-    .byte $03,$10,$03,$08,$03,$08,$43,$10,$C0,$10,$FF,$03,$71,$03,$03,$42
-    .byte $10,$42,$08,$42,$08,$72,$10,$C0,$10,$FF,$04,$04,$FF,$FF,$0A,$03
-    .byte $9A,$04,$AA,$03,$2A,$02,$0A,$02,$04,$02,$FF,$FF,$05,$01,$FF,$04
-    .byte $0C,$FF,$FF,$02,$02,$0B,$02,$05,$02,$05,$0B,$FF,$02,$BE,$97,$41
-    .byte $40,$02,$40,$02,$40,$80,$FF,$04,$03,$FF,$FF,$C0,$B0,$43,$0B,$73
-    .byte $06,$43,$05,$73,$06,$43,$05,$43,$06,$43,$05,$73,$16,$C0,$16,$43
-    .byte $0B,$73,$06,$43,$05,$73,$06,$F0,$0F,$01,$FF
 
-sub_A594:                          ; 3D:A594
+; 12 note periods (one octave from about A2), big-endian: hi, lo.
+; Shifted right by the note's low nibble for higher octaves.
+NotePeriods:                       ; 3D:A3FF
+    .byte $03,$F9
+    .byte $03,$C0
+    .byte $03,$8A
+    .byte $03,$57
+    .byte $03,$27
+    .byte $02,$FA
+    .byte $02,$CF
+    .byte $02,$A7
+    .byte $02,$81
+    .byte $02,$5D
+    .byte $02,$3B
+    .byte $02,$1B
+
+; Address of SoundStreamPtr ($0735), loaded into SndStreamPtrs by SoundInit.
+SoundStreamPtrAddr:                ; 3D:A417
+    .word $0735
+
+; Stream of each sound id 0-$16.  A stream is a 4-byte header (type, $4000,
+; $4001, $4003) followed by events (see Sound_NextEvent).
+; Sounds 0/1/2 are a silent note on pulse 1/pulse 2/triangle (used to mute
+; the channels when pausing).  Sounds 4, 6, $0C and $0D do not start with a
+; valid header (their first byte is $43/$33/$43/$71), so the driver uses note
+; bytes as the header; they look like headerless streams (data bug?).
+; Sound $12 has no terminator and runs into sound $13's data.
+SoundStreams:                      ; 3D:A419
+    .word Sound00
+    .word Sound01
+    .word Sound02
+    .word Sound03
+    .word Sound04
+    .word Sound05
+    .word Sound06
+    .word Sound07
+    .word Sound08
+    .word Sound09
+    .word Sound0A
+    .word Sound0B
+    .word Sound0C
+    .word Sound0D
+    .word Sound0E
+    .word Sound0F
+    .word Sound10
+    .word Sound11
+    .word Sound12
+    .word Sound13
+    .word Sound14
+    .word Sound15
+    .word Sound16
+Sound00:                           ; 3D:A447
+    .byte $01,$70,$7F,$58,$0F,$01,$FF
+Sound01:                           ; 3D:A44E
+    .byte $02,$70,$7F,$58,$0F,$01,$FF
+Sound02:                           ; 3D:A455
+    .byte $03,$70,$7F,$58,$0F,$01,$FF
+Sound03:                           ; 3D:A45C
+    .byte $01,$6F,$01,$04,$71,$04,$22,$04,$62,$03,$03,$04,$71,$04,$22,$04
+    .byte $62,$03,$03,$04,$0F,$01,$FF
+Sound04:                           ; 3D:A473
+    .byte $43,$21,$83,$16,$B3,$58,$0F,$01,$FF
+Sound05:                           ; 3D:A47C
+    .byte $02,$9F,$7F,$56,$62,$37,$62,$0B,$62,$16,$62,$21,$62,$37,$92,$21
+    .byte $82,$21,$B2,$16,$23,$58,$0F,$01,$FF
+Sound06:                           ; 3D:A495
+    .byte $33,$16,$43,$16,$0F,$01,$FF
+Sound07:                           ; 3D:A49C
+    .byte $01,$9F,$7F,$56,$03,$15,$03,$07,$43,$1C,$43,$0E,$33,$0E,$23,$0E
+    .byte $73,$70,$0F,$01,$FF
+Sound08:                           ; 3D:A4B1
+    .byte $04,$83,$FF,$FF,$05,$01,$FF
+Sound09:                           ; 3D:A4B8
+    .byte $03,$81,$03,$03,$91,$38,$42,$38,$91,$38,$42,$38,$91,$38,$B1,$1C
+    .byte $02,$07,$02,$70,$0F,$01,$FF
+Sound0A:                           ; 3D:A4CF
+    .byte $01,$1F,$84,$4F,$C9,$02,$C9,$02,$F0
+Sound0B:                           ; 3D:A4D8
+    .byte $01,$FF,$7F,$58,$C0,$08,$72,$08,$92,$08,$72,$10,$72,$08,$03,$48
+    .byte $FF
+Sound0C:                           ; 3D:A4E9
+    .byte $43,$0C,$0F,$01,$FF
+Sound0D:                           ; 3D:A4EE
+    .byte $71,$18,$71,$08,$B1,$08,$22,$08,$02,$0C,$0F,$01,$FF
+Sound0E:                           ; 3D:A4FB
+    .byte $01,$8F,$48,$13,$43,$01,$43,$01,$43,$02,$43,$12,$43,$01,$43,$01
+    .byte $C0,$16,$43,$01,$43,$01,$43,$02,$43,$12,$C0,$2C,$F0
+Sound0F:                           ; 3D:A518
+    .byte $02,$8F,$9B,$00,$23,$03,$93,$03,$23,$03,$93,$03,$FF
+Sound10:                           ; 3D:A525
+    .byte $02,$8F,$FF,$58,$03,$10,$03,$08,$03,$08,$43,$10,$C0,$10,$FF
+Sound11:                           ; 3D:A534
+    .byte $03,$71,$03,$03,$42,$10,$42,$08,$42,$08,$72,$10,$C0,$10,$FF
+Sound12:                           ; 3D:A543
+    .byte $04,$04,$FF,$FF,$0A,$03,$9A,$04,$AA,$03,$2A,$02,$0A,$02
+Sound13:                           ; 3D:A551
+    .byte $04,$02,$FF,$FF,$05,$01,$FF
+Sound14:                           ; 3D:A558
+    .byte $04,$0C,$FF,$FF,$02,$02,$0B,$02,$05,$02,$05,$0B,$FF
+Sound15:                           ; 3D:A565
+    .byte $02,$BE,$97,$41,$40,$02,$40,$02,$40,$80,$FF
+Sound16:                           ; 3D:A570
+    .byte $04,$03,$FF,$FF,$C0,$B0,$43,$0B,$73,$06,$43,$05,$73,$06,$43,$05
+    .byte $43,$06,$43,$05,$73,$16,$C0,$16,$43,$0B,$73,$06,$43,$05,$73,$06
+    .byte $F0,$0F,$01,$FF
+
+; Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20,
+; i.e. in the last 4 of the 32 stages (not reached in the recorded play).
+LoadStagePalette:                  ; 3D:A594
     lda ScrollScreen
-    beq loc_A59D
+    beq LoadStagePalette_Main
     cmp #$21
-    bcc loc_A5A8
-loc_A59D:                          ; 3D:A59D
+    bcc LoadStagePalette_Alt
+LoadStagePalette_Main:             ; 3D:A59D
     lda #$A5
     sta ClearPtr+1
     lda #$C6
     sta ClearPtr
-    jmp sub_A5B0
+    jmp LoadPalette
 
-loc_A5A8:                          ; 3D:A5A8
+LoadStagePalette_Alt:              ; 3D:A5A8
     lda #$A5                        ; [static]
     sta ClearPtr+1                  ; [static]
     lda #$E6                        ; [static]
     sta ClearPtr                    ; [static]
 
-sub_A5B0:                          ; 3D:A5B0
+; Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte
+; also goes to BackdropColor.  Turns NMIs and rendering off while writing.
+LoadPalette:                       ; 3D:A5B0
     lda #$20
     sta SleepFrames+1
     lda #$3F
-    sta $89
+    sta VramAddr+1
     lda #$00
-    sta $88
+    sta VramAddr
     ldy #$00
     lda (ClearPtr),y
     sta BackdropColor
     jmp WritePpuBlock
 
+StagePalette:                      ; 3D:A5C6
     .byte $02,$12,$38,$10,$02,$38,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
     .byte $02,$16,$10,$00,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10
+
+; Palette of the last 4 stages (ScrollScreen $20-$01).
+StagePaletteAlt:                   ; 3D:A5E6
     .byte $02,$12,$1A,$0F,$02,$37,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
     .byte $02,$16,$10,$0F,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10
-    .byte $E6,$8A,$F0,$01,$60,$E6,$8B,$60,$E6,$88,$F0,$01,$60,$E6,$89,$60
-    .byte $A5,$8A,$18,$65,$8A,$85,$8A,$A5,$8B,$65,$8B,$85,$8B,$60,$A5,$88
-    .byte $18,$65,$8A,$85,$8A,$A5,$89,$65,$8B,$85,$8B,$60,$A5,$8A,$38,$E5
-    .byte $88,$B0,$02,$C6,$8B,$85,$8A,$A5,$8B,$38,$E5,$89,$85,$8B,$60,$A9
-    .byte $00,$8D,$8B,$03,$A5,$8A,$18,$65,$88,$C9,$0A,$90,$05,$38,$E9,$0A
-    .byte $E6,$8B,$85,$8A,$A5,$8B,$18,$65,$89,$C9,$0A,$90,$06,$38,$E9,$0A
-    .byte $EE,$8B,$03,$85,$8B,$60
 
-sub_A66C:                          ; 3D:A66C
+; Unused maths helpers ($A606-$A689, nothing calls them).
+; ClearPtr += 1.
+Inc16_ClearPtr:                    ; 3D:A606
+    inc ClearPtr                    ; [static]
+    beq Inc16_ClearPtr_Hi           ; [static]
+    rts                             ; [static]
+
+Inc16_ClearPtr_Hi:                 ; 3D:A60B
+    inc ClearPtr+1                  ; [static]
+    rts                             ; [static]
+
+
+; Unused.  VramAddr += 1.
+Inc16_VramAddr:                    ; 3D:A60E
+    inc VramAddr                    ; [static]
+    beq Inc16_VramAddr_Hi           ; [static]
+    rts                             ; [static]
+
+Inc16_VramAddr_Hi:                 ; 3D:A613
+    inc VramAddr+1                  ; [static]
+    rts                             ; [static]
+
+
+; Unused.  ClearPtr *= 2.
+Double16_ClearPtr:                 ; 3D:A616
+    lda ClearPtr                    ; [static]
+    clc                             ; [static]
+    adc ClearPtr                    ; [static]
+    sta ClearPtr                    ; [static]
+    lda ClearPtr+1                  ; [static]
+    adc ClearPtr+1                  ; [static]
+    sta ClearPtr+1                  ; [static]
+    rts                             ; [static]
+
+
+; Unused.  ClearPtr += VramAddr.
+Add16_ClearPtr:                    ; 3D:A624
+    lda VramAddr                    ; [static]
+    clc                             ; [static]
+    adc ClearPtr                    ; [static]
+    sta ClearPtr                    ; [static]
+    lda VramAddr+1                  ; [static]
+    adc ClearPtr+1                  ; [static]
+    sta ClearPtr+1                  ; [static]
+    rts                             ; [static]
+
+
+; Unused.  ClearPtr -= VramAddr (with a buggy borrow: the high byte is
+; decremented AND the second sbc starts with sec).
+Sub16_ClearPtr:                    ; 3D:A632
+    lda ClearPtr                    ; [static]
+    sec                             ; [static]
+    sbc VramAddr                    ; [static]
+    bcs Sub16_ClearPtr_Hi           ; [static]
+    dec ClearPtr+1                  ; [static]
+Sub16_ClearPtr_Hi:                 ; 3D:A63B
+    sta ClearPtr                    ; [static]
+    lda ClearPtr+1                  ; [static]
+    sec                             ; [static]
+    sbc VramAddr+1                  ; [static]
+    sta ClearPtr+1                  ; [static]
+    rts                             ; [static]
+
+
+; Unused.  Two decimal digits (one per byte): ClearPtr/ClearPtr+1 +=
+; VramAddr/VramAddr+1, carry out of the top digit into Math24Hi.
+AddDecimal2:                       ; 3D:A645
+    lda #$00                        ; [static]
+    sta Math24Hi                    ; [static]
+    lda ClearPtr                    ; [static]
+    clc                             ; [static]
+    adc VramAddr                    ; [static]
+    cmp #$0A                        ; [static]
+    bcc AddDecimal2_Tens            ; [static]
+    sec                             ; [static]
+    sbc #$0A                        ; [static]
+    inc ClearPtr+1                  ; [static]
+AddDecimal2_Tens:                  ; 3D:A658
+    sta ClearPtr                    ; [static]
+    lda ClearPtr+1                  ; [static]
+    clc                             ; [static]
+    adc VramAddr+1                  ; [static]
+    cmp #$0A                        ; [static]
+    bcc AddDecimal2_Done            ; [static]
+    sec                             ; [static]
+    sbc #$0A                        ; [static]
+    inc Math24Hi                    ; [static]
+AddDecimal2_Done:                  ; 3D:A669
+    sta ClearPtr+1                  ; [static]
+    rts                             ; [static]
+
+
+; Unused.  Increment the 3-digit decimal number ClearPtr (ones),
+; ClearPtr+1 (tens), Math24Hi (hundreds).
+IncDecimal3:                       ; 3D:A66C
     inc ClearPtr                    ; [static]
     lda ClearPtr                    ; [static]
     cmp #$0A                        ; [static]
-    beq loc_A675                    ; [static]
+    beq IncDecimal3_Tens            ; [static]
     rts                             ; [static]
 
-loc_A675:                          ; 3D:A675
+IncDecimal3_Tens:                  ; 3D:A675
     lda #$00                        ; [static]
     sta ClearPtr                    ; [static]
     inc ClearPtr+1                  ; [static]
     lda ClearPtr+1                  ; [static]
     cmp #$0A                        ; [static]
-    beq loc_A682                    ; [static]
+    beq IncDecimal3_Hundreds        ; [static]
     rts                             ; [static]
 
-loc_A682:                          ; 3D:A682
+IncDecimal3_Hundreds:              ; 3D:A682
     lda #$00                        ; [static]
     sta ClearPtr+1                  ; [static]
-    inc $038B                       ; [static]
+    inc Math24Hi                    ; [static]
     rts                             ; [static]
 
 
-sub_A68A:                          ; 3D:A68A
+; 24-bit / 16-bit division by repeated subtraction.
+; In:  Math24Hi:ClearPtr+1:ClearPtr = dividend, VramAddr = divisor.
+; Out: SleepFrames = quotient (8 bits).
+Math_Divide:                       ; 3D:A68A
     lda #$00
     sta SleepFrames
-loc_A68E:                          ; 3D:A68E
+Math_Divide_Loop:                  ; 3D:A68E
     lda ClearPtr
     sec
-    sbc $88
+    sbc VramAddr
     sta ClearPtr
     lda ClearPtr+1
-    sbc $89
+    sbc VramAddr+1
     sta ClearPtr+1
-    lda $038B
+    lda Math24Hi
     sbc #$00
-    sta $038B
-    bcc loc_A6AA
+    sta Math24Hi
+    bcc Math_Divide_Done
     inc SleepFrames
-    jmp loc_A68E
+    jmp Math_Divide_Loop
 
-loc_A6AA:                          ; 3D:A6AA
+Math_Divide_Done:                  ; 3D:A6AA
     rts
 
 
-sub_A6AB:                          ; 3D:A6AB
-    lda $038B
-    sta $89
+; 24-bit x 8-bit multiplication.
+; In:  Math24Hi:ClearPtr+1:ClearPtr = multiplicand, MulFactor = multiplier.
+; Out: Math24Hi:ClearPtr+1:ClearPtr = product.  MulFactor ends up 0.
+Math_Multiply:                     ; 3D:A6AB
+    lda Math24Hi
+    sta VramAddr+1
     lda ClearPtr+1
-    sta $88
+    sta VramAddr
     lda ClearPtr
     sta SleepFrames+1
     lda #$00
     sta ClearPtr+1
     sta ClearPtr
-    sta $038B
+    sta Math24Hi
     sta SleepFrames
-loc_A6C3:                          ; 3D:A6C3
-    lsr $89
-    ror $88
+Math_Multiply_Loop:                ; 3D:A6C3
+    lsr VramAddr+1
+    ror VramAddr
     ror SleepFrames+1
     ror SleepFrames
-    asl $85
-    bcc loc_A6E4
+    asl MulFactor
+    bcc Math_Multiply_Next
     lda SleepFrames
     clc
     adc ClearPtr
@@ -743,390 +1043,537 @@ loc_A6C3:                          ; 3D:A6C3
     lda SleepFrames+1
     adc ClearPtr+1
     sta ClearPtr+1
-    lda $88
-    adc $038B
-    sta $038B
-loc_A6E4:                          ; 3D:A6E4
-    lda $85
-    bne loc_A6C3
+    lda VramAddr
+    adc Math24Hi
+    sta Math24Hi
+Math_Multiply_Next:                ; 3D:A6E4
+    lda MulFactor
+    bne Math_Multiply_Loop
     rts
 
 
-sub_A6E9:                          ; 3D:A6E9
-    lda EnemiesKilledTotal
-    sta $0397
-    lda EnemiesKilledTotal+1
-    sta $0396
-    lda EnemiesSpawnedTotal
-    sta $0391
-    lda EnemiesSpawnedTotal+1
-    sta $0390
-    jmp loc_A71C
+; Shot-down percentage for the game-over screen:
+; 100 * TotalKills / TotalEnemies (0 if no enemy appeared), as three decimal
+; digits: Math24Hi = hundreds, ClearPtr+1 = tens, ClearPtr = ones.
+CalcKillPercent:                   ; 3D:A6E9
+    lda TotalKills
+    sta PosBX
+    lda TotalKills+1
+    sta PosBXHi
+    lda TotalEnemies
+    sta PosAX
+    lda TotalEnemies+1
+    sta PosAXHi
+    jmp CalcPercent
 
 
-sub_A704:                          ; 3D:A704
-    lda EnemiesKilled               ; [static]
-    sta $0397                       ; [static]
-    lda EnemiesKilled+1             ; [static]
-    sta $0396                       ; [static]
-    lda EnemiesSpawned              ; [static]
-    sta $0391                       ; [static]
-    lda EnemiesSpawned+1            ; [static]
-    sta $0390                       ; [static]
-loc_A71C:                          ; 3D:A71C
+; Unused.  Same as CalcKillPercent for the current stage
+; (StageKills / StageEnemies).
+CalcStageKillPercent:              ; 3D:A704
+    lda StageKills                  ; [static]
+    sta PosBX                       ; [static]
+    lda StageKills+1                ; [static]
+    sta PosBXHi                     ; [static]
+    lda StageEnemies                ; [static]
+    sta PosAX                       ; [static]
+    lda StageEnemies+1              ; [static]
+    sta PosAXHi                     ; [static]
+
+; 100 * (PosBXHi:PosBX) / (PosAXHi:PosAX) in decimal digits.  The 10 bytes
+; at $A73C (divisor 0 -> result 0: lda #0 / sta ClearPtr+1 / sta ClearPtr /
+; sta Math24Hi / rts) are left as .byte because the sound driver reads them
+; as note data (see Sound_Stop).
+CalcPercent:                       ; 3D:A71C
     lda #$00
-    sta $038B
-    lda $0397
+    sta Math24Hi
+    lda PosBX
     sta ClearPtr
-    lda $0396
+    lda PosBXHi
     sta ClearPtr+1
     lda #$64
-    sta $85
-    jsr sub_A6AB
-    lda $0391
-    sta $88
-    ora $0390
-    bne loc_A746
+    sta MulFactor
+    jsr Math_Multiply
+    lda PosAX
+    sta VramAddr
+    ora PosAXHi
+    bne CalcPercent_Divide
     .byte $A9,$00,$85,$8B,$85,$8A,$8D,$8B,$03,$60
-loc_A746:                          ; 3D:A746
-    lda $0390
-    sta $89
-    jsr sub_A68A
+CalcPercent_Divide:                ; 3D:A746
+    lda PosAXHi
+    sta VramAddr+1
+    jsr Math_Divide
     lda SleepFrames
     sta ClearPtr
     lda #$00
     sta ClearPtr+1
-    sta $038B
-loc_A759:                          ; 3D:A759
+    sta Math24Hi
+CalcPercent_ToDecimal:             ; 3D:A759
     lda ClearPtr
     sec
     sbc #$0A
-    bcc loc_A773
+    bcc CalcPercent_Done
     sta ClearPtr
     inc ClearPtr+1
     lda ClearPtr+1
     sec
     sbc #$0A
-    bcc loc_A759
+    bcc CalcPercent_ToDecimal
     sta ClearPtr+1                  ; [static]
-    inc $038B                       ; [static]
-    jmp loc_A759                    ; [static]
+    inc Math24Hi                    ; [static]
+    jmp CalcPercent_ToDecimal       ; [static]
 
-loc_A773:                          ; 3D:A773
+CalcPercent_Done:                  ; 3D:A773
     rts
 
-    .byte $A5,$8D,$29,$E7,$85,$8D,$4C,$6C,$C0,$A5,$8D,$09,$18,$85,$8D,$60
-    .byte $C9,$00,$D0,$03,$4C,$0B,$A8,$C9,$01,$D0,$03,$4C,$C3,$A7,$C9,$02
-    .byte $D0,$03,$4C,$D1,$A7,$C9,$03,$D0,$03,$4C,$B5,$A7,$C9,$04,$D0,$03
-    .byte $4C,$19,$A8,$C9,$05,$D0,$03,$4C,$E1,$A7,$C9,$06,$D0,$4B,$4C,$EF
-    .byte $A7,$A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$11,$4C,$24,$A8,$A5
-    .byte $87,$18,$65,$B0,$85,$87,$C9,$FA,$90,$03,$4C,$24,$A8,$A5,$86,$38
-    .byte $E5,$B0,$90,$4C,$85,$86,$C9,$03,$B0,$48,$4C,$24,$A8,$A5,$87,$38
-    .byte $E5,$B0,$85,$87,$C9,$03,$B0,$11,$4C,$24,$A8,$A5,$87,$18,$65,$B0
-    .byte $85,$87,$C9,$FA,$90,$03,$4C,$24,$A8,$A5,$86,$18,$65,$B0,$85,$86
-    .byte $C9,$EA,$90,$1E,$4C,$24,$A8,$A5,$87,$18,$65,$B0,$85,$87,$C9,$FA
-    .byte $90,$10,$4C,$24,$A8,$A5,$87,$38,$E5,$B0,$85,$87,$C9,$03,$B0,$02
-    .byte $38,$60,$18,$60,$60
 
-sub_A829:                          ; 3D:A829
+; Unused.  Turn background and sprites off (PpuMaskShadow) and TaskYield.
+HideScreenAndYield:                ; 3D:A774
+    lda PpuMaskShadow               ; [static]
+    and #$E7                        ; [static]
+    sta PpuMaskShadow               ; [static]
+    jmp TaskYield                   ; [static]
+
+
+; Unused.  Turn background and sprites on (PpuMaskShadow).
+ShowScreen:                        ; 3D:A77D
+    lda PpuMaskShadow               ; [static]
+    ora #$18                        ; [static]
+    sta PpuMaskShadow               ; [static]
+    rts                             ; [static]
+
+
+; Unused.  Move the point SleepFrames/SleepFrames+1 by BoxTemp in direction
+; A (0-6; 7 falls through to the case-6 tail) and clamp it to 3..$FA /
+; 3..$EA.  Out: C = 1 if it hit the edge.
+MovePoint8Way:                     ; 3D:A784
+    cmp #$00                        ; [static]
+    bne MovePoint8Way_Chk1          ; [static]
+    jmp MovePoint8Way_Case0         ; [static]
+
+MovePoint8Way_Chk1:                ; 3D:A78B
+    cmp #$01                        ; [static]
+    bne MovePoint8Way_Chk2          ; [static]
+    jmp MovePoint8Way_Case1         ; [static]
+
+MovePoint8Way_Chk2:                ; 3D:A792
+    cmp #$02                        ; [static]
+    bne MovePoint8Way_Chk3          ; [static]
+    jmp MovePoint8Way_Case2         ; [static]
+
+MovePoint8Way_Chk3:                ; 3D:A799
+    cmp #$03                        ; [static]
+    bne MovePoint8Way_Chk4          ; [static]
+    jmp MovePoint8Way_Case3         ; [static]
+
+MovePoint8Way_Chk4:                ; 3D:A7A0
+    cmp #$04                        ; [static]
+    bne MovePoint8Way_Chk5          ; [static]
+    jmp MovePoint8Way_Case4         ; [static]
+
+MovePoint8Way_Chk5:                ; 3D:A7A7
+    cmp #$05                        ; [static]
+    bne MovePoint8Way_Chk6          ; [static]
+    jmp MovePoint8Way_Case5         ; [static]
+
+MovePoint8Way_Chk6:                ; 3D:A7AE
+    cmp #$06                        ; [static]
+    bne MovePoint8Way_AddY          ; [static]
+    jmp MovePoint8Way_Case6         ; [static]
+
+MovePoint8Way_Case3:               ; 3D:A7B5
+    lda SleepFrames+1               ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_Case2         ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_Case1:               ; 3D:A7C3
+    lda SleepFrames+1               ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$FA                        ; [static]
+    bcc MovePoint8Way_Case2         ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_Case2:               ; 3D:A7D1
+    lda SleepFrames                 ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    bcc MovePoint8Way_Out           ; [static]
+    sta SleepFrames                 ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_In            ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_Case5:               ; 3D:A7E1
+    lda SleepFrames+1               ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_AddY          ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_Case6:               ; 3D:A7EF
+    lda SleepFrames+1               ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$FA                        ; [static]
+    bcc MovePoint8Way_AddY          ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_AddY:                ; 3D:A7FD
+    lda SleepFrames                 ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames                 ; [static]
+    cmp #$EA                        ; [static]
+    bcc MovePoint8Way_In            ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_Case0:               ; 3D:A80B
+    lda SleepFrames+1               ; [static]
+    clc                             ; [static]
+    adc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$FA                        ; [static]
+    bcc MovePoint8Way_In            ; [static]
+    jmp MovePoint8Way_Out           ; [static]
+
+MovePoint8Way_Case4:               ; 3D:A819
+    lda SleepFrames+1               ; [static]
+    sec                             ; [static]
+    sbc BoxTemp                     ; [static]
+    sta SleepFrames+1               ; [static]
+    cmp #$03                        ; [static]
+    bcs MovePoint8Way_In            ; [static]
+MovePoint8Way_Out:                 ; 3D:A824
+    sec                             ; [static]
+    rts                             ; [static]
+
+MovePoint8Way_In:                  ; 3D:A826
+    clc                             ; [static]
+    rts                             ; [static]
+
+    .byte $60
+
+; C = 1 if object X is within -$50..+$4F horizontally and -$20..+$1F
+; vertically of the player (object 0).  Loads PosA = object X, PosB = player.
+Obj_IsNearPlayer:                  ; 3D:A829
     ldy #$00
-    jsr sub_AF12
-    jsr sub_AF3B
+    jsr Obj_LoadPosA
+    jsr Obj_LoadPosB
     lda #$50
-    sta $B0
+    sta BoxTemp
     lda #$20
-    sta $B2
+    sta BoxTemp+2
     lda #$B0
-    sta $B1
+    sta BoxTemp+1
     lda #$E0
-    sta $B3
-    jmp sub_A856
+    sta BoxTemp+3
+    jmp Pos_IsWithinRange
 
     .byte $20,$12,$AF,$20,$3B,$AF
 
-sub_A84A:                          ; 3D:A84A
+; C = 1 if PosB is within 6 pixels of PosA (both axes); continues into
+; Pos_IsWithinRange.
+Pos_IsWithin6:                     ; 3D:A84A
     lda #$06
-    sta $B0
-    sta $B2
+    sta BoxTemp
+    sta BoxTemp+2
     lda #$FA
-    sta $B1
-    sta $B3
+    sta BoxTemp+1
+    sta BoxTemp+3
 
-sub_A856:                          ; 3D:A856
-    lda $0399
-    sta $DE
-    jsr sub_AD03
-    jsr sub_AF75
-    lda $0396
-    bne loc_A86F
-    lda $0397
-    cmp $B0
-    bcc loc_A87A
-    bcs loc_A8B3
-loc_A86F:                          ; 3D:A86F
+; C = 1 if PosA - PosB lies inside the box set in BoxTemp:
+; +0 = positive X limit, +1 = negative X limit (as $100-n), +2/+3 the same for
+; Y.  Corrects dY by 16 when the two Y values are on different 240-line pages.
+; PosB is replaced by the difference.
+Pos_IsWithinRange:                 ; 3D:A856
+    lda PosBYHi
+    sta PrintSrc+1
+    jsr Pos_NormalizeHi
+    jsr Pos_Delta
+    lda PosBXHi
+    bne Pos_IsWithinRange_NegX
+    lda PosBX
+    cmp BoxTemp
+    bcc Pos_IsWithinRange_CheckY
+    bcs Pos_IsWithinRange_Out
+Pos_IsWithinRange_NegX:            ; 3D:A86F
     cmp #$FF
-    bne loc_A8B3
-    lda $0397
-    cmp $B1
-    bcc loc_A8B3
-loc_A87A:                          ; 3D:A87A
-    lda $0399
-    bne loc_A898
-    lda $DE
-    cmp $0393
-    beq loc_A88F
-    lda $039A
+    bne Pos_IsWithinRange_Out
+    lda PosBX
+    cmp BoxTemp+1
+    bcc Pos_IsWithinRange_Out
+Pos_IsWithinRange_CheckY:          ; 3D:A87A
+    lda PosBYHi
+    bne Pos_IsWithinRange_NegY
+    lda PrintSrc+1
+    cmp PosAYHi
+    beq Pos_IsWithinRange_PosY
+    lda PosBY
     sec
     sbc #$10
-    sta $039A
-loc_A88F:                          ; 3D:A88F
-    lda $039A
-    cmp $B2
-    bcc loc_A8B5
-    bcs loc_A8B3
-loc_A898:                          ; 3D:A898
+    sta PosBY
+Pos_IsWithinRange_PosY:            ; 3D:A88F
+    lda PosBY
+    cmp BoxTemp+2
+    bcc Pos_IsWithinRange_In
+    bcs Pos_IsWithinRange_Out
+Pos_IsWithinRange_NegY:            ; 3D:A898
     cmp #$FF
-    bne loc_A8B3
-    lda $DE
-    cmp $0393
-    beq loc_A8AC
-    lda $039A
+    bne Pos_IsWithinRange_Out
+    lda PrintSrc+1
+    cmp PosAYHi
+    beq Pos_IsWithinRange_NegYCmp
+    lda PosBY
     clc
     adc #$10
-    sta $039A
-loc_A8AC:                          ; 3D:A8AC
-    lda $039A
-    cmp $B3
-    bcs loc_A8B5
-loc_A8B3:                          ; 3D:A8B3
+    sta PosBY
+Pos_IsWithinRange_NegYCmp:         ; 3D:A8AC
+    lda PosBY
+    cmp BoxTemp+3
+    bcs Pos_IsWithinRange_In
+Pos_IsWithinRange_Out:             ; 3D:A8B3
     clc
     rts
 
-loc_A8B5:                          ; 3D:A8B5
+Pos_IsWithinRange_In:              ; 3D:A8B5
     sec
     rts
 
 
-sub_A8B7:                          ; 3D:A8B7
+; Hit-box test between object X and object Y using their screen positions
+; (ObjScreenX/Y) and the hit boxes of their sprites (Obj_GetHitbox).
+; Out: C = 1 if the boxes overlap.  X and Y preserved (Y via TmpSlot).
+Obj_CheckCollision:                ; 3D:A8B7
     sty TmpSlot
     lda ObjScreenX,x
-    sta $0391
+    sta PosAX
     lda ObjScreenY,x
-    sta $0394
+    sta PosAY
     lda ObjScreenX,y
-    sta $0397
+    sta PosBX
     lda ObjScreenY,y
-    sta $039A
+    sta PosBY
     lda ObjFrame,x
-    jsr sub_A982
+    jsr Obj_GetHitbox
     ldy #$00
-loc_A8DA:                          ; 3D:A8DA
+Obj_CheckCollision_Box1:           ; 3D:A8DA
     lda (ClearPtr),y
-    sta a:$00B0,y
+    sta a:BoxTemp,y
     iny
     cpy #$04
-    bcc loc_A8DA
+    bcc Obj_CheckCollision_Box1
     ldy TmpSlot
     lda ObjFrame,y
-    jsr sub_A982
+    jsr Obj_GetHitbox
     ldy #$00
-loc_A8EF:                          ; 3D:A8EF
+Obj_CheckCollision_Box2:           ; 3D:A8EF
     lda (ClearPtr),y
     sta a:$00B4,y
     iny
     cpy #$04
-    bcc loc_A8EF
-    lda $0391
+    bcc Obj_CheckCollision_Box2
+    lda PosAX
     clc
-    adc $B1
-    bcc loc_A903
+    adc BoxTemp+1
+    bcc Obj_CheckCollision_XMax
     lda #$FF
-loc_A903:                          ; 3D:A903
+Obj_CheckCollision_XMax:           ; 3D:A903
     sta SleepFrames+1
-    lda $0397
+    lda PosBX
     sec
     sbc $B4
-    bcs loc_A90F
+    bcs Obj_CheckCollision_XCmp1
     lda #$00
-loc_A90F:                          ; 3D:A90F
+Obj_CheckCollision_XCmp1:          ; 3D:A90F
     cmp SleepFrames+1
-    bcc loc_A916
-    jmp loc_A978
+    bcc Obj_CheckCollision_XTest2
+    jmp Obj_CheckCollision_Miss
 
-loc_A916:                          ; 3D:A916
-    lda $0391
+Obj_CheckCollision_XTest2:         ; 3D:A916
+    lda PosAX
     sec
-    sbc $B0
-    bcs loc_A920
+    sbc BoxTemp
+    bcs Obj_CheckCollision_XMin
     lda #$00
-loc_A920:                          ; 3D:A920
+Obj_CheckCollision_XMin:           ; 3D:A920
     sta SleepFrames+1
-    lda $0397
+    lda PosBX
     clc
     adc $B5
-    bcc loc_A92C
+    bcc Obj_CheckCollision_XCmp2
     lda #$FF
-loc_A92C:                          ; 3D:A92C
+Obj_CheckCollision_XCmp2:          ; 3D:A92C
     cmp SleepFrames+1
-    bcs loc_A933
-    jmp loc_A978
+    bcs Obj_CheckCollision_YTest1
+    jmp Obj_CheckCollision_Miss
 
-loc_A933:                          ; 3D:A933
-    lda $0394
+Obj_CheckCollision_YTest1:         ; 3D:A933
+    lda PosAY
     clc
-    adc $B3
-    bcs loc_A942
+    adc BoxTemp+3
+    bcs Obj_CheckCollision_YClamp1
     cmp #$F0
-    bcs loc_A942
-    jmp loc_A944
+    bcs Obj_CheckCollision_YClamp1
+    jmp Obj_CheckCollision_YStore1
 
-loc_A942:                          ; 3D:A942
+Obj_CheckCollision_YClamp1:        ; 3D:A942
     lda #$FF
-loc_A944:                          ; 3D:A944
+Obj_CheckCollision_YStore1:        ; 3D:A944
     sta SleepFrames+1
-    lda $039A
+    lda PosBY
     sec
     sbc $B6
-    bcs loc_A950
+    bcs Obj_CheckCollision_YCmp1
     lda #$00
-loc_A950:                          ; 3D:A950
+Obj_CheckCollision_YCmp1:          ; 3D:A950
     cmp SleepFrames+1
-    bcc loc_A957
-    jmp loc_A978
+    bcc Obj_CheckCollision_YTest2
+    jmp Obj_CheckCollision_Miss
 
-loc_A957:                          ; 3D:A957
-    lda $0394
+Obj_CheckCollision_YTest2:         ; 3D:A957
+    lda PosAY
     sec
-    sbc $B2
-    bcs loc_A961
+    sbc BoxTemp+2
+    bcs Obj_CheckCollision_YMin
     lda #$00
-loc_A961:                          ; 3D:A961
+Obj_CheckCollision_YMin:           ; 3D:A961
     sta SleepFrames+1
-    lda $039A
+    lda PosBY
     clc
     adc $B7
-    bcs loc_A972
+    bcs Obj_CheckCollision_YClamp2
     cmp #$F0
-    bcs loc_A972
-    jmp loc_A974
+    bcs Obj_CheckCollision_YClamp2
+    jmp Obj_CheckCollision_YCmp2
 
-loc_A972:                          ; 3D:A972
+Obj_CheckCollision_YClamp2:        ; 3D:A972
     lda #$FF                        ; [static]
-loc_A974:                          ; 3D:A974
+Obj_CheckCollision_YCmp2:          ; 3D:A974
     cmp SleepFrames+1
-    bcs loc_A97D
-loc_A978:                          ; 3D:A978
+    bcs Obj_CheckCollision_Hit
+Obj_CheckCollision_Miss:           ; 3D:A978
     ldy TmpSlot
     clc
     rts
 
-loc_A97D:                          ; 3D:A97D
+Obj_CheckCollision_Hit:            ; 3D:A97D
     ldy TmpSlot
     sec
     rts
 
 
-sub_A982:                          ; 3D:A982
+; ClearPtr = Hitboxes entry for sprite id A:
+; 0->0, 1->1, 8->2, 9..$0F->3..9, 7->$0A, $10-$5F->$0B, other <$72->$0C,
+; $72-$78->$0D, $79-$8D->$0E, $8E->$0F, $8F+->$10.
+Obj_GetHitbox:                     ; 3D:A982
     cmp #$00
-    bne loc_A98B
+    bne Obj_GetHitbox_Chk01
     lda #$00
-    jmp loc_AA18
+    jmp Obj_GetHitbox_Ptr
 
-loc_A98B:                          ; 3D:A98B
+Obj_GetHitbox_Chk01:               ; 3D:A98B
     cmp #$01
-    bne loc_A994
+    bne Obj_GetHitbox_Chk07
     lda #$01                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A994:                          ; 3D:A994
+Obj_GetHitbox_Chk07:               ; 3D:A994
     cmp #$07
-    bne loc_A99D
+    bne Obj_GetHitbox_Chk08
     lda #$0A
-    jmp loc_AA18
+    jmp Obj_GetHitbox_Ptr
 
-loc_A99D:                          ; 3D:A99D
+Obj_GetHitbox_Chk08:               ; 3D:A99D
     cmp #$08
-    bne loc_A9A6
+    bne Obj_GetHitbox_Chk09
     lda #$02
-    jmp loc_AA18
+    jmp Obj_GetHitbox_Ptr
 
-loc_A9A6:                          ; 3D:A9A6
+Obj_GetHitbox_Chk09:               ; 3D:A9A6
     cmp #$09
-    bne loc_A9AF
+    bne Obj_GetHitbox_Chk0A
     lda #$03                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9AF:                          ; 3D:A9AF
+Obj_GetHitbox_Chk0A:               ; 3D:A9AF
     cmp #$0A
-    bne loc_A9B8
+    bne Obj_GetHitbox_Chk0B
     lda #$04                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9B8:                          ; 3D:A9B8
+Obj_GetHitbox_Chk0B:               ; 3D:A9B8
     cmp #$0B
-    bne loc_A9C1
+    bne Obj_GetHitbox_Chk0C
     lda #$05                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9C1:                          ; 3D:A9C1
+Obj_GetHitbox_Chk0C:               ; 3D:A9C1
     cmp #$0C
-    bne loc_A9CA
+    bne Obj_GetHitbox_Chk0D
     lda #$06                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9CA:                          ; 3D:A9CA
+Obj_GetHitbox_Chk0D:               ; 3D:A9CA
     cmp #$0D
-    bne loc_A9D3
+    bne Obj_GetHitbox_Chk0E
     lda #$07                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9D3:                          ; 3D:A9D3
+Obj_GetHitbox_Chk0E:               ; 3D:A9D3
     cmp #$0E
-    bne loc_A9DC
+    bne Obj_GetHitbox_Chk0F
     lda #$08                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9DC:                          ; 3D:A9DC
+Obj_GetHitbox_Chk0F:               ; 3D:A9DC
     cmp #$0F
-    bne loc_A9E5
+    bne Obj_GetHitbox_Chk10
     lda #$09                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_A9E5:                          ; 3D:A9E5
+Obj_GetHitbox_Chk10:               ; 3D:A9E5
     cmp #$10
-    bcc loc_A9F2
+    bcc Obj_GetHitbox_Chk72
     cmp #$60
-    bcs loc_A9F2
+    bcs Obj_GetHitbox_Chk72
     lda #$0B
-    jmp loc_AA18
+    jmp Obj_GetHitbox_Ptr
 
-loc_A9F2:                          ; 3D:A9F2
+Obj_GetHitbox_Chk72:               ; 3D:A9F2
     cmp #$72
-    bcs loc_A9FB
+    bcs Obj_GetHitbox_Chk79
     lda #$0C
-    jmp loc_AA18
+    jmp Obj_GetHitbox_Ptr
 
-loc_A9FB:                          ; 3D:A9FB
+Obj_GetHitbox_Chk79:               ; 3D:A9FB
     cmp #$79
-    bcs loc_AA04
+    bcs Obj_GetHitbox_Chk8E
     lda #$0D
-    jmp loc_AA18
+    jmp Obj_GetHitbox_Ptr
 
-loc_AA04:                          ; 3D:AA04
+Obj_GetHitbox_Chk8E:               ; 3D:AA04
     cmp #$8E
-    bcs loc_AA0D
+    bcs Obj_GetHitbox_Chk8F
     lda #$0E                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_AA0D:                          ; 3D:AA0D
+Obj_GetHitbox_Chk8F:               ; 3D:AA0D
     cmp #$8F
-    bcs loc_AA16
+    bcs Obj_GetHitbox_Last
     lda #$0F                        ; [static]
-    jmp loc_AA18                    ; [static]
+    jmp Obj_GetHitbox_Ptr           ; [static]
 
-loc_AA16:                          ; 3D:AA16
+Obj_GetHitbox_Last:                ; 3D:AA16
     lda #$10
-loc_AA18:                          ; 3D:AA18
+Obj_GetHitbox_Ptr:                 ; 3D:AA18
     asl a
     asl a
     clc
@@ -1137,222 +1584,248 @@ loc_AA18:                          ; 3D:AA18
     sta ClearPtr+1
     rts
 
-    .byte $05,$05,$04,$03,$03,$03,$03,$03,$05,$05,$05,$05,$09,$09,$05,$05
-    .byte $11,$11,$05,$05,$11,$09,$05,$05,$09,$11,$05,$05,$11,$11,$05,$05
-    .byte $11,$09,$05,$05,$09,$11,$05,$05,$02,$02,$02,$02,$08,$08,$06,$06
-    .byte $0C,$0C,$08,$08,$12,$12,$0A,$0A,$08,$08,$08,$08,$08,$08,$20,$3C
+
+; 17 hit boxes: left, right, up, down extent from the sprite position.
+Hitboxes:                          ; 3D:AA26
+    .byte $05,$05,$04,$03
+    .byte $03,$03,$03,$03
+    .byte $05,$05,$05,$05
+    .byte $09,$09,$05,$05
+    .byte $11,$11,$05,$05
+    .byte $11,$09,$05,$05
+    .byte $09,$11,$05,$05
+    .byte $11,$11,$05,$05
+    .byte $11,$09,$05,$05
+    .byte $09,$11,$05,$05
+    .byte $02,$02,$02,$02
+    .byte $08,$08,$06,$06
+    .byte $0C,$0C,$08,$08
+    .byte $12,$12,$0A,$0A
+    .byte $08,$08,$08,$08
+    .byte $08,$08,$20,$3C
     .byte $48,$48,$08,$08
 
-sub_AA6A:                          ; 3D:AA6A
+; Score_Add with zero thousands / ten-thousands.
+Score_AddSmall:                    ; 3D:AA6A
     lda #$00
-    sta $89
-    sta $88
+    sta VramAddr+1
+    sta VramAddr
 
-sub_AA70:                          ; 3D:AA70
-    stx $038B
-    sty $038C
+; Add to the score (one decimal digit per byte): ClearPtr = tens,
+; ClearPtr+1 = hundreds, VramAddr = thousands, VramAddr+1 = ten-thousands.
+; Updates the score sprites, gives an extra life at 20,000 and then every
+; 80,000 (ExtraLifeNext), and copies the score to HiScore when it is beaten.
+; X and Y preserved.
+Score_Add:                         ; 3D:AA70
+    stx Math24Hi
+    sty SaveY
     lda $042B
     clc
     adc ClearPtr
     cmp #$0A
-    bcc loc_AA83
+    bcc Score_Add_StoreTens
     sec
     sbc #$0A
-loc_AA83:                          ; 3D:AA83
+Score_Add_StoreTens:               ; 3D:AA83
     sta $042B
-    lda $042A
+    lda Score+3
     adc ClearPtr+1
     cmp #$0A
-    bcc loc_AA92
+    bcc Score_Add_StoreHundreds
     sec
     sbc #$0A
-loc_AA92:                          ; 3D:AA92
-    sta $042A
-    lda $0429
-    adc $88
+Score_Add_StoreHundreds:           ; 3D:AA92
+    sta Score+3
+    lda Score+2
+    adc VramAddr
     cmp #$0A
-    bcc loc_AAA1
+    bcc Score_Add_StoreThousands
     sec                             ; [static]
     sbc #$0A                        ; [static]
-loc_AAA1:                          ; 3D:AAA1
-    sta $0429
-    lda $0428
-    adc $89
+Score_Add_StoreThousands:          ; 3D:AAA1
+    sta Score+2
+    lda Score+1
+    adc VramAddr+1
     cmp #$0A
-    bcc loc_AAB0
+    bcc Score_Add_StoreTenThousands
     sec                             ; [static]
     sbc #$0A                        ; [static]
-loc_AAB0:                          ; 3D:AAB0
-    sta $0428
-    lda $0427
+Score_Add_StoreTenThousands:       ; 3D:AAB0
+    sta Score+1
+    lda Score
     adc #$00
     cmp #$0A
-    bcc loc_AABF
+    bcc Score_Add_StoreTop
     sec                             ; [static]
     sbc #$0A                        ; [static]
-loc_AABF:                          ; 3D:AABF
-    sta $0427
-    jsr sub_AB8F
-    lda $042E
-    bne loc_AAE4
-    lda $0428
+Score_Add_StoreTop:                ; 3D:AABF
+    sta Score
+    jsr Hud_DrawScore
+    lda ExtraLifeFlag
+    bne Score_Add_ChkNext
+    lda Score+1
     cmp #$02
-    bcs loc_AAD4
-    jmp loc_AB1E
+    bcs Score_Add_FirstExtra
+    jmp Score_CheckHiScore
 
-loc_AAD4:                          ; 3D:AAD4
+Score_Add_FirstExtra:              ; 3D:AAD4
     lda #$FF
-    sta $042E
+    sta ExtraLifeFlag
     lda #$00
-    sta $0430
-    sta $042F
-    jmp loc_AAFC
+    sta ExtraLifeNext+1
+    sta ExtraLifeNext
+    jmp Score_Add_ExtraLife
 
-loc_AAE4:                          ; 3D:AAE4
-    lda $0427
-    cmp $042F
-    beq loc_AAF1
-    bcs loc_AAFC                    ; [static]
-    jmp loc_AB1E                    ; [static]
+Score_Add_ChkNext:                 ; 3D:AAE4
+    lda Score
+    cmp ExtraLifeNext
+    beq Score_Add_ChkNextLow
+    bcs Score_Add_ExtraLife         ; [static]
+    jmp Score_CheckHiScore          ; [static]
 
-loc_AAF1:                          ; 3D:AAF1
-    lda $0428
-    cmp $0430
-    bcs loc_AAFC
-    jmp loc_AB1E
+Score_Add_ChkNextLow:              ; 3D:AAF1
+    lda Score+1
+    cmp ExtraLifeNext+1
+    bcs Score_Add_ExtraLife
+    jmp Score_CheckHiScore
 
-loc_AAFC:                          ; 3D:AAFC
-    jsr sub_AB64
-    lda $0430
+Score_Add_ExtraLife:               ; 3D:AAFC
+    jsr Player_AddLife
+    lda ExtraLifeNext+1
     clc
     adc #$08
     cmp #$0A
-    bcc loc_AB1B
+    bcc Score_Add_StoreNext
     sec                             ; [static]
     sbc #$0A                        ; [static]
-    sta $0430                       ; [static]
-    lda $042F                       ; [static]
+    sta ExtraLifeNext+1             ; [static]
+    lda ExtraLifeNext               ; [static]
     clc                             ; [static]
     adc #$01                        ; [static]
-    sta $042F                       ; [static]
-    jmp loc_AB1E                    ; [static]
+    sta ExtraLifeNext               ; [static]
+    jmp Score_CheckHiScore          ; [static]
 
-loc_AB1B:                          ; 3D:AB1B
-    sta $0430
-loc_AB1E:                          ; 3D:AB1E
+Score_Add_StoreNext:               ; 3D:AB1B
+    sta ExtraLifeNext+1
+Score_CheckHiScore:                ; 3D:AB1E
     ldy #$00
-loc_AB20:                          ; 3D:AB20
-    lda $07BF,y
-    cmp $0427,y
-    bcc loc_AB36
-    bne loc_AB2F
+Score_CheckHiScore_Loop:           ; 3D:AB20
+    lda HiScore,y
+    cmp Score,y
+    bcc Score_NewHiScore
+    bne Score_Add_Return
     iny
     cpy #$06
-    bne loc_AB20
-loc_AB2F:                          ; 3D:AB2F
-    ldx $038B
-    ldy $038C
+    bne Score_CheckHiScore_Loop
+Score_Add_Return:                  ; 3D:AB2F
+    ldx Math24Hi
+    ldy SaveY
     rts
 
-loc_AB36:                          ; 3D:AB36
+Score_NewHiScore:                  ; 3D:AB36
     ldy #$00
-loc_AB38:                          ; 3D:AB38
-    lda $0427,y
-    sta $07BF,y
+Score_NewHiScore_Copy:             ; 3D:AB38
+    lda Score,y
+    sta HiScore,y
     iny
     cpy #$06
-    bne loc_AB38
-    lda $0386
-    bne loc_AB56
+    bne Score_NewHiScore_Copy
+    lda CurrentPlayer
+    bne Score_NewHiScore_P2
     ldy #$05
-loc_AB4A:                          ; 3D:AB4A
-    lda $044A,y
-    sta $07BF,y
+Score_NewHiScore_P1:               ; 3D:AB4A
+    lda P1Save,y
+    sta HiScore,y
     dey
-    bpl loc_AB4A
-    jmp loc_AB2F
+    bpl Score_NewHiScore_P1
+    jmp Score_Add_Return
 
-loc_AB56:                          ; 3D:AB56
+Score_NewHiScore_P2:               ; 3D:AB56
     ldy #$05                        ; [static]
-loc_AB58:                          ; 3D:AB58
-    lda $046B,y                     ; [static]
-    sta $07BF,y                     ; [static]
+Score_NewHiScore_P2Loop:           ; 3D:AB58
+    lda P2Save,y                    ; [static]
+    sta HiScore,y                   ; [static]
     dey                             ; [static]
-    bpl loc_AB58                    ; [static]
-    jmp loc_AB2F                    ; [static]
+    bpl Score_NewHiScore_P2Loop     ; [static]
+    jmp Score_Add_Return            ; [static]
 
 
-sub_AB64:                          ; 3D:AB64
+; One more life (LivesTens, two decimal digits, capped at 99) and play sounds
+; $10 and $11.
+Player_AddLife:                    ; 3D:AB64
     inc LivesOnes
     lda LivesOnes
     cmp #$0A
-    bcc loc_AB85
+    bcc Player_AddLife_Sound
     lda #$00                        ; [static]
     sta LivesOnes                   ; [static]
     lda LivesTens                   ; [static]
     cmp #$09                        ; [static]
-    beq loc_AB80                    ; [static]
+    beq Player_AddLife_Max          ; [static]
     inc LivesTens                   ; [static]
-    jmp loc_AB85                    ; [static]
+    jmp Player_AddLife_Sound        ; [static]
 
-loc_AB80:                          ; 3D:AB80
+Player_AddLife_Max:                ; 3D:AB80
     lda #$09                        ; [static]
     sta LivesTens                   ; [static]
-loc_AB85:                          ; 3D:AB85
+Player_AddLife_Sound:              ; 3D:AB85
     lda #$10
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$11
-    jmp sub_A06B
+    jmp Sound_Play
 
 
-sub_AB8F:                          ; 3D:AB8F
-    lda $0380
+; Copy the score digits to the current player's save area (P1Save/P2Save)
+; and rebuild the 6 score sprites at OamBuf+$0C from ScoreSpritesP1/P2.
+; Does nothing on the title screen (TitleActive = $FF).
+Hud_DrawScore:                     ; 3D:AB8F
+    lda TitleActive
     cmp #$FF
-    bne loc_AB97
+    bne Hud_DrawScore_Go
     rts                             ; [static]
 
-loc_AB97:                          ; 3D:AB97
+Hud_DrawScore_Go:                  ; 3D:AB97
     ldy #$00
     ldx #$00
-    lda $0386
-    bne loc_ABB3
+    lda CurrentPlayer
+    bne Hud_DrawScore_P2
     lda #$4A
     sta ClearPtr
     lda #$04
     sta ClearPtr+1
     lda #$EF
-    sta $88
+    sta VramAddr
     lda #$AB
-    sta $89
-    jmp loc_ABC3
+    sta VramAddr+1
+    jmp Hud_DrawScore_SaveDigits
 
-loc_ABB3:                          ; 3D:ABB3
+Hud_DrawScore_P2:                  ; 3D:ABB3
     lda #$6B
     sta ClearPtr
     lda #$04
     sta ClearPtr+1
     lda #$07
-    sta $88
+    sta VramAddr
     lda #$AC
-    sta $89
-loc_ABC3:                          ; 3D:ABC3
-    lda $0427,x
+    sta VramAddr+1
+Hud_DrawScore_SaveDigits:          ; 3D:ABC3
+    lda Score,x
     and #$0F
     sta (ClearPtr),y
     iny
     inx
     cpx #$06
-    bne loc_ABC3
+    bne Hud_DrawScore_SaveDigits
     ldy #$00
-loc_ABD2:                          ; 3D:ABD2
-    lda ($88),y
-    sta $020C,y
+Hud_DrawScore_CopyTemplate:        ; 3D:ABD2
+    lda (VramAddr),y
+    sta $020C,y                     ; OamBuf+$0C: 6 score sprites
     iny
     cpy #$18
-    bne loc_ABD2
+    bne Hud_DrawScore_CopyTemplate
     ldy #$00
     ldx #$01
-loc_ABE0:                          ; 3D:ABE0
+Hud_DrawScore_SetTiles:            ; 3D:ABE0
     lda (ClearPtr),y
     sta $020C,x
     iny
@@ -1361,105 +1834,123 @@ loc_ABE0:                          ; 3D:ABE0
     inx
     inx
     cpy #$06
-    bne loc_ABE0
+    bne Hud_DrawScore_SetTiles
     rts
 
-    .byte $20,$FF,$03,$20,$20,$FF,$03,$28,$20,$FF,$03,$30,$20,$FF,$03,$38
-    .byte $20,$FF,$03,$40,$20,$FF,$03,$48,$20,$FF,$03,$B0,$20,$FF,$03,$B8
-    .byte $20,$FF,$03,$C0,$20,$FF,$03,$C8,$20,$FF,$03,$D0,$20,$FF,$03,$D8
 
-sub_AC1F:                          ; 3D:AC1F
+; Sprite template of the 1P score (Y, tile, attr, X) x 6, X = $20-$48.
+ScoreSpritesP1:                    ; 3D:ABEF
+    .byte $20,$FF,$03,$20
+    .byte $20,$FF,$03,$28
+    .byte $20,$FF,$03,$30
+    .byte $20,$FF,$03,$38
+    .byte $20,$FF,$03,$40
+    .byte $20,$FF,$03,$48
+
+; Sprite template of the 2P score, X = $B0-$D8.
+ScoreSpritesP2:                    ; 3D:AC07
+    .byte $20,$FF,$03,$B0
+    .byte $20,$FF,$03,$B8
+    .byte $20,$FF,$03,$C0
+    .byte $20,$FF,$03,$C8
+    .byte $20,$FF,$03,$D0
+    .byte $20,$FF,$03,$D8
+
+; Direction from PosA to PosB as 0-15 (0 = up, clockwise).  Works out the
+; quadrant, scales |dx|,|dy| below 16 and looks the angle up in AtanTable.
+; Clobbers PosB.  Y preserved.
+Pos_GetDirection:                  ; 3D:AC1F
     sty SleepFrames+1
-    jsr sub_AD03
+    jsr Pos_NormalizeHi
     sec
-    lda $039A
-    sbc $0394
-    sta $039A
-    lda $0399
-    sbc $0393
-    sta $0399
+    lda PosBY
+    sbc PosAY
+    sta PosBY
+    lda PosBYHi
+    sbc PosAYHi
+    sta PosBYHi
     sec
-    lda $0397
-    sbc $0391
-    sta $0397
-    lda $0396
-    sbc $0390
-    sta $0396
-    bmi loc_AC5E
-    lda $0399
-    bmi loc_AC56
+    lda PosBX
+    sbc PosAX
+    sta PosBX
+    lda PosBXHi
+    sbc PosAXHi
+    sta PosBXHi
+    bmi Pos_GetDirection_Left
+    lda PosBYHi
+    bmi Pos_GetDirection_UpRight
     lda #$04
-    jmp loc_AC6D
+    jmp Pos_GetDirection_Abs
 
-loc_AC56:                          ; 3D:AC56
-    jsr sub_ACE2
+Pos_GetDirection_UpRight:          ; 3D:AC56
+    jsr Pos_SwapDeltaXY
     lda #$00
-    jmp loc_AC6D
+    jmp Pos_GetDirection_Abs
 
-loc_AC5E:                          ; 3D:AC5E
-    lda $0399
-    bmi loc_AC6B
-    jsr sub_ACE2
+Pos_GetDirection_Left:             ; 3D:AC5E
+    lda PosBYHi
+    bmi Pos_GetDirection_UpLeft
+    jsr Pos_SwapDeltaXY
     lda #$08
-    jmp loc_AC6D
+    jmp Pos_GetDirection_Abs
 
-loc_AC6B:                          ; 3D:AC6B
+Pos_GetDirection_UpLeft:           ; 3D:AC6B
     lda #$0C
-loc_AC6D:                          ; 3D:AC6D
+Pos_GetDirection_Abs:              ; 3D:AC6D
     sta SleepFrames
-    lda $0399
-    bpl loc_AC85
+    lda PosBYHi
+    bpl Pos_GetDirection_AbsX
     lda #$00
     sec
-    sbc $039A
-    sta $039A
+    sbc PosBY
+    sta PosBY
     lda #$00
-    sbc $0399
-    sta $0399
-loc_AC85:                          ; 3D:AC85
-    lda $0396
-    bpl loc_AC9B
+    sbc PosBYHi
+    sta PosBYHi
+Pos_GetDirection_AbsX:             ; 3D:AC85
+    lda PosBXHi
+    bpl Pos_GetDirection_ScaleHi
     lda #$00
     sec
-    sbc $0397
-    sta $0397
+    sbc PosBX
+    sta PosBX
     lda #$00
-    sbc $0396
-    sta $0396
-loc_AC9B:                          ; 3D:AC9B
-    lda $0399
-    bne loc_ACA5
-    lda $0396
-    beq loc_ACB4
-loc_ACA5:                          ; 3D:ACA5
-    lsr $0399
-    ror $039A
-    lsr $0396
-    ror $0397
-    jmp loc_AC9B
+    sbc PosBXHi
+    sta PosBXHi
+Pos_GetDirection_ScaleHi:          ; 3D:AC9B
+    lda PosBYHi
+    bne Pos_GetDirection_ShiftHi
+    lda PosBXHi
+    beq Pos_GetDirection_Scale16
+Pos_GetDirection_ShiftHi:          ; 3D:ACA5
+    lsr PosBYHi
+    ror PosBY
+    lsr PosBXHi
+    ror PosBX
+    jmp Pos_GetDirection_ScaleHi
 
-loc_ACB4:                          ; 3D:ACB4
-    lda $039A
+Pos_GetDirection_Scale16:          ; 3D:ACB4
+    lda PosBY
     and #$F0
-    bne loc_ACC2
-    lda $0397
+    bne Pos_GetDirection_Shift
+    lda PosBX
     and #$F0
-    beq loc_ACCB
-loc_ACC2:                          ; 3D:ACC2
-    lsr $039A
-    lsr $0397
-    jmp loc_ACB4
+    beq Pos_GetDirection_Lookup
+Pos_GetDirection_Shift:            ; 3D:ACC2
+    lsr PosBY
+    lsr PosBX
+    jmp Pos_GetDirection_Scale16
 
-loc_ACCB:                          ; 3D:ACCB
-    lda $039A
+Pos_GetDirection_Lookup:           ; 3D:ACCB
+    lda PosBY
     asl a
     asl a
     asl a
     asl a
     clc
-    adc $0397
+    adc PosBX
     tay
-    lda dat_B051,y
+    lda AtanTable,y
     clc
     adc SleepFrames
     and #$0F
@@ -1467,134 +1958,145 @@ loc_ACCB:                          ; 3D:ACCB
     rts
 
 
-sub_ACE2:                          ; 3D:ACE2
-    lda $0399
+; Exchange PosBXHi:PosBX and PosBYHi:PosBY.
+Pos_SwapDeltaXY:                   ; 3D:ACE2
+    lda PosBYHi
     sta ClearPtr+1
-    lda $039A
+    lda PosBY
     sta ClearPtr
-    lda $0396
-    sta $0399
-    lda $0397
-    sta $039A
+    lda PosBXHi
+    sta PosBYHi
+    lda PosBX
+    sta PosBY
     lda ClearPtr+1
-    sta $0396
+    sta PosBXHi
     lda ClearPtr
-    sta $0397
+    sta PosBX
     rts
 
 
-sub_AD03:                          ; 3D:AD03
-    lda $0396
+; Effectively a no-op: if PosBXHi + PosAXHi = 7 (or the Y pair), sets one
+; of them to $FF.  The hi bytes are 0/1 here, so the sum is never 7 and the
+; inner code is [static]; probably left over from another coordinate format.
+Pos_NormalizeHi:                   ; 3D:AD03
+    lda PosBXHi
     clc
-    adc $0390
+    adc PosAXHi
     cmp #$07
-    bne loc_AD25
-    lda $0396                       ; [static]
-    bne loc_AD1B                    ; [static]
+    bne Pos_NormalizeHi_Y
+    lda PosBXHi                     ; [static]
+    bne Pos_NormalizeHi_X2          ; [static]
     lda #$FF                        ; [static]
-    sta $0390                       ; [static]
-    jmp loc_AD25                    ; [static]
+    sta PosAXHi                     ; [static]
+    jmp Pos_NormalizeHi_Y           ; [static]
 
-loc_AD1B:                          ; 3D:AD1B
-    lda $0390                       ; [static]
-    bne loc_AD25                    ; [static]
+Pos_NormalizeHi_X2:                ; 3D:AD1B
+    lda PosAXHi                     ; [static]
+    bne Pos_NormalizeHi_Y           ; [static]
     lda #$FF                        ; [static]
-    sta $0396                       ; [static]
-loc_AD25:                          ; 3D:AD25
-    lda $0399
+    sta PosBXHi                     ; [static]
+Pos_NormalizeHi_Y:                 ; 3D:AD25
+    lda PosBYHi
     clc
-    adc $0393
+    adc PosAYHi
     cmp #$07
-    bne loc_AD45
-    lda $0399                       ; [static]
-    bne loc_AD3B                    ; [static]
+    bne Pos_NormalizeHi_Done
+    lda PosBYHi                     ; [static]
+    bne Pos_NormalizeHi_Y2          ; [static]
     lda #$FF                        ; [static]
-    sta $0393                       ; [static]
+    sta PosAYHi                     ; [static]
     rts                             ; [static]
 
-loc_AD3B:                          ; 3D:AD3B
-    lda $0393                       ; [static]
-    bne loc_AD45                    ; [static]
+Pos_NormalizeHi_Y2:                ; 3D:AD3B
+    lda PosAYHi                     ; [static]
+    bne Pos_NormalizeHi_Done        ; [static]
     lda #$FF                        ; [static]
-    sta $0399                       ; [static]
-loc_AD45:                          ; 3D:AD45
+    sta PosBYHi                     ; [static]
+Pos_NormalizeHi_Done:              ; 3D:AD45
     rts
 
 
-sub_AD46:                          ; 3D:AD46
-    sty $038C
+; Move PosB by MulFactor/256 pixels in direction SleepFrames (0-15), using
+; the unit vectors in DirVectors.  Y wraps at 240 lines.  Y preserved.
+Pos_MoveDir:                       ; 3D:AD46
+    sty SaveY
     lda SleepFrames
     and #$0F
     asl a
     asl a
     tay
-    jsr sub_ADAB
-    adc $0397
-    sta $0397
-    lda $038B
-    adc $0396
+    jsr Pos_ScaleVector
+    adc PosBX
+    sta PosBX
+    lda Math24Hi
+    adc PosBXHi
     and #$01
-    sta $0396
-    jsr sub_ADAB
-    adc $039A
-    sta $039A
-    lda $038B
-    adc $0399
-    cmp $0399
-    sta $0399
-    bne loc_AD8B
-    lda $039A
+    sta PosBXHi
+    jsr Pos_ScaleVector
+    adc PosBY
+    sta PosBY
+    lda Math24Hi
+    adc PosBYHi
+    cmp PosBYHi
+    sta PosBYHi
+    bne Pos_MoveDir_YHiChanged
+    lda PosBY
     cmp #$F0
-    bcc loc_AD9C
+    bcc Pos_MoveDir_StoreY
     clc
     adc #$10
-    inc $0399
-    jmp loc_AD9C
+    inc PosBYHi
+    jmp Pos_MoveDir_StoreY
 
-loc_AD8B:                          ; 3D:AD8B
-    bcs loc_AD96
-    lda $039A
+Pos_MoveDir_YHiChanged:            ; 3D:AD8B
+    bcs Pos_MoveDir_YHiInc
+    lda PosBY
     sec
     sbc #$10
-    jmp loc_AD9C
+    jmp Pos_MoveDir_StoreY
 
-loc_AD96:                          ; 3D:AD96
-    lda $039A
+Pos_MoveDir_YHiInc:                ; 3D:AD96
+    lda PosBY
     clc
     adc #$10
-loc_AD9C:                          ; 3D:AD9C
-    sta $039A
-    lda $0399
+Pos_MoveDir_StoreY:                ; 3D:AD9C
+    sta PosBY
+    lda PosBYHi
     and #$01
-    sta $0399
-    ldy $038C
+    sta PosBYHi
+    ldy SaveY
     rts
 
 
-sub_ADAB:                          ; 3D:ADAB
-    lda dat_B191,y
+; Next DirVectors word (at Y) times MulFactor; returns the integer part in A,
+; sign in Math24Hi, C = 0.
+Pos_ScaleVector:                   ; 3D:ADAB
+    lda DirVectors,y
     sta ClearPtr
     iny
     lda #$00
-    sta $038B
-    lda dat_B191,y
+    sta Math24Hi
+    lda DirVectors,y
     sta ClearPtr+1
-    bpl loc_ADC2
+    bpl Pos_ScaleVector_Mul
     lda #$FF
-    sta $038B
-loc_ADC2:                          ; 3D:ADC2
+    sta Math24Hi
+Pos_ScaleVector_Mul:               ; 3D:ADC2
     iny
-    lda $85
+    lda MulFactor
     pha
-    jsr sub_A6AB
+    jsr Math_Multiply
     pla
-    sta $85
+    sta MulFactor
     lda ClearPtr+1
     clc
     rts
 
 
-sub_ADD0:                          ; 3D:ADD0
+; In: A = speed, X = object.  Velocity of the object for this frame:
+; DirSteps[ObjDir,x] added A times, giving PosBY/PosBYFrac (dy) and
+; PosBX/PosBXFrac (dx) as signed 16.8 values.
+Obj_CalcVelocity:                  ; 3D:ADD0
     sta SleepFrames
     sty SleepFrames+1
     lda #$B1
@@ -1602,243 +2104,328 @@ sub_ADD0:                          ; 3D:ADD0
     sta ClearPtr+1
     sty ClearPtr
     lda ObjDir,x
+
+; Entry with the direction in A (used by Obj_MoveBackward).
+Obj_CalcVelocity_Dir:              ; 3D:ADDF
     asl a
     asl a
     tay
     lda #$00
-    sta $0399
-    sta $0396
+    sta PosBYHi
+    sta PosBXHi
     lda (ClearPtr),y
-    sta $039B
+    sta PosBYFrac
     iny
     lda (ClearPtr),y
-    sta $039A
-    bpl loc_ADFC
+    sta PosBY
+    bpl Obj_CalcVelocity_X
     lda #$FF
-    sta $0399
-loc_ADFC:                          ; 3D:ADFC
+    sta PosBYHi
+Obj_CalcVelocity_X:                ; 3D:ADFC
     iny
     lda (ClearPtr),y
-    sta $0398
+    sta PosBXFrac
     iny
     lda (ClearPtr),y
-    sta $0397
-    bpl loc_AE0F
+    sta PosBX
+    bpl Obj_CalcVelocity_Sum
     lda #$FF
-    sta $0396
-loc_AE0F:                          ; 3D:AE0F
-    lda $039B
+    sta PosBXHi
+Obj_CalcVelocity_Sum:              ; 3D:AE0F
+    lda PosBYFrac
     sta $0732
-    lda $039A
+    lda PosBY
     sta $0731
-    lda $0399
+    lda PosBYHi
     sta $0733
-    lda $0398
+    lda PosBXFrac
     sta $0734
-    lda $0397
-    sta $038C
-    lda $0396
-    sta $038B
+    lda PosBX
+    sta SaveY
+    lda PosBXHi
+    sta Math24Hi
     lda #$00
-    sta $039B
-    sta $039A
-    sta $0399
-    sta $0398
-    sta $0397
-    sta $0396
-loc_AE47:                          ; 3D:AE47
+    sta PosBYFrac
+    sta PosBY
+    sta PosBYHi
+    sta PosBXFrac
+    sta PosBX
+    sta PosBXHi
+Obj_CalcVelocity_Loop:             ; 3D:AE47
     clc
     lda $0732
-    adc $039B
-    sta $039B
+    adc PosBYFrac
+    sta PosBYFrac
     lda $0731
-    adc $039A
-    sta $039A
+    adc PosBY
+    sta PosBY
     lda $0733
-    adc $0399
-    sta $0399
+    adc PosBYHi
+    sta PosBYHi
     clc
     lda $0734
-    adc $0398
-    sta $0398
-    lda $038C
-    adc $0397
-    sta $0397
-    lda $038B
-    adc $0396
-    sta $0396
+    adc PosBXFrac
+    sta PosBXFrac
+    lda SaveY
+    adc PosBX
+    sta PosBX
+    lda Math24Hi
+    adc PosBXHi
+    sta PosBXHi
     dec SleepFrames
-    bne loc_AE47
+    bne Obj_CalcVelocity_Loop
     rts
 
-    .byte $85,$86,$84,$87,$A9,$B1,$A0,$51,$85,$8B,$84,$8A,$BD,$0B,$05,$18
-    .byte $69,$08,$29,$0F,$20,$DF,$AD,$4C,$A1,$AE
 
-sub_AE9E:                          ; 3D:AE9E
-    jsr sub_ADD0
+; Unused.  Like Obj_Move but in the opposite direction (ObjDir + 8).
+Obj_MoveBackward:                  ; 3D:AE84
+    sta SleepFrames                 ; [static]
+    sty SleepFrames+1               ; [static]
+    lda #$B1                        ; [static]
+    ldy #$51                        ; [static]
+    sta ClearPtr+1                  ; [static]
+    sty ClearPtr                    ; [static]
+    lda ObjDir,x                    ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    and #$0F                        ; [static]
+    jsr Obj_CalcVelocity_Dir        ; [static]
+    jmp Obj_Move_Apply              ; [static]
+
+
+; In: A = speed, X = object.  Move the object one frame along ObjDir
+; (Obj_CalcVelocity), with the Y axis wrapping every 240 lines.  Y preserved.
+Obj_Move:                          ; 3D:AE9E
+    jsr Obj_CalcVelocity
+Obj_Move_Apply:                    ; 3D:AEA1
     clc
-    lda $039B
+    lda PosBYFrac
     adc ObjYFrac,x
     sta ObjYFrac,x
-    lda $039A
+    lda PosBY
     adc ObjYLo,x
     sta ObjYLo,x
-    lda $0399
+    lda PosBYHi
     adc ObjYHi,x
-    sta $0399
+    sta PosBYHi
     cmp ObjYHi,x
-    beq loc_AECE
+    beq Obj_Move_SamePage
     sec
     lda ObjYLo,x
     sbc #$10
     sta ObjYLo,x
-    jmp loc_AEDD
+    jmp Obj_Move_X
 
-loc_AECE:                          ; 3D:AECE
+Obj_Move_SamePage:                 ; 3D:AECE
     lda ObjYLo,x
     cmp #$F0
-    bcc loc_AEDD
+    bcc Obj_Move_X
     adc #$10
     sta ObjYLo,x
-    inc $0399
-loc_AEDD:                          ; 3D:AEDD
-    lda $0399
+    inc PosBYHi
+Obj_Move_X:                        ; 3D:AEDD
+    lda PosBYHi
     and #$01
     sta ObjYHi,x
-    lda $0398
+    lda PosBXFrac
     clc
     adc ObjXFrac,x
     sta ObjXFrac,x
-    lda $0397
+    lda PosBX
     adc ObjXLo,x
     sta ObjXLo,x
-    lda $0396
+    lda PosBXHi
     adc ObjXHi,x
     and #$01
     sta ObjXHi,x
     ldy SleepFrames+1
     rts
 
-    .byte $BD,$A1,$05,$8D,$92,$03,$BD,$56,$05,$8D,$95,$03
 
-sub_AF12:                          ; 3D:AF12
+; Unused entry: Obj_LoadPosA including the fractions (PosAXFrac/PosAYFrac).
+Obj_LoadPosAFrac:                  ; 3D:AF06
+    lda ObjXFrac,x                  ; [static]
+    sta PosAXFrac                   ; [static]
+    lda ObjYFrac,x                  ; [static]
+    sta PosAYFrac                   ; [static]
+
+; PosA = position of object X (integer parts).
+Obj_LoadPosA:                      ; 3D:AF12
     lda ObjXLo,x
-    sta $0391
+    sta PosAX
     lda ObjXHi,x
     and #$01
-    sta $0390
+    sta PosAXHi
     lda ObjYLo,x
-    sta $0394
+    sta PosAY
     lda ObjYHi,x
     and #$01
-    sta $0393
+    sta PosAYHi
     rts
 
-    .byte $B9,$56,$05,$8D,$9B,$03,$B9,$A1,$05,$8D,$98,$03
 
-sub_AF3B:                          ; 3D:AF3B
+; Unused entry: Obj_LoadPosB including the fractions.
+Obj_LoadPosBFrac:                  ; 3D:AF2F
+    lda ObjYFrac,y                  ; [static]
+    sta PosBYFrac                   ; [static]
+    lda ObjXFrac,y                  ; [static]
+    sta PosBXFrac                   ; [static]
+
+; PosB = position of object Y (integer parts).
+Obj_LoadPosB:                      ; 3D:AF3B
     lda ObjXLo,y
-    sta $0397
+    sta PosBX
     lda ObjXHi,y
     and #$01
-    sta $0396
+    sta PosBXHi
     lda ObjYLo,y
-    sta $039A
+    sta PosBY
     lda ObjYHi,y
     and #$01
-    sta $0399
+    sta PosBYHi
     rts
 
 
-sub_AF58:                          ; 3D:AF58
+; PosB = the target point of object X (ObjTargetXLo/ObjTargetYLo).
+Obj_LoadTargetB:                   ; 3D:AF58
     lda ObjTargetXLo,x
-    sta $0397
+    sta PosBX
     lda ObjTargetXHi,x
     and #$01
-    sta $0396
+    sta PosBXHi
     lda ObjTargetYLo,x
-    sta $039A
+    sta PosBY
     lda ObjTargetYHi,x
     and #$01
-    sta $0399
+    sta PosBYHi
     rts
 
 
-sub_AF75:                          ; 3D:AF75
-    jsr sub_AF81
-    jmp loc_AF9E
+; PosB = PosA - PosB (both axes, integer parts).
+Pos_Delta:                         ; 3D:AF75
+    jsr Pos_DeltaX
+    jmp Pos_DeltaY
 
-    .byte $20,$84,$AF,$4C,$A1,$AF
 
-sub_AF81:                          ; 3D:AF81
+; Unused.  Pos_Delta including the fractions.
+Pos_DeltaFrac:                     ; 3D:AF7B
+    jsr Pos_DeltaXFrac              ; [static]
+    jmp Pos_DeltaYFrac              ; [static]
+
+
+; PosBX = PosAX - PosBX.  Enters with sec / bcs to skip the fraction; the
+; unused entry at $AF84 subtracts the fractions too.
+Pos_DeltaX:                        ; 3D:AF81
     sec
-    bcs loc_AF8B
+    bcs Pos_DeltaX_Int
+
+; Unused entry: Pos_DeltaX including the fraction (PosBXFrac = PosAXFrac -
+; PosBXFrac).
+Pos_DeltaXFrac:                    ; 3D:AF84
     sec                             ; [static]
-    lda $0392                       ; [static]
-    sbc $0398                       ; [static]
-loc_AF8B:                          ; 3D:AF8B
-    lda $0391
-    sbc $0397
-    sta $0397
-    lda $0390
-    sbc $0396
-    sta $0396
+    lda PosAXFrac                   ; [static]
+    sbc PosBXFrac                   ; [static]
+Pos_DeltaX_Int:                    ; 3D:AF8B
+    lda PosAX
+    sbc PosBX
+    sta PosBX
+    lda PosAXHi
+    sbc PosBXHi
+    sta PosBXHi
     rts
 
-loc_AF9E:                          ; 3D:AF9E
+
+; PosBY = PosAY - PosBY (same trick; $AFA1 is the fraction entry).
+Pos_DeltaY:                        ; 3D:AF9E
     sec
-    bcs loc_AFA8
+    bcs Pos_DeltaY_Int
+
+; Unused entry: Pos_DeltaY including the fraction.
+Pos_DeltaYFrac:                    ; 3D:AFA1
     sec                             ; [static]
-    lda $0395                       ; [static]
-    sbc $039B                       ; [static]
-loc_AFA8:                          ; 3D:AFA8
-    lda $0394
-    sbc $039A
-    sta $039A
-    lda $0393
-    sbc $0399
-    sta $0399
+    lda PosAYFrac                   ; [static]
+    sbc PosBYFrac                   ; [static]
+Pos_DeltaY_Int:                    ; 3D:AFA8
+    lda PosAY
+    sbc PosBY
+    sta PosBY
+    lda PosAYHi
+    sbc PosBYHi
+    sta PosBYHi
     rts
 
-    .byte $A9,$00,$8D,$98,$03,$A9,$00,$8D,$9B,$03
 
-sub_AFC5:                          ; 3D:AFC5
+; Unused entry: also clears the PosB fractions.
+Pos_SetScreenOriginFrac:           ; 3D:AFBB
+    lda #$00                        ; [static]
+    sta PosBXFrac                   ; [static]
+    lda #$00                        ; [static]
+    sta PosBYFrac                   ; [static]
+
+; PosB = ($080, $070), the world position of the top-left screen corner.
+Pos_SetScreenOrigin:               ; 3D:AFC5
     lda #$80
-    sta $0397
+    sta PosBX
     lda #$00
     and #$01
-    sta $0396
+    sta PosBXHi
     lda #$70
-    sta $039A
+    sta PosBY
     lda #$00
     and #$01
-    sta $0399
+    sta PosBYHi
     rts
 
-    .byte $AD,$9A,$03,$9D,$3D,$05,$AD,$99,$03,$29,$01,$9D,$24,$05,$AD,$97
-    .byte $03,$9D,$88,$05,$AD,$96,$03,$29,$01,$9D,$6F,$05,$60,$BD,$56,$05
+
+; Unused.  Position of object X = PosB.
+Obj_StorePosB:                     ; 3D:AFDE
+    lda PosBY                       ; [static]
+    sta ObjYLo,x                    ; [static]
+    lda PosBYHi                     ; [static]
+    and #$01                        ; [static]
+    sta ObjYHi,x                    ; [static]
+    lda PosBX                       ; [static]
+    sta ObjXLo,x                    ; [static]
+    lda PosBXHi                     ; [static]
+    and #$01                        ; [static]
+    sta ObjXHi,x                    ; [static]
+    rts                             ; [static]
+
+
+; Unused.  Copy the position (with fractions) of object X to object Y.
+Obj_CopyPos:                       ; 3D:AFFB
+    lda ObjYFrac,x                  ; [static]
     .byte $99,$56,$05,$BD,$3D,$05,$99,$3D,$05,$BD,$24,$05,$29,$01,$99,$24
     .byte $05,$BD,$A1,$05,$99,$A1,$05,$BD,$88,$05,$99,$88,$05,$BD,$6F,$05
-    .byte $29,$01,$99,$6F,$05,$60,$20,$3B,$AF,$20,$12,$AF,$4C,$75,$AF
+    .byte $29,$01,$99,$6F,$05,$60
 
-sub_B02D:                          ; 3D:B02D
-    jsr sub_AF12
-    jsr sub_AFC5
-    jsr sub_AF75
+; Unused.  PosB = position of object X - position of object Y.
+Obj_DeltaPos:                      ; 3D:B024
+    .byte $20,$3B,$AF,$20,$12,$AF,$4C,$75,$AF
+
+; ObjScreenX/ObjScreenY of object X = world position - ($080, $070)
+; (Y minus 16 more on the second 240-line page).
+Obj_UpdateScreenPos:               ; 3D:B02D
+    jsr Obj_LoadPosA
+    jsr Pos_SetScreenOrigin
+    jsr Pos_Delta
     lda ObjYHi,x
-    beq loc_B044
-    lda $039A
+    beq Obj_UpdateScreenPos_Store
+    lda PosBY
     sec
     sbc #$10
-    sta $039A
-loc_B044:                          ; 3D:B044
-    lda $039A
+    sta PosBY
+Obj_UpdateScreenPos_Store:         ; 3D:B044
+    lda PosBY
     sta ObjScreenY,x
-    lda $0397
+    lda PosBX
     sta ObjScreenX,x
     rts
 
-dat_B051:                          ; 3D:B051
+
+; 16 x 16 table, index dy*16 + dx (both 0-15, absolute): angle within a
+; quadrant in 1/16 turns (0-4).
+AtanTable:                         ; 3D:B051
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $04,$02,$01,$01,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $04,$03,$02,$02,$01,$01,$01,$01,$01,$01,$00,$00,$00,$00,$00,$00
@@ -1855,187 +2442,264 @@ dat_B051:                          ; 3D:B051
     .byte $04,$04,$04,$03,$03,$03,$03,$03,$03,$02,$02,$02,$02,$02,$02,$02
     .byte $04,$04,$04,$03,$03,$03,$03,$03,$03,$03,$02,$02,$02,$02,$02,$02
     .byte $04,$04,$04,$04,$03,$03,$03,$03,$03,$03,$02,$02,$02,$02,$02,$02
-    .byte $C7,$FF,$00,$00,$C6,$FF,$18,$00,$D8,$FF,$2D,$00,$EB,$FF,$3B,$00
-    .byte $00,$00,$40,$00,$15,$00,$3B,$00,$28,$00,$2D,$00,$35,$00,$18,$00
-    .byte $39,$00,$00,$00,$35,$00,$E8,$FF,$28,$00,$D3,$FF,$15,$00,$C5,$FF
-    .byte $00,$00,$C0,$FF,$EB,$FF,$C5,$FF,$D8,$FF,$D3,$FF,$C6,$FF,$E8,$FF
-dat_B191:                          ; 3D:B191
-    .byte $00,$00,$00,$FF,$61,$00,$14,$FF,$B5,$00,$4B,$FF,$EC,$00,$9F,$FF
-    .byte $00,$01,$00,$00,$EC,$00,$61,$00,$B5,$00,$B5,$00,$61,$00,$EC,$00
-    .byte $00,$00,$00,$01,$9F,$FF,$EC,$00,$4B,$FF,$B5,$00,$14,$FF,$61,$00
-    .byte $00,$FF,$00,$00,$14,$FF,$9F,$FF,$4B,$FF,$4B,$FF,$9F,$FF,$14,$FF
 
-sub_B1D1:                          ; 3D:B1D1
+; Per direction 0-15 (0 = up, clockwise): dy, dx as signed 8.8 words;
+; length $39/256 vertically, $40/256 horizontally.  Used by Obj_CalcVelocity
+; (multiplied by the speed).
+DirSteps:                          ; 3D:B151
+    .word $FFC7
+    .word $0000
+    .word $FFC6
+    .word $0018
+    .word $FFD8
+    .word $002D
+    .word $FFEB
+    .word $003B
+    .word $0000
+    .word $0040
+    .word $0015
+    .word $003B
+    .word $0028
+    .word $002D
+    .word $0035
+    .word $0018
+    .word $0039
+    .word $0000
+    .word $0035
+    .word $FFE8
+    .word $0028
+    .word $FFD3
+    .word $0015
+    .word $FFC5
+    .word $0000
+    .word $FFC0
+    .word $FFEB
+    .word $FFC5
+    .word $FFD8
+    .word $FFD3
+    .word $FFC6
+    .word $FFE8
+
+; Per direction 0-15: dx, dy unit vectors as signed 8.8 words (Pos_MoveDir).
+DirVectors:                        ; 3D:B191
+    .word $0000
+    .word $FF00
+    .word $0061
+    .word $FF14
+    .word $00B5
+    .word $FF4B
+    .word $00EC
+    .word $FF9F
+    .word $0100
+    .word $0000
+    .word $00EC
+    .word $0061
+    .word $00B5
+    .word $00B5
+    .word $0061
+    .word $00EC
+    .word $0000
+    .word $0100
+    .word $FF9F
+    .word $00EC
+    .word $FF4B
+    .word $00B5
+    .word $FF14
+    .word $0061
+    .word $FF00
+    .word $0000
+    .word $FF14
+    .word $FF9F
+    .word $FF4B
+    .word $FF4B
+    .word $FF9F
+    .word $FF14
+
+; From the world position of object X: inside the screen (X $080-$180,
+; Y $070-$170) -> set ObjFlags bit 7; in a 64-pixel margin around it ->
+; clear bit 7; further away -> ObjFlags = 0 (object removed).
+Obj_UpdateVisibility:              ; 3D:B1D1
     lda ObjXHi,x
-    beq loc_B1E4
+    beq Obj_UpdateVisibility_XLow
     lda ObjXLo,x
     cmp #$C1
-    bcs loc_B21F
+    bcs Obj_UpdateVisibility_Remove
     cmp #$81
-    bcs loc_B216
-    jmp loc_B1EF
+    bcs Obj_UpdateVisibility_Margin
+    jmp Obj_UpdateVisibility_CheckY
 
-loc_B1E4:                          ; 3D:B1E4
+Obj_UpdateVisibility_XLow:         ; 3D:B1E4
     lda ObjXLo,x
     cmp #$40
-    bcc loc_B21F
+    bcc Obj_UpdateVisibility_Remove
     cmp #$80
-    bcc loc_B216
-loc_B1EF:                          ; 3D:B1EF
+    bcc Obj_UpdateVisibility_Margin
+Obj_UpdateVisibility_CheckY:       ; 3D:B1EF
     lda ObjYHi,x
-    beq loc_B202
+    beq Obj_UpdateVisibility_YLow
     lda ObjYLo,x
     cmp #$B1
-    bcs loc_B21F
+    bcs Obj_UpdateVisibility_Remove
     cmp #$71
-    bcs loc_B216
-    jmp loc_B20D
+    bcs Obj_UpdateVisibility_Margin
+    jmp Obj_UpdateVisibility_OnScreen
 
-loc_B202:                          ; 3D:B202
+Obj_UpdateVisibility_YLow:         ; 3D:B202
     lda ObjYLo,x
     cmp #$30
-    bcc loc_B21F
+    bcc Obj_UpdateVisibility_Remove
     cmp #$70
-    bcc loc_B216
-loc_B20D:                          ; 3D:B20D
+    bcc Obj_UpdateVisibility_Margin
+Obj_UpdateVisibility_OnScreen:     ; 3D:B20D
     lda ObjFlags,x
     ora #$80
     sta ObjFlags,x
     rts
 
-loc_B216:                          ; 3D:B216
+Obj_UpdateVisibility_Margin:       ; 3D:B216
     lda ObjFlags,x
     and #$7F
     sta ObjFlags,x
     rts
 
-loc_B21F:                          ; 3D:B21F
+Obj_UpdateVisibility_Remove:       ; 3D:B21F
     lda #$00
     sta ObjFlags,x
     rts
 
 
-sub_B225:                          ; 3D:B225
+; A = ObjFlags bit 0 of object X (set when the object has been hit).
+Obj_IsHit:                         ; 3D:B225
     lda ObjFlags,x
     and #$01
     rts
 
 
-sub_B22B:                          ; 3D:B22B
+; Task $1A: player shots (objects $0B-$0D).  Each frame moves every active
+; shot (PlayerShot_Update), runs its explosion animation (ObjFlags bit 5) or
+; removes it.  On the title screen (TitleActive = $FF) it only shows
+; object $0B as sprite 1 and idles.
+Task_PlayerShots:                  ; 3D:B22B
     ldx #$0B
-    lda $0380
+    lda TitleActive
     cmp #$FF
-    bne loc_B237
-    jmp loc_B34F
+    bne Task_PlayerShots_Loop
+    jmp Task_PlayerShots_Title
 
-loc_B237:                          ; 3D:B237
+Task_PlayerShots_Loop:             ; 3D:B237
     ldx #$0B
-loc_B239:                          ; 3D:B239
+Task_PlayerShots_Scan:             ; 3D:B239
     lda ObjFlags,x
-    bmi loc_B249
-loc_B23E:                          ; 3D:B23E
+    bmi Task_PlayerShots_Active
+Task_PlayerShots_Next:             ; 3D:B23E
     inx
     cpx #$0E
-    bcc loc_B239
+    bcc Task_PlayerShots_Scan
     jsr TaskYield
-    jmp loc_B237
+    jmp Task_PlayerShots_Loop
 
-loc_B249:                          ; 3D:B249
+Task_PlayerShots_Active:           ; 3D:B249
     and #$20
-    beq loc_B250
-    jmp loc_B336
+    beq Task_PlayerShots_Move
+    jmp PlayerShot_Explode
 
-loc_B250:                          ; 3D:B250
-    jsr sub_B260
-    bcs loc_B258
-    jmp loc_B23E
+Task_PlayerShots_Move:             ; 3D:B250
+    jsr PlayerShot_Update
+    bcs Task_PlayerShots_Remove
+    jmp Task_PlayerShots_Next
 
-loc_B258:                          ; 3D:B258
+Task_PlayerShots_Remove:           ; 3D:B258
     lda #$00
     sta ObjFlags,x
-    jmp loc_B23E
+    jmp Task_PlayerShots_Next
 
 
-sub_B260:                          ; 3D:B260
+; Move shot X (speed $34 along ObjDir) and test it against the enemies
+; (objects $0E-$18) unless $078C is set.  Enemies with ObjType < $20 die
+; at once (ObjFlags bit 0); tougher ones count hits in ObjVar and die
+; after 5 (< $30) or 10 hits; $FF (boss) needs BossHits[progress] hits.
+; A shot that hit a tough enemy explodes (bit 5).
+; Out: C = 1 to remove the shot (off-screen or used up).
+PlayerShot_Update:                 ; 3D:B260
     lda #$34
-    jsr sub_AE9E
-    jsr sub_B02D
-    jsr sub_B1D1
+    jsr Obj_Move
+    jsr Obj_UpdateScreenPos
+    jsr Obj_UpdateVisibility
     lda ObjFlags,x
     and #$08
-    beq loc_B2AD
+    beq PlayerShot_Update_RemoveShot
     lda ObjFlags,x
     and #$80
-    beq loc_B2AD
+    beq PlayerShot_Update_RemoveShot
     lda ScreenMode
-    bne loc_B2AB
+    bne PlayerShot_Update_Keep
     ldy #$0E
-loc_B280:                          ; 3D:B280
+PlayerShot_Update_EnemyLoop:       ; 3D:B280
     lda ObjFlags,y
-    bmi loc_B288
-    jmp loc_B2A6
+    bmi PlayerShot_Update_ChkEnemy
+    jmp PlayerShot_Update_NextEnemy
 
-loc_B288:                          ; 3D:B288
+PlayerShot_Update_ChkEnemy:        ; 3D:B288
     and #$21
-    bne loc_B2A6
+    bne PlayerShot_Update_NextEnemy
     cpy #$18
-    bne loc_B297
+    bne PlayerShot_Update_ChkBoss
     lda ObjFrame,y                  ; [static]
     cmp #$79                        ; [static]
-    beq loc_B2A6                    ; [static]
-loc_B297:                          ; 3D:B297
+    beq PlayerShot_Update_NextEnemy ; [static]
+PlayerShot_Update_ChkBoss:         ; 3D:B297
     lda ObjType,y
     cmp #$FF
-    bcc loc_B2A1
-    jmp loc_B31B                    ; [static]
+    bcc PlayerShot_Update_Test
+    jmp PlayerShot_Update_BossParts ; [static]
 
-loc_B2A1:                          ; 3D:B2A1
-    jsr sub_A8B7
-    bcs loc_B2AF
-loc_B2A6:                          ; 3D:B2A6
+PlayerShot_Update_Test:            ; 3D:B2A1
+    jsr Obj_CheckCollision
+    bcs PlayerShot_Update_Hit
+PlayerShot_Update_NextEnemy:       ; 3D:B2A6
     iny
     cpy #$19
-    bcc loc_B280
-loc_B2AB:                          ; 3D:B2AB
+    bcc PlayerShot_Update_EnemyLoop
+PlayerShot_Update_Keep:            ; 3D:B2AB
     clc
     rts
 
-loc_B2AD:                          ; 3D:B2AD
+PlayerShot_Update_RemoveShot:      ; 3D:B2AD
     sec
     rts
 
-loc_B2AF:                          ; 3D:B2AF
+PlayerShot_Update_Hit:             ; 3D:B2AF
     lda ObjType,y
     cmp #$20
-    bcs loc_B2C1
-loc_B2B6:                          ; 3D:B2B6
+    bcs PlayerShot_Update_Tough
+PlayerShot_Update_KillEnemy:       ; 3D:B2B6
     lda ObjFlags,y
     ora #$01
     sta ObjFlags,y
-    jmp loc_B2AD
+    jmp PlayerShot_Update_RemoveShot
 
-loc_B2C1:                          ; 3D:B2C1
+PlayerShot_Update_Tough:           ; 3D:B2C1
     lda ObjVar,y
     clc
     adc #$01
     sta ObjVar,y
     lda ObjType,y
     cmp #$FF
-    bcs loc_B2E9
+    bcs PlayerShot_Update_Boss
     cmp #$30
-    bcs loc_B2DF
+    bcs PlayerShot_Update_VeryTough
     lda ObjVar,y
     cmp #$05
-    bcs loc_B2B6
-    jmp loc_B306
+    bcs PlayerShot_Update_KillEnemy
+    jmp PlayerShot_Update_Explode
 
-loc_B2DF:                          ; 3D:B2DF
+PlayerShot_Update_VeryTough:       ; 3D:B2DF
     lda ObjVar,y
     cmp #$0A
-    bcs loc_B2B6
-    jmp loc_B306
+    bcs PlayerShot_Update_KillEnemy
+    jmp PlayerShot_Update_Explode
 
-loc_B2E9:                          ; 3D:B2E9
+PlayerShot_Update_Boss:            ; 3D:B2E9
     lda ObjVar,y                    ; [static]
     sta SleepFrames                 ; [static]
     sty SleepFrames+1               ; [static]
@@ -2049,11 +2713,11 @@ loc_B2E9:                          ; 3D:B2E9
     lsr a                           ; [static]
     lsr a                           ; [static]
     tay                             ; [static]
-    lda dat_B332,y                  ; [static]
+    lda BossHits,y                  ; [static]
     ldy SleepFrames+1               ; [static]
     cmp SleepFrames                 ; [static]
-    bcc loc_B2B6                    ; [static]
-loc_B306:                          ; 3D:B306
+    bcc PlayerShot_Update_KillEnemy ; [static]
+PlayerShot_Update_Explode:         ; 3D:B306
     lda ObjFlags,x
     ora #$20
     sta ObjFlags,x
@@ -2061,124 +2725,140 @@ loc_B306:                          ; 3D:B306
     sta ObjTimer,x
     lda #$01
     sta ObjPalette,x
-    jmp loc_B2AB
+    jmp PlayerShot_Update_Keep
 
-loc_B31B:                          ; 3D:B31B
+PlayerShot_Update_BossParts:       ; 3D:B31B
     lda #$8E                        ; [static]
     sta ObjFrame,y                  ; [static]
-    jsr sub_A8B7                    ; [static]
-    bcs loc_B2AF                    ; [static]
+    jsr Obj_CheckCollision          ; [static]
+    bcs PlayerShot_Update_Hit       ; [static]
     lda #$8F                        ; [static]
     sta ObjFrame,y                  ; [static]
-    jsr sub_A8B7                    ; [static]
-    bcs loc_B2AF                    ; [static]
-    jmp loc_B2AB                    ; [static]
+    jsr Obj_CheckCollision          ; [static]
+    bcs PlayerShot_Update_Hit       ; [static]
+    jmp PlayerShot_Update_Keep      ; [static]
 
-dat_B332:                          ; 3D:B332
+
+; Hits needed by an ObjType $FF enemy, indexed by (-ScrollScreen) / 64
+; (one entry per 8 stages).
+BossHits:                          ; 3D:B332
     .byte $22,$27,$2C,$31
-loc_B336:                          ; 3D:B336
+
+; Explosion of a shot: sprite $80/$81 for 4 frames, then removed.
+PlayerShot_Explode:                ; 3D:B336
     inc ObjTimer,x
     lda ObjTimer,x
     lsr a
     and #$0F
     cmp #$02
-    bcs loc_B34C
+    bcs PlayerShot_Explode_Done
     clc
     adc #$80
     sta ObjFrame,x
-    jmp loc_B23E
+    jmp Task_PlayerShots_Next
 
-loc_B34C:                          ; 3D:B34C
-    jmp loc_B258
+PlayerShot_Explode_Done:           ; 3D:B34C
+    jmp Task_PlayerShots_Remove
 
-loc_B34F:                          ; 3D:B34F
+Task_PlayerShots_Title:            ; 3D:B34F
     lda #$88
     sta ObjFlags,x
     lda #$01
     sta ObjFrame,x
-loc_B359:                          ; 3D:B359
+Task_PlayerShots_Idle:             ; 3D:B359
     jsr TaskYield
-    jmp loc_B359
+    jmp Task_PlayerShots_Idle
 
 
-sub_B35F:                          ; 3D:B35F
+; Task $1C: enemy shots (objects 3-$0A, sprite 7): moves them and removes
+; the ones that left the screen or hit the player.
+Task_EnemyShots:                   ; 3D:B35F
     ldx #$03
-loc_B361:                          ; 3D:B361
+Task_EnemyShots_Loop:              ; 3D:B361
     lda ObjFlags,x
-    bmi loc_B371
-loc_B366:                          ; 3D:B366
+    bmi Task_EnemyShots_Active
+Task_EnemyShots_Next:              ; 3D:B366
     inx
     cpx #$0B
-    bne loc_B361
+    bne Task_EnemyShots_Loop
     jsr TaskYield
-    jmp sub_B35F
+    jmp Task_EnemyShots
 
-loc_B371:                          ; 3D:B371
+Task_EnemyShots_Active:            ; 3D:B371
     lda #$07
     sta ObjFrame,x
-    jsr sub_B389
-    bcs loc_B37E
-    jmp loc_B366
+    jsr EnemyShot_Update
+    bcs Task_EnemyShots_Remove
+    jmp Task_EnemyShots_Next
 
-loc_B37E:                          ; 3D:B37E
+Task_EnemyShots_Remove:            ; 3D:B37E
     lda #$00
     sta ObjFlags,x
-    jmp loc_B366
+    jmp Task_EnemyShots_Next
 
     .byte $4C,$7E,$B3
 
-sub_B389:                          ; 3D:B389
+; Move enemy shot X (speed $13) and test it against the player (object 0)
+; and the escort planes (objects 1-2, only with ObjFlags bit 3 and not bit 2);
+; a target with ObjFlags bit 4 (invulnerable, e.g. rolling) is skipped.
+; A hit sets the target's ObjFlags bit 0.  Out: C = 1 to remove the shot.
+EnemyShot_Update:                  ; 3D:B389
     lda #$13
-    jsr sub_AE9E
-    jsr sub_B02D
-    jsr sub_B1D1
+    jsr Obj_Move
+    jsr Obj_UpdateScreenPos
+    jsr Obj_UpdateVisibility
     lda ObjFlags,x
     and #$08
-    beq loc_B3D1
+    beq EnemyShot_Update_Remove
     lda ObjFlags,x
     and #$80
-    beq loc_B3D1
+    beq EnemyShot_Update_Remove
     ldy #$00
-loc_B3A4:                          ; 3D:B3A4
+EnemyShot_Update_Loop:             ; 3D:B3A4
     lda ObjFlags,y
-    bmi loc_B3AC
-    jmp loc_B3CA
+    bmi EnemyShot_Update_ChkTarget
+    jmp EnemyShot_Update_NextTarget
 
-loc_B3AC:                          ; 3D:B3AC
+EnemyShot_Update_ChkTarget:        ; 3D:B3AC
     cpy #$00
-    beq loc_B3BE
+    beq EnemyShot_Update_ChkInvuln
     lda ObjFlags,y                  ; [static]
     and #$08                        ; [static]
-    beq loc_B3CA                    ; [static]
+    beq EnemyShot_Update_NextTarget ; [static]
     lda ObjFlags,y                  ; [static]
     and #$04                        ; [static]
-    bne loc_B3CA                    ; [static]
-loc_B3BE:                          ; 3D:B3BE
+    bne EnemyShot_Update_NextTarget ; [static]
+EnemyShot_Update_ChkInvuln:        ; 3D:B3BE
     lda ObjFlags,y
     and #$10
-    bne loc_B3CF
-    jsr sub_A8B7
-    bcs loc_B3D3
-loc_B3CA:                          ; 3D:B3CA
+    bne EnemyShot_Update_Keep
+    jsr Obj_CheckCollision
+    bcs EnemyShot_Update_Hit
+EnemyShot_Update_NextTarget:       ; 3D:B3CA
     iny
     cpy #$03
-    bne loc_B3A4
-loc_B3CF:                          ; 3D:B3CF
+    bne EnemyShot_Update_Loop
+EnemyShot_Update_Keep:             ; 3D:B3CF
     clc
     rts
 
-loc_B3D1:                          ; 3D:B3D1
+EnemyShot_Update_Remove:           ; 3D:B3D1
     sec
     rts
 
-loc_B3D3:                          ; 3D:B3D3
+EnemyShot_Update_Hit:              ; 3D:B3D3
     lda ObjFlags,y
     ora #$01
     sta ObjFlags,y
-    jmp loc_B3D1
+    jmp EnemyShot_Update_Remove
 
 
-sub_B3DE:                          ; 3D:B3DE
+; Task $1E: bonus target (object $18), started by 3E:DA08 after 200 kills
+; (then every 150, BonusKillCount); never reached in the recorded play.
+; Appears at BonusPlaneStart[$071F & 1], damages the player on contact;
+; once shot it turns into an item (sprite $79) that gives the player sound
+; $0F and 3F:F7DA(9) when collected.  Ends with TaskExit.
+Task_BonusPlane:                   ; 3D:B3DE
     ldx #$18                        ; [static]
     lda #$0A                        ; [static]
     sta ObjFlags,x                  ; [static]
@@ -2187,16 +2867,16 @@ sub_B3DE:                          ; 3D:B3DE
     asl a                           ; [static]
     asl a                           ; [static]
     tay                             ; [static]
-    lda dat_B4AD,y                  ; [static]
+    lda BonusPlaneStart,y           ; [static]
     sta ObjXHi,x                    ; [static]
     iny                             ; [static]
-    lda dat_B4AD,y                  ; [static]
+    lda BonusPlaneStart,y           ; [static]
     sta ObjXLo,x                    ; [static]
     iny                             ; [static]
-    lda dat_B4AD,y                  ; [static]
+    lda BonusPlaneStart,y           ; [static]
     sta ObjYHi,x                    ; [static]
     iny                             ; [static]
-    lda dat_B4AD,y                  ; [static]
+    lda BonusPlaneStart,y           ; [static]
     sta ObjYLo,x                    ; [static]
     lda #$02                        ; [static]
     sta ObjPalette,x                ; [static]
@@ -2208,42 +2888,42 @@ sub_B3DE:                          ; 3D:B3DE
     sta ObjFrame,x                  ; [static]
     lda #$FF                        ; [static]
     sta ObjTimer,x                  ; [static]
-loc_B421:                          ; 3D:B421
+Task_BonusPlane_Wait:              ; 3D:B421
     jsr TaskYield                   ; [static]
     jsr EnemyUpdate                 ; [static]
-    beq loc_B421                    ; [static]
-loc_B429:                          ; 3D:B429
+    beq Task_BonusPlane_Wait        ; [static]
+Task_BonusPlane_Loop:              ; 3D:B429
     lda ObjFlags,x                  ; [static]
     and #$01                        ; [static]
-    bne loc_B468                    ; [static]
+    bne Task_BonusPlane_Shot        ; [static]
     inc ObjTimer,x                  ; [static]
     lda ObjTimer,x                  ; [static]
     and #$03                        ; [static]
-    bne loc_B43D                    ; [static]
+    bne Task_BonusPlane_ChkPlayers  ; [static]
     inc ObjSpeed,x                  ; [static]
-loc_B43D:                          ; 3D:B43D
+Task_BonusPlane_ChkPlayers:        ; 3D:B43D
     jsr EnemyUpdate                 ; [static]
-    beq loc_B4AA                    ; [static]
+    beq Task_BonusPlane_Exit        ; [static]
     ldy #$00                        ; [static]
-    jsr sub_A8B7                    ; [static]
-    bcs loc_B457                    ; [static]
+    jsr Obj_CheckCollision          ; [static]
+    bcs Task_BonusPlane_HitPlayer   ; [static]
     ldy #$01                        ; [static]
-    jsr sub_A8B7                    ; [static]
-    bcs loc_B457                    ; [static]
+    jsr Obj_CheckCollision          ; [static]
+    bcs Task_BonusPlane_HitPlayer   ; [static]
     ldy #$02                        ; [static]
-    jsr sub_A8B7                    ; [static]
-    bcc loc_B462                    ; [static]
-loc_B457:                          ; 3D:B457
+    jsr Obj_CheckCollision          ; [static]
+    bcc Task_BonusPlane_Yield       ; [static]
+Task_BonusPlane_HitPlayer:         ; 3D:B457
     lda ObjFlags,y                  ; [static]
     ora #$01                        ; [static]
     sta ObjFlags,y                  ; [static]
     jmp EnemyDestroyed              ; [static]
 
-loc_B462:                          ; 3D:B462
+Task_BonusPlane_Yield:             ; 3D:B462
     jsr TaskYield                   ; [static]
-    jmp loc_B429                    ; [static]
+    jmp Task_BonusPlane_Loop        ; [static]
 
-loc_B468:                          ; 3D:B468
+Task_BonusPlane_Shot:              ; 3D:B468
     lda #$20                        ; [static]
     sta ObjCurveParam,x             ; [static]
     lda #$02                        ; [static]
@@ -2257,44 +2937,53 @@ loc_B468:                          ; 3D:B468
     sta ObjSpeed,x                  ; [static]
     lda #$08                        ; [static]
     sta ObjDir,x                    ; [static]
-loc_B489:                          ; 3D:B489
+Task_BonusPlane_ItemLoop:          ; 3D:B489
     jsr EnemyUpdate                 ; [static]
-    beq loc_B4AA                    ; [static]
+    beq Task_BonusPlane_Exit        ; [static]
     ldy #$00                        ; [static]
-    jsr sub_A8B7                    ; [static]
-    bcs loc_B49B                    ; [static]
+    jsr Obj_CheckCollision          ; [static]
+    bcs Task_BonusPlane_Collected   ; [static]
     jsr TaskYield                   ; [static]
-    jmp loc_B489                    ; [static]
+    jmp Task_BonusPlane_ItemLoop    ; [static]
 
-loc_B49B:                          ; 3D:B49B
+Task_BonusPlane_Collected:         ; 3D:B49B
     lda #$0F                        ; [static]
-    jsr sub_A06B                    ; [static]
+    jsr Sound_Play                  ; [static]
     lda #$09                        ; [static]
     jsr EnemyAwardPoints            ; [static]
     lda #$00                        ; [static]
     sta ObjFlags,x                  ; [static]
-loc_B4AA:                          ; 3D:B4AA
+Task_BonusPlane_Exit:              ; 3D:B4AA
     jsr TaskExit                    ; [static]
 
-dat_B4AD:                          ; 3D:B4AD
-    .byte $00,$A0,$01,$A0,$01,$60,$01,$A0
 
-sub_B4B5:                          ; 3D:B4B5
+; Start position: X hi, X, Y hi, Y (two choices).
+BonusPlaneStart:                   ; 3D:B4AD
+    .byte $00,$A0,$01,$A0
+    .byte $01,$60,$01,$A0
+
+; Task 2: title screen.  Clears the screen, draws it (Title_Draw), puts the
+; menu cursor (object $0B) up and starts Task_PlayerShots (which holds it).
+; The menu has been patched out: Title_Loop stores Start into JoyHeld and
+; turns rendering off every frame, then jumps past the Select handling
+; (Title_Menu), so the game starts at once with menu entry 0 (1 player).
+; Ends by starting Task_Game (task 4) and TaskExit.
+Task_Title:                        ; 3D:B4B5
     lda #$00
-    sta $0382
-    sta $07BC
+    sta TitleSelectLatch
+    sta ContinueSelected
     jsr ClearObjectFlags
     lda #$FF
-    sta $0723
+    sta VramLock
     lda #$00
     sta $6E
     sta $6D
     sta VramBuf
-    sta $07BB
+    sta TitleCursor
     lda #$8F
-    sta $6B
+    sta VramBufPtr
     lda #$07
-    sta $6C
+    sta VramBufPtr+1
     lda PpuCtrlShadow
     and #$FD
     sta PpuCtrlShadow
@@ -2302,15 +2991,15 @@ sub_B4B5:                          ; 3D:B4B5
     sta ScrollXShadow
     sta ScrollYShadow
     lda #$00
-    sta $0723
-    jsr sub_A094
-    jsr sub_B7D4
-    jsr sub_B7A5
-    jsr sub_B87A
+    sta VramLock
+    jsr Sound_Stop
+    jsr ClearNametables
+    jsr ClearSprites
+    jsr Title_Draw
     lda #$00
-    sta $0385
+    sta HudActive
     lda #$FF
-    sta $0380
+    sta TitleActive
     ldy #$0B
     lda #$48
     sta ObjScreenX,y
@@ -2322,384 +3011,414 @@ sub_B4B5:                          ; 3D:B4B5
     jsr TaskStart
     lda #$FF
     sta StageTimer+1
-loc_B51B:                          ; 3D:B51B
+Title_Loop:                        ; 3D:B51B
     jsr TaskYield
-    lda #$10
+    lda #$10                        ; patch: pretend Start is held
     sta JoyHeld
     lda #$00
-    sta PPU_MASK
-    jmp loc_B579
+    sta PPU_MASK                    ; rendering off
+    jmp Title_NoSelect              ; skip the menu
 
+
+; Unreachable (skipped by the jmp above).  Select cycles TitleCursor through
+; 0 = 1 player, 1 = 2 players, 2 = continue (only if ContinueAvailable; sets
+; ContinueSelected), moving the cursor sprite to Y = $7F/$8F/$9F.
+Title_Menu:                        ; 3D:B52A
     lda JoyHeld
     and #$20
-    beq loc_B579
-    lda $0382
-    bne loc_B586
-loc_B535:                          ; 3D:B535
+    beq Title_NoSelect
+    lda TitleSelectLatch
+    bne Title_SelectRepeat
+Title_Menu_Select:                 ; 3D:B535
     lda #$FF
-    sta $0382
+    sta TitleSelectLatch
     lda #$00
-    sta $07BC
-    inc $07BB
-    lda $07BB
+    sta ContinueSelected
+    inc TitleCursor
+    lda TitleCursor
     and #$03
-    sta $07BB
+    sta TitleCursor
     cmp #$03
-    beq loc_B56C
+    beq Title_Menu_1P
     cmp #$02
-    bne loc_B564
-    lda $07C5
-    beq loc_B56C
+    bne Title_Menu_2P
+    lda ContinueAvailable
+    beq Title_Menu_1P
     lda #$FF                        ; [static]
-    sta $07BC                       ; [static]
+    sta ContinueSelected            ; [static]
     lda #$9F                        ; [static]
-    sta $04B2                       ; [static]
-    jmp loc_B593                    ; [static]
+    sta $04B2                       ; [static] cursor Y (ObjScreenY of object $0B)
+    jmp Title_CheckStart            ; [static]
 
-loc_B564:                          ; 3D:B564
+Title_Menu_2P:                     ; 3D:B564
     lda #$8F
-    sta $04B2
-    jmp loc_B593
+    sta $04B2                       ; cursor Y
+    jmp Title_CheckStart
 
-loc_B56C:                          ; 3D:B56C
+Title_Menu_1P:                     ; 3D:B56C
     lda #$00
-    sta $07BB
+    sta TitleCursor
     lda #$7F
-    sta $04B2
-    jmp loc_B593
+    sta $04B2                       ; cursor Y
+    jmp Title_CheckStart
 
-loc_B579:                          ; 3D:B579
+Title_NoSelect:                    ; 3D:B579
     lda #$00
-    sta $0382
+    sta TitleSelectLatch
     lda #$14
     sta StageTimer
-    jmp loc_B593
+    jmp Title_CheckStart
 
-loc_B586:                          ; 3D:B586
+
+; Unreachable: auto-repeat of Select every $14 frames.
+Title_SelectRepeat:                ; 3D:B586
     dec StageTimer                  ; [static]
-    bne loc_B593                    ; [static]
+    bne Title_CheckStart            ; [static]
     lda #$14                        ; [static]
     sta StageTimer                  ; [static]
-    jmp loc_B535                    ; [static]
+    jmp Title_Menu_Select           ; [static]
 
-loc_B593:                          ; 3D:B593
+Title_CheckStart:                  ; 3D:B593
     lda JoyHeld
     and #$10
-    beq loc_B5A7
+    beq Title_NoStart
     jsr ClearRam3000
     jsr UploadGameGraphics
     lda PlayerButtonLatch
-    bne loc_B5AC
-    jmp loc_B5C6
+    bne Title_Blink
+    jmp Title_StartGame
 
-loc_B5A7:                          ; 3D:B5A7
+Title_NoStart:                     ; 3D:B5A7
     lda #$00
     sta PlayerButtonLatch
-loc_B5AC:                          ; 3D:B5AC
+
+; Every 4th frame invert 5 attribute bytes ($032A-$032E) to blink a line.
+Title_Blink:                       ; 3D:B5AC
     dec StageTimer+1
     lda StageTimer+1
     and #$03
-    bne loc_B5C3
+    bne Title_Blink_Done
     ldy #$04
-loc_B5B8:                          ; 3D:B5B8
+Title_Blink_Loop:                  ; 3D:B5B8
     lda $032A,y
     eor #$FF
     sta $032A,y
     dey
-    bpl loc_B5B8
-loc_B5C3:                          ; 3D:B5C3
-    jmp loc_B51B
+    bpl Title_Blink_Loop
+Title_Blink_Done:                  ; 3D:B5C3
+    jmp Title_Loop
 
-loc_B5C6:                          ; 3D:B5C6
+Title_StartGame:                   ; 3D:B5C6
     lda #$00
-    sta $0385
-    sta $0380
-    sta $0384
+    sta HudActive
+    sta TitleActive
+    sta DemoMode
     jsr KillObjectTasks
-    lda $07BC
-    bne loc_B5DF
-    lda $07BB
-    sta $0381
-loc_B5DF:                          ; 3D:B5DF
+    lda ContinueSelected
+    bne Title_StartGame_Go
+    lda TitleCursor
+    sta TwoPlayerGame
+Title_StartGame_Go:                ; 3D:B5DF
     lda #$04
     jsr TaskStart
     jsr TaskExit
 
-    .byte $8F,$34,$00,$48,$02,$12,$38,$10,$02,$38,$1A,$0A,$02,$1A,$0A,$0F
-    .byte $02,$10,$00,$0F,$02,$16,$10,$00,$02,$20,$28,$16,$02,$16,$29,$19
-    .byte $02,$26,$20,$10,$02,$12,$1A,$0F,$02,$37,$1A,$0A,$02,$1A,$0A,$0F
-    .byte $02,$10,$00,$0F,$02,$16,$10,$0F,$02,$20,$28,$16,$02,$16,$29,$19
-    .byte $02,$26,$20,$10
 
-sub_B62B:                          ; 3D:B62B
-    lda $07BC
-    bne loc_B63D
-    jsr sub_B84D
+; Unused: 4 bytes, then an exact copy of StagePalette + StagePaletteAlt.
+UnusedB5E7:                        ; 3D:B5E7
+    .byte $8F,$34,$00,$48
+UnusedPalettes:                    ; 3D:B5EB
+    .byte $02,$12,$38,$10,$02,$38,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
+    .byte $02,$16,$10,$00,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10
+    .byte $02,$12,$1A,$0F,$02,$37,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
+    .byte $02,$16,$10,$0F,$02,$20,$28,$16,$02,$16,$29,$19,$02,$26,$20,$10
+
+; Task 4: one game.  Unless continuing, clears the game state and starts at
+; scroll page 1; initialises sound, shows the HUD, 8 lives, clears the
+; scores.  1 player (or demo): plays lives with 3E:D598 until LivesTens runs out
+; (the demo stops after one), then Game_Over.  The 2-player alternation
+; (Game_TwoPlayers) is never reached because the title menu is disabled.
+; Ends by starting Task_Title again and TaskExit.
+Task_Game:                         ; 3D:B62B
+    lda ContinueSelected
+    bne Task_Game_Init
+    jsr ClearGameState
     lda #$01
     sta ScrollScreen
     lda #$00
     sta ScrollYPixel
-loc_B63D:                          ; 3D:B63D
+Task_Game_Init:                    ; 3D:B63D
     jsr Sound_Init
     lda #$FF
-    sta $0385
+    sta HudActive
     lda #$08
     sta LivesOnes
     lda #$00
     sta PlayerDead
-    sta $0386
+    sta CurrentPlayer
     sta BgmResumed
-    sta $042E
-    sta $038D
+    sta ExtraLifeFlag
+    sta Paused
     ldy #$11
-loc_B65C:                          ; 3D:B65C
+Task_Game_ClearState:              ; 3D:B65C
     sta StageState,y
     dey
-    bpl loc_B65C
-    jsr sub_B78A
-    lda $0384
-    bne loc_B66F
-    lda $0381
-    bne loc_B6AA
-loc_B66F:                          ; 3D:B66F
+    bpl Task_Game_ClearState
+    jsr ClearScores
+    lda DemoMode
+    bne Game_LifeLoop
+    lda TwoPlayerGame
+    bne Game_TwoPlayers
+Game_LifeLoop:                     ; 3D:B66F
     jsr RunStage
-    lda $0384
-    bne loc_B692
+    lda DemoMode
+    bne Game_Over
     lda LivesOnes
-    bne loc_B68C
+    bne Game_LifeLoop_DecLives
     lda LivesTens
-    beq loc_B692
+    beq Game_Over
     dec LivesTens                   ; [static]
     lda #$09                        ; [static]
     sta LivesOnes                   ; [static]
-    jmp loc_B66F                    ; [static]
+    jmp Game_LifeLoop               ; [static]
 
-loc_B68C:                          ; 3D:B68C
+Game_LifeLoop_DecLives:            ; 3D:B68C
     dec LivesOnes
-    jmp loc_B66F
+    jmp Game_LifeLoop
 
-loc_B692:                          ; 3D:B692
-    jsr sub_BB06
-    lda $0384
-    beq loc_B6A2
+Game_Over:                         ; 3D:B692
+    jsr GameOverScreen
+    lda DemoMode
+    beq Game_BackToTitle
     lda #$FF                        ; [static]
-    sta $0383                       ; [static]
+    sta DemoFinished                ; [static]
     jsr TaskExit                    ; [static]
 
-loc_B6A2:                          ; 3D:B6A2
+Game_BackToTitle:                  ; 3D:B6A2
     lda #$02
     jsr TaskStart
     jsr TaskExit
 
-loc_B6AA:                          ; 3D:B6AA
-    lda $07BC
-    beq loc_B6B7
-    jsr sub_BD4B                    ; [static]
+
+; 2-player game: the players take turns, swapping their state with
+; SwapToPlayer2 / SwapToPlayer1 (all [static]).
+Game_TwoPlayers:                   ; 3D:B6AA
+    lda ContinueSelected
+    beq Game_TwoPlayers_Start
+    jsr LoadPlayer1                 ; [static]
     lda #$02                        ; [static]
     sta LivesOnes                   ; [static]
-loc_B6B7:                          ; 3D:B6B7
+Game_TwoPlayers_Start:             ; 3D:B6B7
     jsr RunStage
     dec LivesOnes
-    jsr sub_BD24
+    jsr SwapToPlayer2
     lda #$02
     sta LivesOnes
     lda #$00
-    sta $042E
+    sta ExtraLifeFlag
     ldy #$11
-loc_B6CC:                          ; 3D:B6CC
+Game_TwoPlayers_Clear1:            ; 3D:B6CC
     sta StageState,y
     dey
-    bpl loc_B6CC
-    lda $07BC
-    bne loc_B6E1
+    bpl Game_TwoPlayers_Clear1
+    lda ContinueSelected
+    bne Game_TwoPlayers_P1Start
     lda #$01
     sta ScrollScreen
     lda #$00
     sta ScrollYPixel
-loc_B6E1:                          ; 3D:B6E1
+Game_TwoPlayers_P1Start:           ; 3D:B6E1
     lda #$00
     ldy #$11
-loc_B6E5:                          ; 3D:B6E5
+Game_TwoPlayers_Clear2:            ; 3D:B6E5
     sta StageState,y
     dey
-    bpl loc_B6E5
+    bpl Game_TwoPlayers_Clear2
     jsr RunStage
     dec LivesOnes
-loc_B6F1:                          ; 3D:B6F1
-    jsr sub_BD40
+Game_TwoPlayers_P1Turn:            ; 3D:B6F1
+    jsr SwapToPlayer1
     jsr RunStage
     lda LivesOnes
-    bne loc_B70C
+    bne Game_TwoPlayers_P1Dec
     lda LivesTens                   ; [static]
-    beq loc_B730                    ; [static]
+    beq Game_TwoPlayers_P1Over      ; [static]
     dec LivesTens                   ; [static]
     lda #$09                        ; [static]
     sta LivesOnes                   ; [static]
-    jmp loc_B70F                    ; [static]
+    jmp Game_TwoPlayers_P2Turn      ; [static]
 
-loc_B70C:                          ; 3D:B70C
+Game_TwoPlayers_P1Dec:             ; 3D:B70C
     dec LivesOnes
-loc_B70F:                          ; 3D:B70F
-    jsr sub_BD24
+Game_TwoPlayers_P2Turn:            ; 3D:B70F
+    jsr SwapToPlayer2
     jsr RunStage
     lda LivesOnes
-    bne loc_B72A
+    bne Game_TwoPlayers_P2Dec
     lda LivesTens
-    beq loc_B75A
+    beq Game_TwoPlayers_P2Over
     dec LivesTens                   ; [static]
     lda #$09                        ; [static]
     sta LivesOnes                   ; [static]
-    jmp loc_B6F1                    ; [static]
+    jmp Game_TwoPlayers_P1Turn      ; [static]
 
-loc_B72A:                          ; 3D:B72A
+Game_TwoPlayers_P2Dec:             ; 3D:B72A
     dec LivesOnes
-    jmp loc_B6F1
+    jmp Game_TwoPlayers_P1Turn
 
-loc_B730:                          ; 3D:B730
-    jsr sub_BB06                    ; [static]
-    jsr sub_BD24                    ; [static]
-loc_B736:                          ; 3D:B736
+Game_TwoPlayers_P1Over:            ; 3D:B730
+    jsr GameOverScreen              ; [static]
+    jsr SwapToPlayer2               ; [static]
+Game_TwoPlayers_P2Only:            ; 3D:B736
     jsr RunStage                    ; [static]
-    jsr sub_BD40                    ; [static]
-    jsr sub_BD24                    ; [static]
+    jsr SwapToPlayer1               ; [static]
+    jsr SwapToPlayer2               ; [static]
     lda LivesOnes                   ; [static]
-    bne loc_B754                    ; [static]
+    bne Game_TwoPlayers_P2OnlyDec   ; [static]
     lda LivesTens                   ; [static]
-    beq loc_B784                    ; [static]
+    beq Game_TwoPlayers_BothOver    ; [static]
     dec LivesTens                   ; [static]
     lda #$09                        ; [static]
     sta LivesOnes                   ; [static]
-    jmp loc_B736                    ; [static]
+    jmp Game_TwoPlayers_P2Only      ; [static]
 
-loc_B754:                          ; 3D:B754
+Game_TwoPlayers_P2OnlyDec:         ; 3D:B754
     dec LivesOnes                   ; [static]
-    jmp loc_B736                    ; [static]
+    jmp Game_TwoPlayers_P2Only      ; [static]
 
-loc_B75A:                          ; 3D:B75A
-    jsr sub_BB06
-    jsr sub_BD40
-loc_B760:                          ; 3D:B760
+Game_TwoPlayers_P2Over:            ; 3D:B75A
+    jsr GameOverScreen
+    jsr SwapToPlayer1
+Game_TwoPlayers_P1Only:            ; 3D:B760
     jsr RunStage
-    jsr sub_BD24
-    jsr sub_BD40
+    jsr SwapToPlayer2
+    jsr SwapToPlayer1
     lda LivesOnes
-    bne loc_B77E
+    bne Game_TwoPlayers_P1OnlyDec
     lda LivesTens
-    beq loc_B784
+    beq Game_TwoPlayers_BothOver
     dec LivesTens                   ; [static]
     lda #$09                        ; [static]
     sta LivesOnes                   ; [static]
-    jmp loc_B760                    ; [static]
+    jmp Game_TwoPlayers_P1Only      ; [static]
 
-loc_B77E:                          ; 3D:B77E
+Game_TwoPlayers_P1OnlyDec:         ; 3D:B77E
     dec LivesOnes
-    jmp loc_B760
+    jmp Game_TwoPlayers_P1Only
 
-loc_B784:                          ; 3D:B784
-    jsr sub_BB06
-    jmp loc_B6A2
+Game_TwoPlayers_BothOver:          ; 3D:B784
+    jsr GameOverScreen
+    jmp Game_BackToTitle
 
 
-sub_B78A:                          ; 3D:B78A
+; Zero Score and the score digits of both save areas.
+ClearScores:                       ; 3D:B78A
     lda #$00
     ldy #$05
-loc_B78E:                          ; 3D:B78E
-    sta $0427,y
+ClearScores_Score:                 ; 3D:B78E
+    sta Score,y
     dey
-    bpl loc_B78E
+    bpl ClearScores_Score
     ldy #$05
-loc_B796:                          ; 3D:B796
-    sta $044A,y
+ClearScores_P1:                    ; 3D:B796
+    sta P1Save,y
     dey
-    bpl loc_B796
+    bpl ClearScores_P1
     ldy #$05
-loc_B79E:                          ; 3D:B79E
-    sta $046B,y
+ClearScores_P2:                    ; 3D:B79E
+    sta P2Save,y
     dey
-    bpl loc_B79E
+    bpl ClearScores_P2
     rts
 
 
-sub_B7A5:                          ; 3D:B7A5
+; With NMI off: fill OamBuf and SpriteList with $FF (all sprites hidden).
+ClearSprites:                      ; 3D:B7A5
     lda PpuCtrlShadow
     and #$7F
     sta PpuCtrlShadow
     sta PPU_CTRL
     lda #$FF
-    sta $0723
+    sta VramLock
     lda #$FF
     ldy #$00
-loc_B7B7:                          ; 3D:B7B7
-    sta $0200,y
+ClearSprites_Oam:                  ; 3D:B7B7
+    sta OamBuf,y
     dey
-    bne loc_B7B7
+    bne ClearSprites_Oam
     ldy #$47
-loc_B7BF:                          ; 3D:B7BF
+ClearSprites_List:                 ; 3D:B7BF
     sta SpriteList,y
     dey
-    bne loc_B7BF
+    bne ClearSprites_List
     lda PpuCtrlShadow
     ora #$80
     sta PpuCtrlShadow
     sta PPU_CTRL
     lda #$00
-    sta $0723
+    sta VramLock
     rts
 
 
-sub_B7D4:                          ; 3D:B7D4
+; Fill the 30 tile rows of nametables $2000 and $2800 with tile $FF
+; (BlankRow via 3C:801B); the attribute tables are left alone.
+ClearNametables:                   ; 3D:B7D4
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$00
-    sta $88
+    sta VramAddr
     lda #$B8
     sta ClearPtr+1
     lda #$2D
     sta ClearPtr
     lda #$1E
     sta SleepFrames
-loc_B7E8:                          ; 3D:B7E8
+ClearNametables_Nt0:               ; 3D:B7E8
     lda #$20
     sta SleepFrames+1
     jsr WritePpuBlock
     clc
-    lda $88
+    lda VramAddr
     adc #$20
-    sta $88
-    lda $89
+    sta VramAddr
+    lda VramAddr+1
     adc #$00
-    sta $89
+    sta VramAddr+1
     dec SleepFrames
-    bne loc_B7E8
+    bne ClearNametables_Nt0
     lda #$28
-    sta $89
+    sta VramAddr+1
     lda #$00
-    sta $88
+    sta VramAddr
     lda #$B8
     sta ClearPtr+1
     lda #$2D
     sta ClearPtr
     lda #$1E
     sta SleepFrames
-loc_B814:                          ; 3D:B814
+ClearNametables_Nt2:               ; 3D:B814
     lda #$20
     sta SleepFrames+1
     jsr WritePpuBlock
     clc
-    lda $88
+    lda VramAddr
     adc #$20
-    sta $88
-    lda $89
+    sta VramAddr
+    lda VramAddr+1
     adc #$00
-    sta $89
+    sta VramAddr+1
     dec SleepFrames
-    bne loc_B814
+    bne ClearNametables_Nt2
     rts
 
+
+; 32 x tile $FF
+BlankRow:                          ; 3D:B82D
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
     .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
 
-sub_B84D:                          ; 3D:B84D
+; Zero $0427-$078E (player state, save areas, objects, sound, ...).
+ClearGameState:                    ; 3D:B84D
     lda #$04
     sta ClearPtr+1
     lda #$27
@@ -2710,52 +3429,58 @@ sub_B84D:                          ; 3D:B84D
     sta SleepFrames
     ldy #$00
     lda SleepFrames+1
-    beq loc_B870
+    beq ClearGameState_Rest
     lda #$00
-loc_B865:                          ; 3D:B865
+ClearGameState_Pages:              ; 3D:B865
     sta (ClearPtr),y
     iny
-    bne loc_B865
+    bne ClearGameState_Pages
     inc ClearPtr+1
     dec SleepFrames+1
-    bne loc_B865
-loc_B870:                          ; 3D:B870
+    bne ClearGameState_Pages
+ClearGameState_Rest:               ; 3D:B870
     ldy SleepFrames
-    beq loc_B879
-loc_B874:                          ; 3D:B874
+    beq ClearGameState_Done
+ClearGameState_RestLoop:           ; 3D:B874
     sta (ClearPtr),y
     dey
-    bne loc_B874
-loc_B879:                          ; 3D:B879
+    bne ClearGameState_RestLoop
+ClearGameState_Done:               ; 3D:B879
     rts
 
 
-sub_B87A:                          ; 3D:B87A
+; Title screen: TitlePalette, attributes (TitleAttrs to AttrBuf0 and $23C0),
+; 1UP/HI-SCORE labels with the 1P score (P1Save) and HiScore, 2UP + 2P score
+; in a 2-player game, graphics upload (3F:FE2A), then the menu lines.
+; All the title strings (TitleText*) are blank ($FF tiles) in this ROM.
+; The 2-player part at $B913-$B940 (2UP label at $2059, P2Save score at $2077)
+; is left as .byte: never executed, and the CDL shows data reads there.
+Title_Draw:                        ; 3D:B87A
     lda #$B9
     sta ClearPtr+1
     lda #$BC
     sta ClearPtr
-    jsr sub_A5B0
+    jsr LoadPalette
     ldy #$3F
-loc_B887:                          ; 3D:B887
-    lda dat_B9DC,y
-    sta AttrShadow0,y
+Title_Draw_AttrBuf0:               ; 3D:B887
+    lda TitleAttrs,y
+    sta AttrBuf0,y
     dey
-    bpl loc_B887
+    bpl Title_Draw_AttrBuf0
     ldy #$3F
-loc_B892:                          ; 3D:B892
-    lda dat_B9DC,y
-    sta AttrShadow1,y
+Title_Draw_AttrBuf2:               ; 3D:B892
+    lda TitleAttrs,y
+    sta AttrBuf1,y
     dey
-    bpl loc_B892
+    bpl Title_Draw_AttrBuf2
     lda #$B9
     sta ClearPtr+1
     lda #$DC
     sta ClearPtr
     lda #$23
-    sta $89
+    sta VramAddr+1
     lda #$C0
-    sta $88
+    sta VramAddr
     lda #$40
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -2764,9 +3489,9 @@ loc_B892:                          ; 3D:B892
     lda #$1C
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$45
-    sta $88
+    sta VramAddr
     lda #$03
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -2775,9 +3500,9 @@ loc_B892:                          ; 3D:B892
     lda #$4A
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$63
-    sta $88
+    sta VramAddr
     lda #$06
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -2786,9 +3511,9 @@ loc_B892:                          ; 3D:B892
     lda #$22
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$4C
-    sta $88
+    sta VramAddr
     lda #$08
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -2797,22 +3522,22 @@ loc_B892:                          ; 3D:B892
     lda #$BF
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$6D
-    sta $88
+    sta VramAddr
     lda #$06
     sta SleepFrames+1
     jsr WritePpuBlock
-    lda $0381
-    beq loc_B941
+    lda TwoPlayerGame
+    beq Title_Draw_Graphics
     lda #$BA
     sta ClearPtr+1
     lda #$1F
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$59
-    sta $88
+    sta VramAddr
     lda #$03
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -2821,13 +3546,13 @@ loc_B892:                          ; 3D:B892
     lda #$6B
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$77
-    sta $88
+    sta VramAddr
     lda #$06
     sta SleepFrames+1
     jsr WritePpuBlock
-loc_B941:                          ; 3D:B941
+Title_Draw_Graphics:               ; 3D:B941
     jsr EnterAltGraphics
     lda #$BA
     sta ClearPtr+1
@@ -2836,18 +3561,18 @@ loc_B941:                          ; 3D:B941
     lda #$01
     sta SleepFrames+1
     lda #$21
-    sta $89
+    sta VramAddr+1
     lda #$00
-    sta $88
+    sta VramAddr
     jsr WritePpuBlock
     lda #$BA
     sta ClearPtr+1
     lda #$2B
     sta ClearPtr
     lda #$22
-    sta $89
+    sta VramAddr+1
     lda #$0B
-    sta $88
+    sta VramAddr
     lda #$09
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -2856,26 +3581,26 @@ loc_B941:                          ; 3D:B941
     lda #$34
     sta ClearPtr
     lda #$22
-    sta $89
+    sta VramAddr+1
     lda #$4B
-    sta $88
+    sta VramAddr
     lda #$09
     sta SleepFrames+1
     jsr WritePpuBlock
-    lda $07C5
-    beq loc_B9A5
+    lda ContinueAvailable
+    beq Title_Draw_Bottom
     lda #$BA
     sta ClearPtr+1
     lda #$3D
     sta ClearPtr
     lda #$22
-    sta $89
+    sta VramAddr+1
     lda #$8B
-    sta $88
+    sta VramAddr
     lda #$08
     sta SleepFrames+1
     jsr WritePpuBlock
-loc_B9A5:                          ; 3D:B9A5
+Title_Draw_Bottom:                 ; 3D:B9A5
     lda #$BA
     sta ClearPtr+1
     lda #$45
@@ -2883,45 +3608,68 @@ loc_B9A5:                          ; 3D:B9A5
     lda #$0D
     sta SleepFrames+1
     lda #$23
-    sta $89
+    sta VramAddr+1
     lda #$09
-    sta $88
+    sta VramAddr
     jmp WritePpuBlock
 
+TitlePalette:                      ; 3D:B9BC
     .byte $0F,$20,$20,$20,$0F,$20,$29,$09,$0F,$35,$26,$06,$0F,$16,$16,$16
     .byte $0F,$16,$2C,$1C,$0F,$17,$2B,$21,$0F,$15,$28,$35,$0F,$18,$14,$38
-dat_B9DC:                          ; 3D:B9DC
+
+; 64 attribute bytes for $23C0 (also copied to AttrBuf0).
+TitleAttrs:                        ; 3D:B9DC
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $55,$55,$55,$55,$55,$55,$55,$55,$55,$55,$55,$55,$55,$55,$55,$55
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
-    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
-    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
-    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
-    .byte $FF,$FF,$FF,$FF,$FF,$FF
 
-sub_BA52:                          ; 3D:BA52
+; Title strings, all blank ($FF) in this ROM: 3 chars at $2045 ("1UP"),
+; 3 at $2059 ("2UP"), 8 at $204C ("HI-SCORE"), 1 at $2100, menu lines
+; 9 at $220B, 9 at $224B, 8 at $228B (continue, only if ContinueAvailable),
+; 13 at $2309.
+TitleText1UP:                      ; 3D:BA1C
+    .byte $FF,$FF,$FF
+TitleText2UP:                      ; 3D:BA1F
+    .byte $FF,$FF,$FF
+TitleTextHiScore:                  ; 3D:BA22
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+TitleTextChar:                     ; 3D:BA2A
+    .byte $FF
+TitleTextMenu1:                    ; 3D:BA2B
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+TitleTextMenu2:                    ; 3D:BA34
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+TitleTextContinue:                 ; 3D:BA3D
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+TitleTextBottom:                   ; 3D:BA45
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+
+; Empty VramBuf (VramBufPtr = VramBuf), clear $048C and set HudActive = 1.
+; Called when a life starts (3E:D598).
+ResetVramBuf:                      ; 3D:BA52
     lda #$FF
-    sta $0723
+    sta VramLock
     lda #$00
-    sta $0385
+    sta HudActive
     sta $6E
     sta $6D
     sta VramBuf
     lda #$8F
-    sta $6B
+    sta VramBufPtr
     lda #$07
-    sta $6C
+    sta VramBufPtr+1
     lda #$00
     sta PlayerDead
     lda #$00
-    sta $0723
+    sta VramLock
     lda #$01
-    sta $0385
+    sta HudActive
     rts
 
 
-sub_BA7B:                          ; 3D:BA7B
+; TaskSleep for 10 frames.
+Sleep10:                           ; 3D:BA7B
     lda #$0A
     sta SleepFrames
     lda #$00
@@ -2929,67 +3677,73 @@ sub_BA7B:                          ; 3D:BA7B
     jmp TaskSleep
 
 
-sub_BA86:                          ; 3D:BA86
+; Sound_Play(8): typewriter click.
+PlayTypeSound:                     ; 3D:BA86
     lda #$08
-    jmp sub_A06B
+    jmp Sound_Play
 
 
-sub_BA8B:                          ; 3D:BA8B
-    lda $DD
+; Typewriter text: copy PrintCount tiles from (PrintSrc) to PPU (PrintDst),
+; one every 10 frames with a click, then wait 10 more frames.
+PrintSlow:                         ; 3D:BA8B
+    lda PrintSrc
     sta ClearPtr
-    lda $DE
+    lda PrintSrc+1
     sta ClearPtr+1
-    lda $DF
-    sta $88
-    lda $E0
-    sta $89
+    lda PrintDst
+    sta VramAddr
+    lda PrintDst+1
+    sta VramAddr+1
     lda #$01
     sta SleepFrames+1
     sta SleepFrames
     jsr WritePpuBlock
-    jsr sub_BA86
-    jsr sub_BA7B
-    inc $DD
-    bne loc_BAB0
-    inc $DE                         ; [static]
-loc_BAB0:                          ; 3D:BAB0
-    inc $DF
-    bne loc_BAB6
-    inc $E0                         ; [static]
-loc_BAB6:                          ; 3D:BAB6
-    dec $E2
-    bne sub_BA8B
-    jmp sub_BA7B
+    jsr PlayTypeSound
+    jsr Sleep10
+    inc PrintSrc
+    bne PrintSlow_IncDst
+    inc PrintSrc+1                  ; [static]
+PrintSlow_IncDst:                  ; 3D:BAB0
+    inc PrintDst
+    bne PrintSlow_Next
+    inc PrintDst+1                  ; [static]
+PrintSlow_Next:                    ; 3D:BAB6
+    dec PrintCount
+    bne PrintSlow
+    jmp Sleep10
 
 
-sub_BABD:                          ; 3D:BABD
+; Nametable 0, scroll 0, no sprites, blank nametables, TitlePalette, zero
+; AttrBuf+0..$3F, TitleAttrs to $23C0, switch pattern tables (PPU_CTRL bit 3
+; on, bit 4 off) and TaskYield.
+ClearScreen:                       ; 3D:BABD
     lda PpuCtrlShadow
     and #$FD
     sta PpuCtrlShadow
     lda #$00
     sta ScrollXShadow
     sta ScrollYShadow
-    jsr sub_B7A5
-    jsr sub_B7D4
+    jsr ClearSprites
+    jsr ClearNametables
     lda #$BC
     sta ClearPtr
     lda #$B9
     sta ClearPtr+1
-    jsr sub_A5B0
+    jsr LoadPalette
     ldy #$3F
     lda #$00
-loc_BADE:                          ; 3D:BADE
-    sta AttrShadow0,y
+ClearScreen_ClearAttr:             ; 3D:BADE
+    sta AttrBuf0,y
     dey
-    bpl loc_BADE
+    bpl ClearScreen_ClearAttr
     lda #$B9
     sta ClearPtr+1
     lda #$DC
     sta ClearPtr
     lda #$23
-    sta $89
+    sta VramAddr+1
     lda #$C0
-    sta $88
+    sta VramAddr
     lda #$40
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -3000,42 +3754,47 @@ loc_BADE:                          ; 3D:BADE
     jmp TaskYield
 
 
-sub_BB06:                          ; 3D:BB06
+; Game-over screen.  Plays sounds 7 and 9, saves the score to the player's
+; save area, then draws 1UP/HI-SCORE and scores, types "SHOOTING DOWN" +
+; KillDigits and "PERCENTAGE" + CalcKillPercent + "%" (PrintSlow), "GAME
+; OVER" and "PLAYER 1"/"PLAYER 2".  Waits 128 frames, blanks the
+; nametables and restores the pattern table selection.
+GameOverScreen:                    ; 3D:BB06
     lda #$07
-    jsr sub_A06B
+    jsr Sound_Play
     lda #$09
-    jsr sub_A06B
-    lda $0384
-    bne loc_BB37
-    lda $0386
-    bne loc_BB2A
+    jsr Sound_Play
+    lda DemoMode
+    bne GameOverScreen_Draw
+    lda CurrentPlayer
+    bne GameOverScreen_SaveP2
     ldy #$05
-loc_BB1C:                          ; 3D:BB1C
-    lda $0427,y
-    sta $044A,y
+GameOverScreen_SaveP1:             ; 3D:BB1C
+    lda Score,y
+    sta P1Save,y
     dey
     cpy #$FF
-    bne loc_BB1C
-    jmp loc_BB37
+    bne GameOverScreen_SaveP1
+    jmp GameOverScreen_Draw
 
-loc_BB2A:                          ; 3D:BB2A
+GameOverScreen_SaveP2:             ; 3D:BB2A
     ldy #$05
-loc_BB2C:                          ; 3D:BB2C
-    lda $0427,y
-    sta $046B,y
+GameOverScreen_SaveP2Loop:         ; 3D:BB2C
+    lda Score,y
+    sta P2Save,y
     dey
     cpy #$FF
-    bne loc_BB2C
-loc_BB37:                          ; 3D:BB37
-    jsr sub_BABD
+    bne GameOverScreen_SaveP2Loop
+GameOverScreen_Draw:               ; 3D:BB37
+    jsr ClearScreen
     lda #$BC
     sta ClearPtr+1
     lda #$DB
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$45
-    sta $88
+    sta VramAddr
     lda #$03
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -3044,9 +3803,9 @@ loc_BB37:                          ; 3D:BB37
     lda #$4A
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$63
-    sta $88
+    sta VramAddr
     lda #$06
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -3055,9 +3814,9 @@ loc_BB37:                          ; 3D:BB37
     lda #$E1
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$4C
-    sta $88
+    sta VramAddr
     lda #$08
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -3066,22 +3825,22 @@ loc_BB37:                          ; 3D:BB37
     lda #$BF
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$6D
-    sta $88
+    sta VramAddr
     lda #$06
     sta SleepFrames+1
     jsr WritePpuBlock
-    lda $0381
-    beq loc_BBC9
+    lda TwoPlayerGame
+    beq GameOverScreen_Stats
     lda #$BC
     sta ClearPtr+1
     lda #$DE
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$59
-    sta $88
+    sta VramAddr
     lda #$03
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -3090,121 +3849,121 @@ loc_BB37:                          ; 3D:BB37
     lda #$6B
     sta ClearPtr
     lda #$20
-    sta $89
+    sta VramAddr+1
     lda #$77
-    sta $88
+    sta VramAddr
     lda #$06
     sta SleepFrames+1
     jsr WritePpuBlock
-loc_BBC9:                          ; 3D:BBC9
+GameOverScreen_Stats:              ; 3D:BBC9
     lda #$BD
-    sta $DE
+    sta PrintSrc+1
     lda #$02
-    sta $DD
+    sta PrintSrc
     lda #$21
-    sta $E0
+    sta PrintDst+1
     lda #$04
-    sta $DF
+    sta PrintDst
     lda #$0D
-    sta $E2
-    jsr sub_BA8B
+    sta PrintCount
+    jsr PrintSlow
     lda #$04
-    sta $DE
+    sta PrintSrc+1
     lda #$41
-    sta $DD
+    sta PrintSrc
     lda #$21
-    sta $E0
+    sta PrintDst+1
     lda #$15
-    sta $DF
+    sta PrintDst
     lda #$05
-    sta $E2
-    jsr sub_BA8B
+    sta PrintCount
+    jsr PrintSlow
     lda #$BD
-    sta $DE
+    sta PrintSrc+1
     lda #$0F
-    sta $DD
+    sta PrintSrc
     lda #$21
-    sta $E0
+    sta PrintDst+1
     lda #$44
-    sta $DF
+    sta PrintDst
     lda #$0A
-    sta $E2
-    jsr sub_BA8B
-    jsr sub_A6E9
-    lda $038B
-    bne loc_BC18
+    sta PrintCount
+    jsr PrintSlow
+    jsr CalcKillPercent
+    lda Math24Hi
+    bne GameOverScreen_StorePercent
     lda #$FF
-loc_BC18:                          ; 3D:BC18
+GameOverScreen_StorePercent:       ; 3D:BC18
     sta ResultPercent
     lda ClearPtr+1
     sta ResultPercent+1
     lda ClearPtr
     sta ResultPercent+2
     lda #$07
-    sta $DE
+    sta PrintSrc+1
     lda #$20
-    sta $DD
+    sta PrintSrc
     lda #$21
-    sta $E0
+    sta PrintDst+1
     lda #$57
-    sta $DF
+    sta PrintDst
     lda #$03
-    sta $E2
-    jsr sub_BA8B
+    sta PrintCount
+    jsr PrintSlow
     lda #$BD
-    sta $DE
+    sta PrintSrc+1
     lda #$19
-    sta $DD
+    sta PrintSrc
     lda #$21
-    sta $E0
+    sta PrintDst+1
     lda #$5A
-    sta $DF
+    sta PrintDst
     lda #$01
-    sta $E2
-    jsr sub_BA8B
+    sta PrintCount
+    jsr PrintSlow
     lda #$BC
     sta ClearPtr+1
     lda #$F9
     sta ClearPtr
     lda #$22
-    sta $89
+    sta VramAddr+1
     lda #$4B
-    sta $88
+    sta VramAddr
     lda #$09
     sta SleepFrames+1
     jsr WritePpuBlock
     lda #$FF
-    sta $0723
+    sta VramLock
     lda #$00
     sta $6E
     sta $6D
     sta VramBuf
     lda #$8F
-    sta $6B
+    sta VramBufPtr
     lda #$07
-    sta $6C
+    sta VramBufPtr+1
     lda #$00
     sta StageState
     lda #$00
-    sta $0723
-    lda $0386
-    beq loc_BC9A
+    sta VramLock
+    lda CurrentPlayer
+    beq GameOverScreen_Player1
     lda #$BC
     sta ClearPtr+1
     lda #$F1
     sta ClearPtr
-    jmp loc_BCA2
+    jmp GameOverScreen_DrawPlayer
 
-loc_BC9A:                          ; 3D:BC9A
+GameOverScreen_Player1:            ; 3D:BC9A
     lda #$BC
     sta ClearPtr+1
     lda #$E9
     sta ClearPtr
-loc_BCA2:                          ; 3D:BCA2
+GameOverScreen_DrawPlayer:         ; 3D:BCA2
     lda #$21
-    sta $89
+    sta VramAddr+1
     lda #$EC
-    sta $88
+    sta VramAddr
     lda #$08
     sta SleepFrames+1
     jsr WritePpuBlock
@@ -3217,7 +3976,7 @@ loc_BCA2:                          ; 3D:BCA2
     and #$E7
     sta PpuMaskShadow
     jsr TaskYield
-    jsr sub_B7D4
+    jsr ClearNametables
     lda PpuCtrlShadow
     eor #$18
     sta PpuCtrlShadow
@@ -3228,47 +3987,73 @@ loc_BCA2:                          ; 3D:BCA2
     jsr TaskYield
     rts
 
-    .byte $01,$1E,$19,$02,$1E,$19,$11,$12,$24,$1C,$0C,$18,$1B,$0E,$19,$15
-    .byte $0A,$22,$0E,$1B,$FF,$01,$19,$15,$0A,$22,$0E,$1B,$FF,$02,$10,$0A
-    .byte $16,$0E,$FF,$18,$1F,$0E,$1B,$1C,$11,$18,$18,$1D,$12,$17,$10,$FF
-    .byte $0D,$18,$20,$17,$19,$0E,$1B,$0C,$0E,$17,$1D,$0A,$10,$0E,$25,$1D
-    .byte $18,$0D,$22,$26,$1C,$FF,$1D,$18,$19
 
-sub_BD24:                          ; 3D:BD24
+; Text: tiles 0-9 = digits, $0A-$23 = A-Z, $24 = '-', $25 = '%',
+; $26 = apostrophe, $FF = space.
+Text1UP:                           ; 3D:BCDB
+    .byte $01,$1E,$19
+Text2UP:                           ; 3D:BCDE
+    .byte $02,$1E,$19
+
+; "HI-SCORE"
+TextHiScore:                       ; 3D:BCE1
+    .byte $11,$12,$24,$1C,$0C,$18,$1B,$0E
+TextPlayer1:                       ; 3D:BCE9
+    .byte $19,$15,$0A,$22,$0E,$1B,$FF,$01
+TextPlayer2:                       ; 3D:BCF1
+    .byte $19,$15,$0A,$22,$0E,$1B,$FF,$02
+TextGameOver:                      ; 3D:BCF9
+    .byte $10,$0A,$16,$0E,$FF,$18,$1F,$0E,$1B
+TextShootingDown:                  ; 3D:BD02
+    .byte $1C,$11,$18,$18,$1D,$12,$17,$10,$FF,$0D,$18,$20,$17
+TextPercentage:                    ; 3D:BD0F
+    .byte $19,$0E,$1B,$0C,$0E,$17,$1D,$0A,$10,$0E
+TextPercentSign:                   ; 3D:BD19
+    .byte $25
+
+; Unused: "TODY'S TOP" (sic; probably a leftover "TODAY'S TOP" label).
+TextTodaysTop:                     ; 3D:BD1A
+    .byte $1D,$18,$0D,$22,$26,$1C,$FF,$1D,$18,$19
+
+; 2-player mode only ([static]): save the current player state ($0427-$0447)
+; to P1Save, load P2Save, CurrentPlayer = 1.
+SwapToPlayer2:                     ; 3D:BD24
     ldx #$21
-loc_BD26:                          ; 3D:BD26
+SwapToPlayer2_Save:                ; 3D:BD26
     lda $0426,x
     sta $0449,x
     dex
-    bne loc_BD26
+    bne SwapToPlayer2_Save
     ldx #$21
-loc_BD31:                          ; 3D:BD31
+SwapToPlayer2_Load:                ; 3D:BD31
     lda $046A,x
     sta $0426,x
     dex
-    bne loc_BD31
+    bne SwapToPlayer2_Load
     lda #$01
-    sta $0386
+    sta CurrentPlayer
     rts
 
 
-sub_BD40:                          ; 3D:BD40
+; Save the current player state to P2Save, then LoadPlayer1.
+SwapToPlayer1:                     ; 3D:BD40
     ldx #$21
-loc_BD42:                          ; 3D:BD42
+SwapToPlayer1_Save:                ; 3D:BD42
     lda $0426,x
     sta $046A,x
     dex
-    bne loc_BD42
+    bne SwapToPlayer1_Save
 
-sub_BD4B:                          ; 3D:BD4B
+; Load P1Save into the current player state, CurrentPlayer = 0.
+LoadPlayer1:                       ; 3D:BD4B
     ldx #$21
-loc_BD4D:                          ; 3D:BD4D
+LoadPlayer1_Loop:                  ; 3D:BD4D
     lda $0449,x
     sta $0426,x
     dex
-    bne loc_BD4D
+    bne LoadPlayer1_Loop
     lda #$00
-    sta $0386
+    sta CurrentPlayer
     rts
 
 
@@ -3284,38 +4069,38 @@ GameStart:                         ; 3D:BD5C
     txs
     lda #$10
     sta PPU_CTRL
-loc_BD66:                          ; 3D:BD66
+GameStart_WaitVbl:                 ; 3D:BD66
     lda PPU_STATUS
-    bpl loc_BD66
+    bpl GameStart_WaitVbl
     lda WarmBootSig
     cmp #$55
-    bne loc_BD79
+    bne GameStart_ClearRam
     lda WarmBootSig+1               ; [static]
     cmp #$AA                        ; [static]
-    beq loc_BD96                    ; [static]
-loc_BD79:                          ; 3D:BD79
+    beq GameStart_ClearZp           ; [static]
+GameStart_ClearRam:                ; 3D:BD79
     lda #$07
     sta ClearPtr+1
     lda #$00
     sta ClearPtr
     lda #$00
-loc_BD83:                          ; 3D:BD83
+GameStart_ClearRamLoop:            ; 3D:BD83
     sta (ClearPtr),y
     iny
-    bne loc_BD83
+    bne GameStart_ClearRamLoop
     dec ClearPtr+1
-    bne loc_BD83
+    bne GameStart_ClearRamLoop
     lda #$55
     sta WarmBootSig
     lda #$AA
     sta WarmBootSig+1
-loc_BD96:                          ; 3D:BD96
+GameStart_ClearZp:                 ; 3D:BD96
     lda #$00
     ldx #$00
-loc_BD9A:                          ; 3D:BD9A
+GameStart_ClearZpLoop:             ; 3D:BD9A
     sta TaskCurrent,x
     inx
-    bne loc_BD9A
+    bne GameStart_ClearZpLoop
     lda #$06
     sta PPU_MASK
     lda #$1E
@@ -3329,14 +4114,14 @@ loc_BD9A:                          ; 3D:BD9A
     sta ScrollXShadow
     sta PPU_SCROLL
     sta ScrollYShadow
-    jsr sub_B7D4
-    jsr sub_B7A5
+    jsr ClearNametables
+    jsr ClearSprites
     lda #$FF
     ldy #$00
-loc_BDC7:                          ; 3D:BDC7
-    sta $0200,y
+GameStart_ClearOam:                ; 3D:BDC7
+    sta OamBuf,y
     dey
-    bne loc_BDC7
+    bne GameStart_ClearOam
     lda #$0F
     sta APU_STATUS
     lda #$00
@@ -3347,15 +4132,15 @@ loc_BDC7:                          ; 3D:BDC7
     sta RowVramAddr
     lda #$23
     sta RowVramAddr+1
-    jsr Sound_Init
+    jsr Sound_Init                  ; SoundInit
     lda #$01
-    sta $072B
+    sta $072B                       ; only written
     lda #$06
     jsr TaskStart
     lda #$02
     jsr TaskStart
     lda #$00
-    sta $07C5
+    sta ContinueAvailable
     jmp Scheduler
 
 
@@ -3391,12 +4176,12 @@ NMI_Game:                          ; 3D:BE0C
     lda #$00
     sta PPU_MASK
     lda VramBufPending
-    beq loc_BE69
+    beq NMI_StreamAttrRow
     ldx #$00
-    stx $CF
-loc_BE3F:                          ; 3D:BE3F
+    stx $CF                         ; $CF is not read anywhere
+NMI_VramBufLoop:                   ; 3D:BE3F
     lda VramBuf,x
-    beq loc_BE66
+    beq NMI_VramBufDone
     lda PPU_STATUS
     lda VramBuf,x
     sta PPU_ADDR
@@ -3406,17 +4191,21 @@ loc_BE3F:                          ; 3D:BE3F
     inx
     ldy VramBuf,x
     inx
-loc_BE59:                          ; 3D:BE59
+NMI_VramBufCopy:                   ; 3D:BE59
     lda VramBuf,x
     sta PPU_DATA
     inx
     dey
-    bne loc_BE59
-    jmp loc_BE3F
+    bne NMI_VramBufCopy
+    jmp NMI_VramBufLoop
 
-loc_BE66:                          ; 3D:BE66
+NMI_VramBufDone:                   ; 3D:BE66
     sta VramBufPending
-loc_BE69:                          ; 3D:BE69
+
+; Copy 32 bytes of AttrBuf0 (RowSrcPtr cycles $0300-$0360) to RowVramAddr,
+; which cycles through the attribute tables $23C0/$23E0 and $2BC0/$2BE0, so
+; the attribute tables are refreshed every 4 frames.
+NMI_StreamAttrRow:                 ; 3D:BE69
     ldy #$00
     ldx PPU_STATUS
     lda RowVramAddr+1
@@ -3424,12 +4213,12 @@ loc_BE69:                          ; 3D:BE69
     lda RowVramAddr
     sta PPU_ADDR
     ldx #$20
-loc_BE7A:                          ; 3D:BE7A
+NMI_StreamAttrLoop:                ; 3D:BE7A
     lda (RowSrcPtr),y
     sta PPU_DATA
     iny
     dex
-    bne loc_BE7A
+    bne NMI_StreamAttrLoop
     lda RowSrcPtr
     clc
     adc #$20
@@ -3443,23 +4232,23 @@ loc_BE7A:                          ; 3D:BE7A
     lda RowVramAddr+1
     adc #$00
     cmp #$2C
-    bcc loc_BEAE
+    bcc NMI_RowChkNt2
     lda NmiMode
     cmp #$00
-    beq loc_BEA9
+    beq NMI_RowWrapNt0
     lda #$28
-    jmp loc_BEAB
+    jmp NMI_RowWrapDone
 
-loc_BEA9:                          ; 3D:BEA9
+NMI_RowWrapNt0:                    ; 3D:BEA9
     lda #$23
-loc_BEAB:                          ; 3D:BEAB
-    jmp loc_BEB4
+NMI_RowWrapDone:                   ; 3D:BEAB
+    jmp NMI_SetRowHi
 
-loc_BEAE:                          ; 3D:BEAE
+NMI_RowChkNt2:                     ; 3D:BEAE
     cmp #$24
-    bcc loc_BEB4
+    bcc NMI_SetRowHi
     lda #$2B
-loc_BEB4:                          ; 3D:BEB4
+NMI_SetRowHi:                      ; 3D:BEB4
     sta RowVramAddr+1
     lda PPU_STATUS
     lda #$3F
@@ -3486,17 +4275,17 @@ loc_BEB4:                          ; 3D:BEB4
     stx NmiSavedSP
     ldx #$FF
     txs
-    jsr sub_A0EA
+    jsr Sound_Update                ; Sound_Update
     jsr ReadJoypads
     inc FrameCounter
     ldx #$00
     lda #$C0
-loc_BF00:                          ; 3D:BF00
+NMI_TaskTimerLoop:                 ; 3D:BF00
     inx
     inx
     lda #$C0
     cmp TaskStatus,x
-    bne loc_BF1D
+    bne NMI_TaskTimerNext
     sec
     lda TaskTimer,x
     sbc #$01
@@ -3504,73 +4293,77 @@ loc_BF00:                          ; 3D:BF00
     lda TaskTimer+1,x
     sbc #$00
     sta TaskTimer+1,x
-    bcs loc_BF1D
+    bcs NMI_TaskTimerNext
     lda TaskStatus,x
     and #$BF
     sta TaskStatus,x
-loc_BF1D:                          ; 3D:BF1D
+NMI_TaskTimerNext:                 ; 3D:BF1D
     cpx #$20
-    bne loc_BF00
+    bne NMI_TaskTimerLoop
     ldx NmiSavedSP
     txs
-    lda $0385
-    beq loc_BF7D
-    inc $0725
-    lda $0725
+    lda HudActive
+    beq NMI_HideHud
+    inc HudFrames
+    lda HudFrames
     cmp #$3C
-    bne loc_BF65
+    bne NMI_ShowRolls
     lda #$00
-    sta $0725
-    inc $0726
-    lda $0726
+    sta HudFrames
+    inc HudSeconds
+    lda HudSeconds
     and #$01
-    beq loc_BF7D
-    lda $0386
-    beq loc_BF58
+    beq NMI_HideHud
+    lda CurrentPlayer
+    beq NMI_Show1UP
     ldy #$00
-loc_BF4A:                          ; 3D:BF4A
+NMI_Show2UP_Loop:                  ; 3D:BF4A
     lda HudSprites2UP,y
-    sta $0200,y
+    sta OamBuf,y
     iny
     cpy #$0C
-    bne loc_BF4A
-    jmp loc_BF65
+    bne NMI_Show2UP_Loop
+    jmp NMI_ShowRolls
 
-loc_BF58:                          ; 3D:BF58
+
+; While HudActive: a frame counter (HudFrames/HudSeconds) blinks the "1UP"
+; sprites (3E:C15D, "2UP" 3E:C169 for player 2) once a second, and the roll
+; indicator (3E:C175 + Loops) is redrawn every frame.
+NMI_Show1UP:                       ; 3D:BF58
     ldy #$00
-loc_BF5A:                          ; 3D:BF5A
+NMI_Show1UP_Loop:                  ; 3D:BF5A
     lda HudSprites1UP,y
-    sta $0200,y
+    sta OamBuf,y
     iny
     cpy #$0C
-    bne loc_BF5A
-loc_BF65:                          ; 3D:BF65
+    bne NMI_Show1UP_Loop
+NMI_ShowRolls:                     ; 3D:BF65
     ldy #$00
-loc_BF67:                          ; 3D:BF67
+NMI_ShowRolls_Loop:                ; 3D:BF67
     lda HudSpritesLoops,y
     sta $0224,y
     iny
     cpy #$0C
-    bcc loc_BF67
+    bcc NMI_ShowRolls_Loop
     ldy #$09
     lda Loops
     sta $0224,y
-    jmp loc_BF91
+    jmp NMI_Finish
 
-loc_BF7D:                          ; 3D:BF7D
+NMI_HideHud:                       ; 3D:BF7D
     lda #$FF
     ldy #$0B
-loc_BF81:                          ; 3D:BF81
-    sta $0200,y
+NMI_HideHud_Loop1:                 ; 3D:BF81
+    sta OamBuf,y
     dey
-    bpl loc_BF81
+    bpl NMI_HideHud_Loop1
     ldy #$00
-loc_BF89:                          ; 3D:BF89
+NMI_HideHud_Loop2:                 ; 3D:BF89
     sta $0224,y
     iny
     cpy #$0C
-    bcc loc_BF89
-loc_BF91:                          ; 3D:BF91
+    bcc NMI_HideHud_Loop2
+NMI_Finish:                        ; 3D:BF91
     jsr CopyOamToDmaPage
     lda PpuCtrlShadow
     ora #$80
@@ -3602,7 +4395,7 @@ ReadJoypads:                       ; 3D:BFA4
 ; byte, except that A is dropped if it was already held (A must be re-pressed).
 ReadJoypad:                        ; 3D:BFBE
     ldy #$08
-loc_BFC0:                          ; 3D:BFC0
+ReadJoypad_Bit:                    ; 3D:BFC0
     sta JoyTemp
     lda JOY1,x
     sta JoyTemp2
@@ -3612,7 +4405,7 @@ loc_BFC0:                          ; 3D:BFC0
     lda JoyTemp
     rol a
     dey
-    bne loc_BFC0
+    bne ReadJoypad_Bit
     stx JoyTemp2
     asl JoyTemp2
     ldx JoyTemp2
@@ -3621,12 +4414,12 @@ loc_BFC0:                          ; 3D:BFC0
     sta JoyHeld,x
     sta JoyPressed,x
     and #$FF
-    bpl loc_BFEB
+    bpl ReadJoypad_Done
     bit JoyTemp2
-    bpl loc_BFEB
+    bpl ReadJoypad_Done
     and #$7F
     sta JoyPressed,x
-loc_BFEB:                          ; 3D:BFEB
+ReadJoypad_Done:                   ; 3D:BFEB
     rts
 
 

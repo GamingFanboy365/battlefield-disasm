@@ -1,0 +1,2507 @@
+# Bank $3D ($A000-$BFFF): sound driver, position/collision maths, score/HUD,
+# player and enemy shot tasks, title screen, game flow and game-over screen.
+#
+# Scratch conventions used throughout this bank (and its callers):
+#   ClearPtr ($8A/$8B) and SleepFrames ($86/$87) double as general 16-bit
+#   scratch / source pointer / byte count, VramAddr ($88/$89) is the PPU target
+#   of the 3C:801B VRAM copy (SleepFrames+1 = byte count, ClearPtr = source).
+#   Positions are 9-bit + fraction: X = ObjXHi:ObjXLo:ObjXFrac, Y = ObjYHi:ObjYLo:
+#   ObjYFrac, the Y axis wrapping every 240 lines like a nametable.  The PosA*/
+#   PosB* registers ($0390-$039B) hold two such positions for the maths routines.
+
+# ====================================================================== sound
+[[label]]
+addr = "3D:A001"
+name = "SoundInit_Cont"
+type = "loc"
+comment = "Second half of SoundInit (3C:9FDB), which falls through from the end of\nbank $3C into this bank ($9FFF/$A000 = lda #$00).  Marks the 6 sound channels\ninactive, clears byte 0 of every channel record, silences pulse 1/2 and\ntriangle ($70 to $4000/$4004/$4008), clears the request bits, frees every\nchannel (SoundChanId = $FF), clears the stream pointers and mutes the noise\nchannel."
+
+[[label]]
+addr = "3D:A050"
+name = "Sound_ClearRequests"
+type = "sub"
+comment = "Clear the 40 sound request bits (SoundRequests, 5 bytes)."
+
+[[label]]
+addr = "3D:A05B"
+name = "Sound_FindPlaying"
+type = "sub"
+comment = "Is sound A playing?  Out: C = 1 and Y = channel (0-5) if a channel is\nplaying sound A, C = 0 otherwise."
+
+[[label]]
+addr = "3D:A06B"
+name = "Sound_Play"
+type = "sub"
+comment = "Request sound A (0-$16): sets bit A of SoundRequests.  The NMI\n(Sound_Update) starts it on a free channel at the next frame.  A request for\na sound that is already playing is ignored.  Destroys Y, ClearPtr and\nSleepFrames+1."
+
+[[label]]
+addr = "3D:A08C"
+name = "BitMasks"
+comment = "1 << n, n = 0..7"
+
+[[range]]
+start = "3D:A08C"
+end = "A093"
+per_line = 8
+
+[[label]]
+addr = "3D:A094"
+name = "Sound_Stop"
+type = "sub"
+comment = "Stop sound A if it is playing: restores the channel's hardware type from\nSoundChannelType and points its stream at $A73B.  NOTE: $A73B is inside the\ncode of CalcPercent (the operand of a bne), not sound data; the first event\nthere is a silent note (period 0) held for $A9 frames, after which the\ndriver keeps reading code bytes as notes (seen in the recorded play up to\n~$A774).  Probably a stale pointer from an earlier build.  Used for the\ntake-off engine sound ($0A) and at the title (A = 0)."
+
+[[label]]
+addr = "3D:A0D0"
+name = "Sound_MuteNoise"
+type = "sub"
+comment = "Silence the noise channel: $400C = 0, $400D = 0, $400E = 0, $400F = $FF."
+
+[[label]]
+addr = "3D:A0EA"
+name = "Sound_Update"
+type = "sub"
+comment = "Sound driver, called once per frame from the NMI.\n1. Shifts the 40 request bits out of a copy of SoundRequests (SndHwBusy..\n   SndChan used as a 5-byte shift register); for every requested sound that\n   is not already playing, takes a free channel (SoundChanId = $FF), sets it\n   active, triggers the matching ADPCM sample (3F:FF74, A = id*2) and loads\n   the channel's stream pointer from SoundStreams.  Then clears the requests.\n2. Hardware arbitration (Sound_UpdateHw): channels are visited in sound id\n   order (lower id = higher priority); a channel whose record type is 1-4\n   (pulse 1, pulse 2, triangle, noise) claims that APU channel if no higher\n   priority sound holds it, marks the record type +4 (= uploaded) and copies\n   record bytes 1-4 to $4000+4*(type-1).\n3. Steps every active channel's stream (Sound_StepChannels), unless\n   Paused, TitleActive or DemoMode is set.\nChannel record (SoundChanState + 8*channel):\n  +0 type (0 = needs header, 1-4 = APU channel, +4 once uploaded)\n  +1 $4000 (duty/volume)  +2 $4001 (sweep)  +3 $4002 (period lo)\n  +4 $4003 (period hi/length)  +5/+6 stream pointer  +7 frames left of the\n  current note."
+
+[[label]]
+addr = "3D:A107"
+name = "Sound_Update_ScanRequests"
+type = "loc"
+
+[[label]]
+addr = "3D:A11D"
+name = "Sound_Update_Request"
+type = "loc"
+
+[[label]]
+addr = "3D:A13C"
+name = "Sound_Update_Steal"
+type = "loc"
+comment = "No free channel: take the first channel playing a sound with a higher id\nthan the new one, if that id is >= $0E (never happens in recorded play)."
+
+[[label]]
+addr = "3D:A154"
+name = "Sound_Update_StartChannel"
+type = "loc"
+
+[[label]]
+addr = "3D:A192"
+name = "Sound_UpdateHw"
+type = "loc"
+comment = "Hardware arbitration: SndHwBusy[0..3] = APU channel taken this frame,\nSndId walks the sound ids 0..$16, SndChanIdx the 6 channels."
+
+[[label]]
+addr = "3D:A21F"
+name = "Sound_StepChannels"
+type = "loc"
+comment = "Advance the stream of each active channel by one frame."
+
+[[label]]
+addr = "3D:A261"
+name = "Sound_NextEvent"
+type = "loc"
+comment = "Read the next stream event of channel SndChan:\n  $F0-$FF command (SoundCmdTable)\n  $C0-$EF rest/hold: keep the period, next byte = duration\n  $00-$BF note: high nibble = NotePeriods index, low nibble = right shift\n          (octave); next byte = duration in frames.  On the noise channel\n          the byte is written to $400E as is.\nA new note sets the record type back to 1-4 so it is uploaded again."
+
+[[label]]
+addr = "3D:A2D2"
+name = "Sound_NextChannel"
+type = "loc"
+
+[[label]]
+addr = "3D:A2E7"
+name = "Sound_DoCommand"
+type = "loc"
+
+[[label]]
+addr = "3D:A2F8"
+name = "SoundCmdTable"
+comment = "Stream commands $F0-$FF (indexed by the low nibble)."
+
+[[range]]
+start = "3D:A2F8"
+end = "A317"
+type = "ptr"
+code = true
+
+[[label]]
+addr = "3D:A318"
+name = "Sound_CmdLoop"
+type = "loc"
+comment = "$F0: restart the stream from its header (looping sound)."
+
+[[label]]
+addr = "3D:A324"
+name = "Sound_CmdEnd"
+type = "loc"
+comment = "$F2/$F3/$F5/$F7-$FF ($FF in the data): end the sound and free the channel."
+
+[[label]]
+addr = "3D:A338"
+name = "Sound_CmdDuty"
+type = "loc"
+comment = "$F1 xx: record+1 = (record+1 & $3F) | xx (set the duty bits)."
+
+[[label]]
+addr = "3D:A350"
+name = "Sound_CmdVolume"
+type = "loc"
+comment = "$F6 xx: record+1 = xx ($4000 value)."
+
+[[label]]
+addr = "3D:A360"
+name = "Sound_CmdSweep"
+type = "loc"
+comment = "$F4 xx: record+2 = xx ($4001 sweep)."
+
+[[label]]
+addr = "3D:A370"
+name = "Sound_ReadByte"
+type = "sub"
+comment = "Return the next byte of channel SndChan's stream (record offset SndRecOfs)\nin A and advance the pointer."
+
+[[label]]
+addr = "3D:A395"
+name = "Sound_LoadHeader"
+type = "sub"
+comment = "Start channel SndChan from the beginning of its stream: pointer from\nSoundStreamPtr[SndChan], then the 4-byte header: type (1-4), $4000, $4001,\n$4003 values.  Returns the type in A."
+
+[[label]]
+addr = "3D:A3E8"
+name = "SoundChannelType"
+comment = "Per sound id 0-$16: APU channel type (1 = pulse 1, 2 = pulse 2,\n3 = triangle, 4 = noise); only used by Sound_Stop."
+
+[[range]]
+start = "3D:A3E8"
+end = "A3FE"
+
+[[label]]
+addr = "3D:A3FF"
+name = "NotePeriods"
+comment = "12 note periods (one octave from about A2), big-endian: hi, lo.\nShifted right by the note's low nibble for higher octaves."
+
+[[range]]
+start = "3D:A3FF"
+end = "A416"
+per_line = 2
+
+[[label]]
+addr = "3D:A417"
+name = "SoundStreamPtrAddr"
+comment = "Address of SoundStreamPtr ($0735), loaded into SndStreamPtrs by SoundInit."
+
+[[range]]
+start = "3D:A417"
+end = "A418"
+type = "word"
+
+[[label]]
+addr = "3D:A419"
+name = "SoundStreams"
+comment = "Stream of each sound id 0-$16.  A stream is a 4-byte header (type, $4000,\n$4001, $4003) followed by events (see Sound_NextEvent).\nSounds 0/1/2 are a silent note on pulse 1/pulse 2/triangle (used to mute\nthe channels when pausing).  Sounds 4, 6, $0C and $0D do not start with a\nvalid header (their first byte is $43/$33/$43/$71), so the driver uses note\nbytes as the header; they look like headerless streams (data bug?).\nSound $12 has no terminator and runs into sound $13's data."
+
+[[range]]
+start = "3D:A419"
+end = "A446"
+type = "ptr"
+
+# ---- sound streams
+[[label]]
+addr = "3D:A447"
+name = "Sound00"
+
+[[range]]
+start = "3D:A447"
+end = "A44D"
+
+[[label]]
+addr = "3D:A44E"
+name = "Sound01"
+
+[[range]]
+start = "3D:A44E"
+end = "A454"
+
+[[label]]
+addr = "3D:A455"
+name = "Sound02"
+
+[[range]]
+start = "3D:A455"
+end = "A45B"
+
+[[label]]
+addr = "3D:A45C"
+name = "Sound03"
+
+[[range]]
+start = "3D:A45C"
+end = "A472"
+
+[[label]]
+addr = "3D:A473"
+name = "Sound04"
+
+[[range]]
+start = "3D:A473"
+end = "A47B"
+
+[[label]]
+addr = "3D:A47C"
+name = "Sound05"
+
+[[range]]
+start = "3D:A47C"
+end = "A494"
+
+[[label]]
+addr = "3D:A495"
+name = "Sound06"
+
+[[range]]
+start = "3D:A495"
+end = "A49B"
+
+[[label]]
+addr = "3D:A49C"
+name = "Sound07"
+
+[[range]]
+start = "3D:A49C"
+end = "A4B0"
+
+[[label]]
+addr = "3D:A4B1"
+name = "Sound08"
+
+[[range]]
+start = "3D:A4B1"
+end = "A4B7"
+
+[[label]]
+addr = "3D:A4B8"
+name = "Sound09"
+
+[[range]]
+start = "3D:A4B8"
+end = "A4CE"
+
+[[label]]
+addr = "3D:A4CF"
+name = "Sound0A"
+
+[[range]]
+start = "3D:A4CF"
+end = "A4D7"
+
+[[label]]
+addr = "3D:A4D8"
+name = "Sound0B"
+
+[[range]]
+start = "3D:A4D8"
+end = "A4E8"
+
+[[label]]
+addr = "3D:A4E9"
+name = "Sound0C"
+
+[[range]]
+start = "3D:A4E9"
+end = "A4ED"
+
+[[label]]
+addr = "3D:A4EE"
+name = "Sound0D"
+
+[[range]]
+start = "3D:A4EE"
+end = "A4FA"
+
+[[label]]
+addr = "3D:A4FB"
+name = "Sound0E"
+
+[[range]]
+start = "3D:A4FB"
+end = "A517"
+
+[[label]]
+addr = "3D:A518"
+name = "Sound0F"
+
+[[range]]
+start = "3D:A518"
+end = "A524"
+
+[[label]]
+addr = "3D:A525"
+name = "Sound10"
+
+[[range]]
+start = "3D:A525"
+end = "A533"
+
+[[label]]
+addr = "3D:A534"
+name = "Sound11"
+
+[[range]]
+start = "3D:A534"
+end = "A542"
+
+[[label]]
+addr = "3D:A543"
+name = "Sound12"
+
+[[range]]
+start = "3D:A543"
+end = "A550"
+
+[[label]]
+addr = "3D:A551"
+name = "Sound13"
+
+[[range]]
+start = "3D:A551"
+end = "A557"
+
+[[label]]
+addr = "3D:A558"
+name = "Sound14"
+
+[[range]]
+start = "3D:A558"
+end = "A564"
+
+[[label]]
+addr = "3D:A565"
+name = "Sound15"
+
+[[range]]
+start = "3D:A565"
+end = "A56F"
+
+[[label]]
+addr = "3D:A570"
+name = "Sound16"
+
+[[range]]
+start = "3D:A570"
+end = "A593"
+
+# ====================================================================== palettes
+[[label]]
+addr = "3D:A594"
+name = "LoadStagePalette"
+type = "sub"
+comment = "Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20,\ni.e. in the last 4 of the 32 stages (not reached in the recorded play)."
+
+[[label]]
+addr = "3D:A5B0"
+name = "LoadPalette"
+type = "sub"
+comment = "Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte\nalso goes to BackdropColor.  Turns NMIs and rendering off while writing."
+
+[[label]]
+addr = "3D:A5C6"
+name = "StagePalette"
+
+[[range]]
+start = "3D:A5C6"
+end = "A5E5"
+per_line = 16
+
+[[label]]
+addr = "3D:A5E6"
+name = "StagePaletteAlt"
+comment = "Palette of the last 4 stages (ScrollScreen $20-$01)."
+
+[[range]]
+start = "3D:A5E6"
+end = "A605"
+per_line = 16
+
+# ====================================================================== maths
+[[label]]
+addr = "3D:A606"
+name = "Inc16_ClearPtr"
+type = "sub"
+comment = "Unused maths helpers ($A606-$A689, nothing calls them).\nClearPtr += 1."
+
+[[label]]
+addr = "3D:A60E"
+name = "Inc16_VramAddr"
+type = "sub"
+comment = "Unused.  VramAddr += 1."
+
+[[label]]
+addr = "3D:A616"
+name = "Double16_ClearPtr"
+type = "sub"
+comment = "Unused.  ClearPtr *= 2."
+
+[[label]]
+addr = "3D:A624"
+name = "Add16_ClearPtr"
+type = "sub"
+comment = "Unused.  ClearPtr += VramAddr."
+
+[[label]]
+addr = "3D:A632"
+name = "Sub16_ClearPtr"
+type = "sub"
+comment = "Unused.  ClearPtr -= VramAddr (with a buggy borrow: the high byte is\ndecremented AND the second sbc starts with sec)."
+
+[[label]]
+addr = "3D:A645"
+name = "AddDecimal2"
+type = "sub"
+comment = "Unused.  Two decimal digits (one per byte): ClearPtr/ClearPtr+1 +=\nVramAddr/VramAddr+1, carry out of the top digit into Math24Hi."
+
+[[label]]
+addr = "3D:A66C"
+name = "IncDecimal3"
+type = "sub"
+comment = "Unused.  Increment the 3-digit decimal number ClearPtr (ones),\nClearPtr+1 (tens), Math24Hi (hundreds)."
+
+[[label]]
+addr = "3D:A68A"
+name = "Math_Divide"
+type = "sub"
+comment = "24-bit / 16-bit division by repeated subtraction.\nIn:  Math24Hi:ClearPtr+1:ClearPtr = dividend, VramAddr = divisor.\nOut: SleepFrames = quotient (8 bits)."
+
+[[label]]
+addr = "3D:A6AB"
+name = "Math_Multiply"
+type = "sub"
+comment = "24-bit x 8-bit multiplication.\nIn:  Math24Hi:ClearPtr+1:ClearPtr = multiplicand, MulFactor = multiplier.\nOut: Math24Hi:ClearPtr+1:ClearPtr = product.  MulFactor ends up 0."
+
+[[label]]
+addr = "3D:A6E9"
+name = "CalcKillPercent"
+type = "sub"
+comment = "Shot-down percentage for the game-over screen:\n100 * TotalKills / TotalEnemies (0 if no enemy appeared), as three decimal\ndigits: Math24Hi = hundreds, ClearPtr+1 = tens, ClearPtr = ones."
+
+[[label]]
+addr = "3D:A704"
+name = "CalcStageKillPercent"
+type = "sub"
+comment = "Unused.  Same as CalcKillPercent for the current stage\n(StageKills / StageEnemies)."
+
+[[label]]
+addr = "3D:A71C"
+name = "CalcPercent"
+type = "loc"
+comment = "100 * (PosBXHi:PosBX) / (PosAXHi:PosAX) in decimal digits.  The 10 bytes\nat $A73C (divisor 0 -> result 0: lda #0 / sta ClearPtr+1 / sta ClearPtr /\nsta Math24Hi / rts) are left as .byte because the sound driver reads them\nas note data (see Sound_Stop)."
+
+[[label]]
+addr = "3D:A774"
+name = "HideScreenAndYield"
+type = "sub"
+comment = "Unused.  Turn background and sprites off (PpuMaskShadow) and TaskYield."
+
+[[label]]
+addr = "3D:A77D"
+name = "ShowScreen"
+type = "sub"
+comment = "Unused.  Turn background and sprites on (PpuMaskShadow)."
+
+[[label]]
+addr = "3D:A784"
+name = "MovePoint8Way"
+type = "sub"
+comment = "Unused.  Move the point SleepFrames/SleepFrames+1 by BoxTemp in direction\nA (0-6; 7 falls through to the case-6 tail) and clamp it to 3..$FA /\n3..$EA.  Out: C = 1 if it hit the edge."
+
+# ====================================================================== distance / collision
+[[label]]
+addr = "3D:A829"
+name = "Obj_IsNearPlayer"
+type = "sub"
+comment = "C = 1 if object X is within -$50..+$4F horizontally and -$20..+$1F\nvertically of the player (object 0).  Loads PosA = object X, PosB = player."
+
+[[label]]
+addr = "3D:A84A"
+name = "Pos_IsWithin6"
+type = "sub"
+comment = "C = 1 if PosB is within 6 pixels of PosA (both axes); continues into\nPos_IsWithinRange."
+
+[[label]]
+addr = "3D:A856"
+name = "Pos_IsWithinRange"
+type = "sub"
+comment = "C = 1 if PosA - PosB lies inside the box set in BoxTemp:\n+0 = positive X limit, +1 = negative X limit (as $100-n), +2/+3 the same for\nY.  Corrects dY by 16 when the two Y values are on different 240-line pages.\nPosB is replaced by the difference."
+
+[[label]]
+addr = "3D:A8B7"
+name = "Obj_CheckCollision"
+type = "sub"
+comment = "Hit-box test between object X and object Y using their screen positions\n(ObjScreenX/Y) and the hit boxes of their sprites (Obj_GetHitbox).\nOut: C = 1 if the boxes overlap.  X and Y preserved (Y via TmpSlot)."
+
+[[label]]
+addr = "3D:A978"
+name = "Obj_CheckCollision_Miss"
+type = "loc"
+
+[[label]]
+addr = "3D:A97D"
+name = "Obj_CheckCollision_Hit"
+type = "loc"
+
+[[label]]
+addr = "3D:A982"
+name = "Obj_GetHitbox"
+type = "sub"
+comment = "ClearPtr = Hitboxes entry for sprite id A:\n0->0, 1->1, 8->2, 9..$0F->3..9, 7->$0A, $10-$5F->$0B, other <$72->$0C,\n$72-$78->$0D, $79-$8D->$0E, $8E->$0F, $8F+->$10."
+
+[[label]]
+addr = "3D:AA18"
+name = "Obj_GetHitbox_Ptr"
+type = "loc"
+
+[[label]]
+addr = "3D:AA26"
+name = "Hitboxes"
+comment = "17 hit boxes: left, right, up, down extent from the sprite position."
+
+[[range]]
+start = "3D:AA26"
+end = "AA69"
+per_line = 4
+
+# ====================================================================== score
+[[label]]
+addr = "3D:AA6A"
+name = "Score_AddSmall"
+type = "sub"
+comment = "Score_Add with zero thousands / ten-thousands."
+
+[[label]]
+addr = "3D:AA70"
+name = "Score_Add"
+type = "sub"
+comment = "Add to the score (one decimal digit per byte): ClearPtr = tens,\nClearPtr+1 = hundreds, VramAddr = thousands, VramAddr+1 = ten-thousands.\nUpdates the score sprites, gives an extra life at 20,000 and then every\n80,000 (ExtraLifeNext), and copies the score to HiScore when it is beaten.\nX and Y preserved."
+
+[[label]]
+addr = "3D:AB1E"
+name = "Score_CheckHiScore"
+type = "loc"
+
+[[label]]
+addr = "3D:AB64"
+name = "Player_AddLife"
+type = "sub"
+comment = "One more life (LivesTens, two decimal digits, capped at 99) and play sounds\n$10 and $11."
+
+[[label]]
+addr = "3D:AB8F"
+name = "Hud_DrawScore"
+type = "sub"
+comment = "Copy the score digits to the current player's save area (P1Save/P2Save)\nand rebuild the 6 score sprites at OamBuf+$0C from ScoreSpritesP1/P2.\nDoes nothing on the title screen (TitleActive = $FF)."
+
+[[label]]
+addr = "3D:ABEF"
+name = "ScoreSpritesP1"
+comment = "Sprite template of the 1P score (Y, tile, attr, X) x 6, X = $20-$48."
+
+[[range]]
+start = "3D:ABEF"
+end = "AC06"
+per_line = 4
+
+[[label]]
+addr = "3D:AC07"
+name = "ScoreSpritesP2"
+comment = "Sprite template of the 2P score, X = $B0-$D8."
+
+[[range]]
+start = "3D:AC07"
+end = "AC1E"
+per_line = 4
+
+# ====================================================================== direction / movement
+[[label]]
+addr = "3D:AC1F"
+name = "Pos_GetDirection"
+type = "sub"
+comment = "Direction from PosA to PosB as 0-15 (0 = up, clockwise).  Works out the\nquadrant, scales |dx|,|dy| below 16 and looks the angle up in AtanTable.\nClobbers PosB.  Y preserved."
+
+[[label]]
+addr = "3D:ACE2"
+name = "Pos_SwapDeltaXY"
+type = "sub"
+comment = "Exchange PosBXHi:PosBX and PosBYHi:PosBY."
+
+[[label]]
+addr = "3D:AD46"
+name = "Pos_MoveDir"
+type = "sub"
+comment = "Move PosB by MulFactor/256 pixels in direction SleepFrames (0-15), using\nthe unit vectors in DirVectors.  Y wraps at 240 lines.  Y preserved."
+
+[[label]]
+addr = "3D:ADAB"
+name = "Pos_ScaleVector"
+type = "sub"
+comment = "Next DirVectors word (at Y) times MulFactor; returns the integer part in A,\nsign in Math24Hi, C = 0."
+
+[[label]]
+addr = "3D:ADD0"
+name = "Obj_CalcVelocity"
+type = "sub"
+comment = "In: A = speed, X = object.  Velocity of the object for this frame:\nDirSteps[ObjDir,x] added A times, giving PosBY/PosBYFrac (dy) and\nPosBX/PosBXFrac (dx) as signed 16.8 values."
+
+[[label]]
+addr = "3D:ADDF"
+name = "Obj_CalcVelocity_Dir"
+type = "loc"
+comment = "Entry with the direction in A (used by Obj_MoveBackward)."
+
+[[label]]
+addr = "3D:AE84"
+name = "Obj_MoveBackward"
+type = "sub"
+comment = "Unused.  Like Obj_Move but in the opposite direction (ObjDir + 8)."
+
+[[label]]
+addr = "3D:AE9E"
+name = "Obj_Move"
+type = "sub"
+comment = "In: A = speed, X = object.  Move the object one frame along ObjDir\n(Obj_CalcVelocity), with the Y axis wrapping every 240 lines.  Y preserved."
+
+[[label]]
+addr = "3D:AEA1"
+name = "Obj_Move_Apply"
+type = "loc"
+
+[[label]]
+addr = "3D:AF06"
+name = "Obj_LoadPosAFrac"
+type = "sub"
+comment = "Unused entry: Obj_LoadPosA including the fractions (PosAXFrac/PosAYFrac)."
+
+[[label]]
+addr = "3D:AF12"
+name = "Obj_LoadPosA"
+type = "sub"
+comment = "PosA = position of object X (integer parts)."
+
+[[label]]
+addr = "3D:AF2F"
+name = "Obj_LoadPosBFrac"
+type = "sub"
+comment = "Unused entry: Obj_LoadPosB including the fractions."
+
+[[label]]
+addr = "3D:AF3B"
+name = "Obj_LoadPosB"
+type = "sub"
+comment = "PosB = position of object Y (integer parts)."
+
+[[label]]
+addr = "3D:AF58"
+name = "Obj_LoadTargetB"
+type = "sub"
+comment = "PosB = the target point of object X (ObjTargetXLo/ObjTargetYLo)."
+
+[[label]]
+addr = "3D:AF75"
+name = "Pos_Delta"
+type = "sub"
+comment = "PosB = PosA - PosB (both axes, integer parts)."
+
+[[label]]
+addr = "3D:AF7B"
+name = "Pos_DeltaFrac"
+type = "sub"
+comment = "Unused.  Pos_Delta including the fractions."
+
+[[label]]
+addr = "3D:AF81"
+name = "Pos_DeltaX"
+type = "sub"
+comment = "PosBX = PosAX - PosBX.  Enters with sec / bcs to skip the fraction; the\nunused entry at $AF84 subtracts the fractions too."
+
+[[label]]
+addr = "3D:AF9E"
+name = "Pos_DeltaY"
+type = "loc"
+comment = "PosBY = PosAY - PosBY (same trick; $AFA1 is the fraction entry)."
+
+[[label]]
+addr = "3D:AFBB"
+name = "Pos_SetScreenOriginFrac"
+type = "sub"
+comment = "Unused entry: also clears the PosB fractions."
+
+[[label]]
+addr = "3D:AFC5"
+name = "Pos_SetScreenOrigin"
+type = "sub"
+comment = "PosB = ($080, $070), the world position of the top-left screen corner."
+
+[[label]]
+addr = "3D:AFDE"
+name = "Obj_StorePosB"
+type = "sub"
+comment = "Unused.  Position of object X = PosB."
+
+[[label]]
+addr = "3D:AFFB"
+name = "Obj_CopyPos"
+type = "sub"
+comment = "Unused.  Copy the position (with fractions) of object X to object Y."
+
+[[label]]
+addr = "3D:B024"
+name = "Obj_DeltaPos"
+type = "sub"
+comment = "Unused.  PosB = position of object X - position of object Y."
+
+[[label]]
+addr = "3D:B02D"
+name = "Obj_UpdateScreenPos"
+type = "sub"
+comment = "ObjScreenX/ObjScreenY of object X = world position - ($080, $070)\n(Y minus 16 more on the second 240-line page)."
+
+[[label]]
+addr = "3D:B051"
+name = "AtanTable"
+comment = "16 x 16 table, index dy*16 + dx (both 0-15, absolute): angle within a\nquadrant in 1/16 turns (0-4)."
+
+[[range]]
+start = "3D:B051"
+end = "B150"
+per_line = 16
+
+[[label]]
+addr = "3D:B151"
+name = "DirSteps"
+comment = "Per direction 0-15 (0 = up, clockwise): dy, dx as signed 8.8 words;\nlength $39/256 vertically, $40/256 horizontally.  Used by Obj_CalcVelocity\n(multiplied by the speed)."
+
+[[range]]
+start = "3D:B151"
+end = "B190"
+type = "word"
+
+[[label]]
+addr = "3D:B191"
+name = "DirVectors"
+comment = "Per direction 0-15: dx, dy unit vectors as signed 8.8 words (Pos_MoveDir)."
+
+[[range]]
+start = "3D:B191"
+end = "B1D0"
+type = "word"
+
+[[label]]
+addr = "3D:B1D1"
+name = "Obj_UpdateVisibility"
+type = "sub"
+comment = "From the world position of object X: inside the screen (X $080-$180,\nY $070-$170) -> set ObjFlags bit 7; in a 64-pixel margin around it ->\nclear bit 7; further away -> ObjFlags = 0 (object removed)."
+
+[[label]]
+addr = "3D:B225"
+name = "Obj_IsHit"
+type = "sub"
+comment = "A = ObjFlags bit 0 of object X (set when the object has been hit)."
+
+# ====================================================================== shot tasks
+[[label]]
+addr = "3D:B22B"
+name = "Task_PlayerShots"
+type = "sub"
+comment = "Task $1A: player shots (objects $0B-$0D).  Each frame moves every active\nshot (PlayerShot_Update), runs its explosion animation (ObjFlags bit 5) or\nremoves it.  On the title screen (TitleActive = $FF) it only shows\nobject $0B as sprite 1 and idles."
+
+[[label]]
+addr = "3D:B237"
+name = "Task_PlayerShots_Loop"
+type = "loc"
+
+[[label]]
+addr = "3D:B260"
+name = "PlayerShot_Update"
+type = "sub"
+comment = "Move shot X (speed $34 along ObjDir) and test it against the enemies\n(objects $0E-$18) unless $078C is set.  Enemies with ObjType < $20 die\nat once (ObjFlags bit 0); tougher ones count hits in ObjVar and die\nafter 5 (< $30) or 10 hits; $FF (boss) needs BossHits[progress] hits.\nA shot that hit a tough enemy explodes (bit 5).\nOut: C = 1 to remove the shot (off-screen or used up)."
+
+[[label]]
+addr = "3D:B332"
+name = "BossHits"
+comment = "Hits needed by an ObjType $FF enemy, indexed by (-ScrollScreen) / 64\n(one entry per 8 stages)."
+
+[[range]]
+start = "3D:B332"
+end = "B335"
+
+[[label]]
+addr = "3D:B336"
+name = "PlayerShot_Explode"
+type = "loc"
+comment = "Explosion of a shot: sprite $80/$81 for 4 frames, then removed."
+
+[[label]]
+addr = "3D:B34F"
+name = "Task_PlayerShots_Title"
+type = "loc"
+
+[[label]]
+addr = "3D:B35F"
+name = "Task_EnemyShots"
+type = "sub"
+comment = "Task $1C: enemy shots (objects 3-$0A, sprite 7): moves them and removes\nthe ones that left the screen or hit the player."
+
+[[label]]
+addr = "3D:B389"
+name = "EnemyShot_Update"
+type = "sub"
+comment = "Move enemy shot X (speed $13) and test it against the player (object 0)\nand the escort planes (objects 1-2, only with ObjFlags bit 3 and not bit 2);\na target with ObjFlags bit 4 (invulnerable, e.g. rolling) is skipped.\nA hit sets the target's ObjFlags bit 0.  Out: C = 1 to remove the shot."
+
+[[label]]
+addr = "3D:B3DE"
+name = "Task_BonusPlane"
+type = "sub"
+comment = "Task $1E: bonus target (object $18), started by 3E:DA08 after 200 kills\n(then every 150, BonusKillCount); never reached in the recorded play.\nAppears at BonusPlaneStart[$071F & 1], damages the player on contact;\nonce shot it turns into an item (sprite $79) that gives the player sound\n$0F and 3F:F7DA(9) when collected.  Ends with TaskExit."
+
+[[label]]
+addr = "3D:B4AD"
+name = "BonusPlaneStart"
+comment = "Start position: X hi, X, Y hi, Y (two choices)."
+
+[[range]]
+start = "3D:B4AD"
+end = "B4B4"
+per_line = 4
+
+# ====================================================================== title
+[[label]]
+addr = "3D:B4B5"
+name = "Task_Title"
+type = "sub"
+comment = "Task 2: title screen.  Clears the screen, draws it (Title_Draw), puts the\nmenu cursor (object $0B) up and starts Task_PlayerShots (which holds it).\nThe menu has been patched out: Title_Loop stores Start into JoyHeld and\nturns rendering off every frame, then jumps past the Select handling\n(Title_Menu), so the game starts at once with menu entry 0 (1 player).\nEnds by starting Task_Game (task 4) and TaskExit."
+
+[[label]]
+addr = "3D:B51B"
+name = "Title_Loop"
+type = "loc"
+
+[[label]]
+addr = "3D:B52A"
+name = "Title_Menu"
+type = "loc"
+comment = "Unreachable (skipped by the jmp above).  Select cycles TitleCursor through\n0 = 1 player, 1 = 2 players, 2 = continue (only if ContinueAvailable; sets\nContinueSelected), moving the cursor sprite to Y = $7F/$8F/$9F."
+
+[[label]]
+addr = "3D:B579"
+name = "Title_NoSelect"
+type = "loc"
+
+[[label]]
+addr = "3D:B586"
+name = "Title_SelectRepeat"
+type = "loc"
+comment = "Unreachable: auto-repeat of Select every $14 frames."
+
+[[label]]
+addr = "3D:B593"
+name = "Title_CheckStart"
+type = "loc"
+
+[[label]]
+addr = "3D:B5AC"
+name = "Title_Blink"
+type = "loc"
+comment = "Every 4th frame invert 5 attribute bytes ($032A-$032E) to blink a line."
+
+[[label]]
+addr = "3D:B5C6"
+name = "Title_StartGame"
+type = "loc"
+
+[[label]]
+addr = "3D:B5E7"
+name = "UnusedB5E7"
+comment = "Unused: 4 bytes, then an exact copy of StagePalette + StagePaletteAlt."
+
+[[range]]
+start = "3D:B5E7"
+end = "B5EA"
+
+[[range]]
+start = "3D:B5EB"
+end = "B62A"
+per_line = 16
+
+# ====================================================================== game flow
+[[label]]
+addr = "3D:B62B"
+name = "Task_Game"
+type = "sub"
+comment = "Task 4: one game.  Unless continuing, clears the game state and starts at\nscroll page 1; initialises sound, shows the HUD, 8 lives, clears the\nscores.  1 player (or demo): plays lives with 3E:D598 until LivesTens runs out\n(the demo stops after one), then Game_Over.  The 2-player alternation\n(Game_TwoPlayers) is never reached because the title menu is disabled.\nEnds by starting Task_Title again and TaskExit."
+
+[[label]]
+addr = "3D:B66F"
+name = "Game_LifeLoop"
+type = "loc"
+
+[[label]]
+addr = "3D:B692"
+name = "Game_Over"
+type = "loc"
+
+[[label]]
+addr = "3D:B6A2"
+name = "Game_BackToTitle"
+type = "loc"
+
+[[label]]
+addr = "3D:B6AA"
+name = "Game_TwoPlayers"
+type = "loc"
+comment = "2-player game: the players take turns, swapping their state with\nSwapToPlayer2 / SwapToPlayer1 (all [static])."
+
+[[label]]
+addr = "3D:B78A"
+name = "ClearScores"
+type = "sub"
+comment = "Zero Score and the score digits of both save areas."
+
+[[label]]
+addr = "3D:B7A5"
+name = "ClearSprites"
+type = "sub"
+comment = "With NMI off: fill OamBuf and SpriteList with $FF (all sprites hidden)."
+
+[[label]]
+addr = "3D:B7D4"
+name = "ClearNametables"
+type = "sub"
+comment = "Fill the 30 tile rows of nametables $2000 and $2800 with tile $FF\n(BlankRow via 3C:801B); the attribute tables are left alone."
+
+[[label]]
+addr = "3D:B82D"
+name = "BlankRow"
+comment = "32 x tile $FF"
+
+[[range]]
+start = "3D:B82D"
+end = "B84C"
+
+[[label]]
+addr = "3D:B84D"
+name = "ClearGameState"
+type = "sub"
+comment = "Zero $0427-$078E (player state, save areas, objects, sound, ...)."
+
+[[label]]
+addr = "3D:B87A"
+name = "Title_Draw"
+type = "sub"
+comment = "Title screen: TitlePalette, attributes (TitleAttrs to AttrBuf0 and $23C0),\n1UP/HI-SCORE labels with the 1P score (P1Save) and HiScore, 2UP + 2P score\nin a 2-player game, graphics upload (3F:FE2A), then the menu lines.\nAll the title strings (TitleText*) are blank ($FF tiles) in this ROM.\nThe 2-player part at $B913-$B940 (2UP label at $2059, P2Save score at $2077)\nis left as .byte: never executed, and the CDL shows data reads there."
+
+[[label]]
+addr = "3D:B9BC"
+name = "TitlePalette"
+
+[[range]]
+start = "3D:B9BC"
+end = "B9DB"
+per_line = 16
+
+[[label]]
+addr = "3D:B9DC"
+name = "TitleAttrs"
+comment = "64 attribute bytes for $23C0 (also copied to AttrBuf0)."
+
+[[range]]
+start = "3D:B9DC"
+end = "BA1B"
+per_line = 16
+
+[[label]]
+addr = "3D:BA1C"
+name = "TitleText1UP"
+comment = "Title strings, all blank ($FF) in this ROM: 3 chars at $2045 (\"1UP\"),\n3 at $2059 (\"2UP\"), 8 at $204C (\"HI-SCORE\"), 1 at $2100, menu lines\n9 at $220B, 9 at $224B, 8 at $228B (continue, only if ContinueAvailable),\n13 at $2309."
+
+[[range]]
+start = "3D:BA1C"
+end = "BA1E"
+type = "text"
+
+[[label]]
+addr = "3D:BA1F"
+name = "TitleText2UP"
+
+[[range]]
+start = "3D:BA1F"
+end = "BA21"
+type = "text"
+
+[[label]]
+addr = "3D:BA22"
+name = "TitleTextHiScore"
+
+[[range]]
+start = "3D:BA22"
+end = "BA29"
+type = "text"
+
+[[label]]
+addr = "3D:BA2A"
+name = "TitleTextChar"
+
+[[range]]
+start = "3D:BA2A"
+end = "BA2A"
+type = "text"
+
+[[label]]
+addr = "3D:BA2B"
+name = "TitleTextMenu1"
+
+[[range]]
+start = "3D:BA2B"
+end = "BA33"
+type = "text"
+
+[[label]]
+addr = "3D:BA34"
+name = "TitleTextMenu2"
+
+[[range]]
+start = "3D:BA34"
+end = "BA3C"
+type = "text"
+
+[[label]]
+addr = "3D:BA3D"
+name = "TitleTextContinue"
+
+[[range]]
+start = "3D:BA3D"
+end = "BA44"
+type = "text"
+
+[[label]]
+addr = "3D:BA45"
+name = "TitleTextBottom"
+
+[[range]]
+start = "3D:BA45"
+end = "BA51"
+type = "text"
+
+[[label]]
+addr = "3D:BA52"
+name = "ResetVramBuf"
+type = "sub"
+comment = "Empty VramBuf (VramBufPtr = VramBuf), clear $048C and set HudActive = 1.\nCalled when a life starts (3E:D598)."
+
+[[label]]
+addr = "3D:BA7B"
+name = "Sleep10"
+type = "sub"
+comment = "TaskSleep for 10 frames."
+
+[[label]]
+addr = "3D:BA86"
+name = "PlayTypeSound"
+type = "sub"
+comment = "Sound_Play(8): typewriter click."
+
+[[label]]
+addr = "3D:BA8B"
+name = "PrintSlow"
+type = "sub"
+comment = "Typewriter text: copy PrintCount tiles from (PrintSrc) to PPU (PrintDst),\none every 10 frames with a click, then wait 10 more frames."
+
+[[label]]
+addr = "3D:BABD"
+name = "ClearScreen"
+type = "sub"
+comment = "Nametable 0, scroll 0, no sprites, blank nametables, TitlePalette, zero\nAttrBuf+0..$3F, TitleAttrs to $23C0, switch pattern tables (PPU_CTRL bit 3\non, bit 4 off) and TaskYield."
+
+[[label]]
+addr = "3D:BB06"
+name = "GameOverScreen"
+type = "sub"
+comment = "Game-over screen.  Plays sounds 7 and 9, saves the score to the player's\nsave area, then draws 1UP/HI-SCORE and scores, types \"SHOOTING DOWN\" +\nKillDigits and \"PERCENTAGE\" + CalcKillPercent + \"%\" (PrintSlow), \"GAME\nOVER\" and \"PLAYER 1\"/\"PLAYER 2\".  Waits 128 frames, blanks the\nnametables and restores the pattern table selection."
+
+[[label]]
+addr = "3D:BCDB"
+name = "Text1UP"
+comment = "Text: tiles 0-9 = digits, $0A-$23 = A-Z, $24 = '-', $25 = '%',\n$26 = apostrophe, $FF = space."
+
+[[range]]
+start = "3D:BCDB"
+end = "BCDD"
+type = "text"
+
+[[label]]
+addr = "3D:BCDE"
+name = "Text2UP"
+
+[[range]]
+start = "3D:BCDE"
+end = "BCE0"
+type = "text"
+
+[[label]]
+addr = "3D:BCE1"
+name = "TextHiScore"
+comment = "\"HI-SCORE\""
+
+[[range]]
+start = "3D:BCE1"
+end = "BCE8"
+type = "text"
+
+[[label]]
+addr = "3D:BCE9"
+name = "TextPlayer1"
+
+[[range]]
+start = "3D:BCE9"
+end = "BCF0"
+type = "text"
+
+[[label]]
+addr = "3D:BCF1"
+name = "TextPlayer2"
+
+[[range]]
+start = "3D:BCF1"
+end = "BCF8"
+type = "text"
+
+[[label]]
+addr = "3D:BCF9"
+name = "TextGameOver"
+
+[[range]]
+start = "3D:BCF9"
+end = "BD01"
+type = "text"
+
+[[label]]
+addr = "3D:BD02"
+name = "TextShootingDown"
+
+[[range]]
+start = "3D:BD02"
+end = "BD0E"
+type = "text"
+
+[[label]]
+addr = "3D:BD0F"
+name = "TextPercentage"
+
+[[range]]
+start = "3D:BD0F"
+end = "BD18"
+type = "text"
+
+[[label]]
+addr = "3D:BD19"
+name = "TextPercentSign"
+
+[[range]]
+start = "3D:BD19"
+end = "BD19"
+type = "text"
+
+[[label]]
+addr = "3D:BD1A"
+name = "TextTodaysTop"
+comment = "Unused: \"TODY'S TOP\" (sic; probably a leftover \"TODAY'S TOP\" label)."
+
+[[range]]
+start = "3D:BD1A"
+end = "BD23"
+type = "text"
+
+[[label]]
+addr = "3D:BD24"
+name = "SwapToPlayer2"
+type = "sub"
+comment = "2-player mode only ([static]): save the current player state ($0427-$0447)\nto P1Save, load P2Save, CurrentPlayer = 1."
+
+[[label]]
+addr = "3D:BD40"
+name = "SwapToPlayer1"
+type = "sub"
+comment = "Save the current player state to P2Save, then LoadPlayer1."
+
+[[label]]
+addr = "3D:BD4B"
+name = "LoadPlayer1"
+type = "sub"
+comment = "Load P1Save into the current player state, CurrentPlayer = 0."
+
+# ====================================================================== NMI internals
+[[label]]
+addr = "3D:BE3F"
+name = "NMI_VramBufLoop"
+type = "loc"
+
+[[label]]
+addr = "3D:BE69"
+name = "NMI_StreamAttrRow"
+type = "loc"
+comment = "Copy 32 bytes of AttrBuf0 (RowSrcPtr cycles $0300-$0360) to RowVramAddr,\nwhich cycles through the attribute tables $23C0/$23E0 and $2BC0/$2BE0, so\nthe attribute tables are refreshed every 4 frames."
+
+[[label]]
+addr = "3D:BF00"
+name = "NMI_TaskTimerLoop"
+type = "loc"
+
+[[label]]
+addr = "3D:BF58"
+name = "NMI_Show1UP"
+type = "loc"
+comment = "While HudActive: a frame counter (HudFrames/HudSeconds) blinks the \"1UP\"\nsprites (3E:C15D, \"2UP\" 3E:C169 for player 2) once a second, and the roll\nindicator (3E:C175 + Loops) is redrawn every frame."
+
+[[label]]
+addr = "3D:BF65"
+name = "NMI_ShowRolls"
+type = "loc"
+
+[[label]]
+addr = "3D:BF7D"
+name = "NMI_HideHud"
+type = "loc"
+
+[[label]]
+addr = "3D:BF91"
+name = "NMI_Finish"
+type = "loc"
+
+[[comment]]
+addr = "3D:B51E"
+text = "patch: pretend Start is held"
+
+[[comment]]
+addr = "3D:B524"
+text = "rendering off"
+
+[[comment]]
+addr = "3D:B527"
+text = "skip the menu"
+
+[[comment]]
+addr = "3D:BE3D"
+text = "$CF is not read anywhere"
+
+[[comment]]
+addr = "3D:BDE2"
+text = "SoundInit"
+
+[[comment]]
+addr = "3D:BDE7"
+text = "only written"
+
+[[comment]]
+addr = "3D:BEF4"
+text = "Sound_Update"
+
+# ====================================================================== RAM
+[ram]
+"0x6B" = { name = "VramBufPtr", size = 2, comment = "set to VramBuf whenever the buffer is reset; never read (leftover)" }
+"0x72" = { name = "SndBitCount", comment = "Sound_Update: request bits left to shift" }
+"0x73" = { name = "SndChanIdx", comment = "Sound_UpdateHw: channel loop index" }
+"0x74" = { name = "SndId", comment = "Sound_Update: current sound id" }
+"0x75" = { name = "SndActivePtr", size = 2, comment = "-> SoundChanActive (set by SoundInit)" }
+"0x77" = { name = "SndStatePtr", size = 2, comment = "-> SoundChanState" }
+"0x79" = { name = "SndStreamPtrs", size = 2, comment = "-> SoundStreamPtr" }
+"0x7B" = { name = "SndApuPtr", size = 2, comment = "-> $4000 + 4 * APU channel" }
+"0x7D" = { name = "SndHwBusy", size = 4, comment = "Sound_UpdateHw: APU channel taken (pulse 1, pulse 2, triangle, noise); first 4 bytes of the request shift register in Sound_Update" }
+"0x81" = { name = "SndChan", comment = "channel being stepped (0-5); 5th byte of the request shift register" }
+"0x82" = { name = "SndRecOfs", comment = "8 * channel: offset of its record in SoundChanState" }
+"0x83" = { name = "SndTemp", size = 2, comment = "sound driver pointer / period scratch" }
+"0x85" = { name = "MulFactor", comment = "multiplier of Math_Multiply" }
+"0x88" = { name = "VramAddr", size = 2, comment = "PPU address for the 3C:801B copy; also divisor / second operand of the maths routines" }
+"0xB0" = { name = "BoxTemp", size = 8, comment = "Pos_IsWithinRange limits (+0..+3); Obj_CheckCollision: hit box of object X (+0..+3) and Y (+4..+7)" }
+"0xDD" = { name = "PrintSrc", size = 2, comment = "PrintSlow source; $DE is also a temporary in Pos_IsWithinRange" }
+"0xDF" = { name = "PrintDst", size = 2, comment = "PrintSlow PPU address" }
+"0xE2" = { name = "PrintCount", comment = "PrintSlow tiles left" }
+"0x0200" = { name = "OamBuf", size = 256, comment = "sprite buffer; 3F:FED1 converts it into the DMA page $0A00" }
+"0x0380" = { name = "TitleActive", comment = "$FF on the title screen: no sound stepping, no score sprites, shot task idles" }
+"0x0381" = { name = "TwoPlayerGame", comment = "non-zero: 2-player game (from TitleCursor; always 0 since the menu is disabled)" }
+"0x0382" = { name = "TitleSelectLatch", comment = "Select already handled (title menu)" }
+"0x0383" = { name = "DemoFinished", comment = "set to $FF when a demo game ends; never read" }
+"0x0384" = { name = "DemoMode", comment = "non-zero: attract demo (inputs played back by bank $3E)" }
+"0x0385" = { name = "HudActive", comment = "non-zero: NMI draws the 1UP / roll HUD sprites" }
+"0x0386" = { name = "CurrentPlayer", comment = "0 = player 1, 1 = player 2" }
+"0x038B" = { name = "Math24Hi", comment = "top byte of the 24-bit maths operands / third decimal digit; Score_Add keeps X here" }
+"0x038C" = { name = "SaveY", comment = "Y saved by Score_Add and Pos_MoveDir; low byte of a velocity in Obj_CalcVelocity" }
+"0x038D" = { name = "Paused", comment = "non-zero: game paused (sound stepping stops)" }
+"0x0390" = { name = "PosAXHi" }
+"0x0391" = { name = "PosAX", comment = "position A (maths routines)" }
+"0x0392" = { name = "PosAXFrac" }
+"0x0393" = { name = "PosAYHi" }
+"0x0394" = { name = "PosAY" }
+"0x0395" = { name = "PosAYFrac" }
+"0x0396" = { name = "PosBXHi" }
+"0x0397" = { name = "PosBX", comment = "position B / result of the maths routines" }
+"0x0398" = { name = "PosBXFrac" }
+"0x0399" = { name = "PosBYHi" }
+"0x039A" = { name = "PosBY" }
+"0x039B" = { name = "PosBYFrac" }
+"0x0427" = { name = "Score", size = 6, comment = "current player's score, one decimal digit per byte, most significant first" }
+"0x042E" = { name = "ExtraLifeFlag", comment = "$FF once the 20,000 extra life was given" }
+"0x042F" = { name = "ExtraLifeNext", size = 2, comment = "next extra life at (hundred-thousands, ten-thousands) digits" }
+"0x044A" = { name = "P1Save", size = 33, comment = "player 1 copy of $0427-$0447 (starts with the score digits)" }
+"0x046B" = { name = "P2Save", size = 33, comment = "player 2 copy of $0427-$0447" }
+"0x0723" = { name = "VramLock", comment = "set to $FF while VramBuf / sprites are being reset; never read" }
+"0x0725" = { name = "HudFrames", comment = "NMI frame counter 0-59 for the HUD blink" }
+"0x0726" = { name = "HudSeconds", comment = "incremented every 60 frames; bit 0 = 1UP visible" }
+"0x0735" = { name = "SoundStreamPtr", size = 12, comment = "per sound channel (6): start of the stream being played" }
+"0x0741" = { name = "SoundRequests", size = 5, comment = "40 request bits, bit n = sound n (Sound_Play)" }
+"0x0746" = { name = "SoundChanId", size = 6, comment = "per channel: sound id playing, $FF = free" }
+"0x074C" = { name = "SoundChanActive", size = 6, comment = "per channel: non-zero while playing" }
+"0x0752" = { name = "SoundChanState", size = 48, comment = "per channel: 8-byte record (see Sound_Update)" }
+"0x07BB" = { name = "TitleCursor", comment = "title menu entry: 0 = 1 player, 1 = 2 players, 2 = continue" }
+"0x07BC" = { name = "ContinueSelected", comment = "non-zero: continue the last game (keeps the stage position)" }
+"0x07BF" = { name = "HiScore", size = 6, comment = "decimal digits, survives a warm reset" }
+"0x07C5" = { name = "ContinueAvailable", comment = "$FF once a game has been played (3E:D598); enables the continue entry" }
+
+# ====================================================================== branch targets
+[[label]]
+addr = "3D:A00E"
+name = "SoundInit_ClearRecords"
+
+[[label]]
+addr = "3D:A029"
+name = "SoundInit_SilenceApu"
+
+[[label]]
+addr = "3D:A03C"
+name = "SoundInit_FreeChannels"
+
+[[label]]
+addr = "3D:A046"
+name = "SoundInit_ClearPtrs"
+
+[[label]]
+addr = "3D:A054"
+name = "Sound_ClearRequests_Loop"
+
+[[label]]
+addr = "3D:A05D"
+name = "Sound_FindPlaying_Loop"
+
+[[label]]
+addr = "3D:A069"
+name = "Sound_FindPlaying_Found"
+
+[[label]]
+addr = "3D:A09A"
+name = "Sound_Stop_Playing"
+
+[[label]]
+addr = "3D:A113"
+name = "Sound_Update_NextBit"
+
+[[label]]
+addr = "3D:A126"
+name = "Sound_Update_CheckPlaying"
+
+[[label]]
+addr = "3D:A132"
+name = "Sound_Update_FindFree"
+
+[[label]]
+addr = "3D:A140"
+name = "Sound_Update_StealLoop"
+
+[[label]]
+addr = "3D:A145"
+name = "Sound_Update_StealNext"
+
+[[label]]
+addr = "3D:A14D"
+name = "Sound_Update_StealCheck"
+
+[[label]]
+addr = "3D:A1AA"
+name = "Sound_UpdateHw_Loop"
+
+[[label]]
+addr = "3D:A1C3"
+name = "Sound_UpdateHw_NextChan"
+
+[[label]]
+addr = "3D:A1C8"
+name = "Sound_UpdateHw_NextId"
+
+[[label]]
+addr = "3D:A1D1"
+name = "Sound_UpdateHw_Found"
+
+[[label]]
+addr = "3D:A1F0"
+name = "Sound_UpdateHw_Claim"
+
+[[label]]
+addr = "3D:A20E"
+name = "Sound_UpdateHw_CopyRegs"
+
+[[label]]
+addr = "3D:A225"
+name = "Sound_StepChannels_Loop"
+
+[[label]]
+addr = "3D:A22D"
+name = "Sound_StepChannels_ChkTitle"
+
+[[label]]
+addr = "3D:A235"
+name = "Sound_StepChannels_ChkDemo"
+
+[[label]]
+addr = "3D:A23D"
+name = "Sound_StepChannels_ChkActive"
+
+[[label]]
+addr = "3D:A246"
+name = "Sound_StepChannels_Active"
+
+[[label]]
+addr = "3D:A252"
+name = "Sound_StepChannels_Countdown"
+
+[[label]]
+addr = "3D:A26B"
+name = "Sound_NextEvent_NotCmd"
+
+[[label]]
+addr = "3D:A27B"
+name = "Sound_NextEvent_ChkNoise"
+
+[[label]]
+addr = "3D:A286"
+name = "Sound_NextEvent_Note"
+
+[[label]]
+addr = "3D:A29E"
+name = "Sound_NextEvent_Shift"
+
+[[label]]
+addr = "3D:A2A5"
+name = "Sound_NextEvent_SetPeriod"
+
+[[label]]
+addr = "3D:A2B6"
+name = "Sound_NextEvent_Store"
+
+[[label]]
+addr = "3D:A2C5"
+name = "Sound_NextEvent_Duration"
+
+[[label]]
+addr = "3D:A2E6"
+name = "Sound_StepChannels_Done"
+
+[[label]]
+addr = "3D:A59D"
+name = "LoadStagePalette_Main"
+
+[[label]]
+addr = "3D:A5A8"
+name = "LoadStagePalette_Alt"
+
+[[label]]
+addr = "3D:A60B"
+name = "Inc16_ClearPtr_Hi"
+
+[[label]]
+addr = "3D:A613"
+name = "Inc16_VramAddr_Hi"
+
+[[label]]
+addr = "3D:A63B"
+name = "Sub16_ClearPtr_Hi"
+
+[[label]]
+addr = "3D:A658"
+name = "AddDecimal2_Tens"
+
+[[label]]
+addr = "3D:A669"
+name = "AddDecimal2_Done"
+
+[[label]]
+addr = "3D:A675"
+name = "IncDecimal3_Tens"
+
+[[label]]
+addr = "3D:A682"
+name = "IncDecimal3_Hundreds"
+
+[[label]]
+addr = "3D:A68E"
+name = "Math_Divide_Loop"
+
+[[label]]
+addr = "3D:A6AA"
+name = "Math_Divide_Done"
+
+[[label]]
+addr = "3D:A6C3"
+name = "Math_Multiply_Loop"
+
+[[label]]
+addr = "3D:A6E4"
+name = "Math_Multiply_Next"
+
+[[label]]
+addr = "3D:A746"
+name = "CalcPercent_Divide"
+
+[[label]]
+addr = "3D:A759"
+name = "CalcPercent_ToDecimal"
+
+[[label]]
+addr = "3D:A773"
+name = "CalcPercent_Done"
+
+[[label]]
+addr = "3D:A78B"
+name = "MovePoint8Way_Chk1"
+
+[[label]]
+addr = "3D:A792"
+name = "MovePoint8Way_Chk2"
+
+[[label]]
+addr = "3D:A799"
+name = "MovePoint8Way_Chk3"
+
+[[label]]
+addr = "3D:A7A0"
+name = "MovePoint8Way_Chk4"
+
+[[label]]
+addr = "3D:A7A7"
+name = "MovePoint8Way_Chk5"
+
+[[label]]
+addr = "3D:A7AE"
+name = "MovePoint8Way_Chk6"
+
+[[label]]
+addr = "3D:A7B5"
+name = "MovePoint8Way_Case3"
+
+[[label]]
+addr = "3D:A7C3"
+name = "MovePoint8Way_Case1"
+
+[[label]]
+addr = "3D:A7D1"
+name = "MovePoint8Way_Case2"
+
+[[label]]
+addr = "3D:A7E1"
+name = "MovePoint8Way_Case5"
+
+[[label]]
+addr = "3D:A7EF"
+name = "MovePoint8Way_Case6"
+
+[[label]]
+addr = "3D:A7FD"
+name = "MovePoint8Way_AddY"
+
+[[label]]
+addr = "3D:A80B"
+name = "MovePoint8Way_Case0"
+
+[[label]]
+addr = "3D:A819"
+name = "MovePoint8Way_Case4"
+
+[[label]]
+addr = "3D:A824"
+name = "MovePoint8Way_Out"
+
+[[label]]
+addr = "3D:A826"
+name = "MovePoint8Way_In"
+
+[[label]]
+addr = "3D:A86F"
+name = "Pos_IsWithinRange_NegX"
+
+[[label]]
+addr = "3D:A87A"
+name = "Pos_IsWithinRange_CheckY"
+
+[[label]]
+addr = "3D:A88F"
+name = "Pos_IsWithinRange_PosY"
+
+[[label]]
+addr = "3D:A898"
+name = "Pos_IsWithinRange_NegY"
+
+[[label]]
+addr = "3D:A8AC"
+name = "Pos_IsWithinRange_NegYCmp"
+
+[[label]]
+addr = "3D:A8B3"
+name = "Pos_IsWithinRange_Out"
+
+[[label]]
+addr = "3D:A8B5"
+name = "Pos_IsWithinRange_In"
+
+[[label]]
+addr = "3D:A8DA"
+name = "Obj_CheckCollision_Box1"
+
+[[label]]
+addr = "3D:A8EF"
+name = "Obj_CheckCollision_Box2"
+
+[[label]]
+addr = "3D:A903"
+name = "Obj_CheckCollision_XMax"
+
+[[label]]
+addr = "3D:A90F"
+name = "Obj_CheckCollision_XCmp1"
+
+[[label]]
+addr = "3D:A916"
+name = "Obj_CheckCollision_XTest2"
+
+[[label]]
+addr = "3D:A920"
+name = "Obj_CheckCollision_XMin"
+
+[[label]]
+addr = "3D:A92C"
+name = "Obj_CheckCollision_XCmp2"
+
+[[label]]
+addr = "3D:A933"
+name = "Obj_CheckCollision_YTest1"
+
+[[label]]
+addr = "3D:A942"
+name = "Obj_CheckCollision_YClamp1"
+
+[[label]]
+addr = "3D:A944"
+name = "Obj_CheckCollision_YStore1"
+
+[[label]]
+addr = "3D:A950"
+name = "Obj_CheckCollision_YCmp1"
+
+[[label]]
+addr = "3D:A957"
+name = "Obj_CheckCollision_YTest2"
+
+[[label]]
+addr = "3D:A961"
+name = "Obj_CheckCollision_YMin"
+
+[[label]]
+addr = "3D:A972"
+name = "Obj_CheckCollision_YClamp2"
+
+[[label]]
+addr = "3D:A974"
+name = "Obj_CheckCollision_YCmp2"
+
+[[label]]
+addr = "3D:A98B"
+name = "Obj_GetHitbox_Chk01"
+
+[[label]]
+addr = "3D:A994"
+name = "Obj_GetHitbox_Chk07"
+
+[[label]]
+addr = "3D:A99D"
+name = "Obj_GetHitbox_Chk08"
+
+[[label]]
+addr = "3D:A9A6"
+name = "Obj_GetHitbox_Chk09"
+
+[[label]]
+addr = "3D:A9AF"
+name = "Obj_GetHitbox_Chk0A"
+
+[[label]]
+addr = "3D:A9B8"
+name = "Obj_GetHitbox_Chk0B"
+
+[[label]]
+addr = "3D:A9C1"
+name = "Obj_GetHitbox_Chk0C"
+
+[[label]]
+addr = "3D:A9CA"
+name = "Obj_GetHitbox_Chk0D"
+
+[[label]]
+addr = "3D:A9D3"
+name = "Obj_GetHitbox_Chk0E"
+
+[[label]]
+addr = "3D:A9DC"
+name = "Obj_GetHitbox_Chk0F"
+
+[[label]]
+addr = "3D:A9E5"
+name = "Obj_GetHitbox_Chk10"
+
+[[label]]
+addr = "3D:A9F2"
+name = "Obj_GetHitbox_Chk72"
+
+[[label]]
+addr = "3D:A9FB"
+name = "Obj_GetHitbox_Chk79"
+
+[[label]]
+addr = "3D:AA04"
+name = "Obj_GetHitbox_Chk8E"
+
+[[label]]
+addr = "3D:AA0D"
+name = "Obj_GetHitbox_Chk8F"
+
+[[label]]
+addr = "3D:AA16"
+name = "Obj_GetHitbox_Last"
+
+[[label]]
+addr = "3D:AA83"
+name = "Score_Add_StoreTens"
+
+[[label]]
+addr = "3D:AA92"
+name = "Score_Add_StoreHundreds"
+
+[[label]]
+addr = "3D:AAA1"
+name = "Score_Add_StoreThousands"
+
+[[label]]
+addr = "3D:AAB0"
+name = "Score_Add_StoreTenThousands"
+
+[[label]]
+addr = "3D:AABF"
+name = "Score_Add_StoreTop"
+
+[[label]]
+addr = "3D:AAD4"
+name = "Score_Add_FirstExtra"
+
+[[label]]
+addr = "3D:AAE4"
+name = "Score_Add_ChkNext"
+
+[[label]]
+addr = "3D:AAF1"
+name = "Score_Add_ChkNextLow"
+
+[[label]]
+addr = "3D:AAFC"
+name = "Score_Add_ExtraLife"
+
+[[label]]
+addr = "3D:AB1B"
+name = "Score_Add_StoreNext"
+
+[[label]]
+addr = "3D:AB20"
+name = "Score_CheckHiScore_Loop"
+
+[[label]]
+addr = "3D:AB2F"
+name = "Score_Add_Return"
+
+[[label]]
+addr = "3D:AB36"
+name = "Score_NewHiScore"
+
+[[label]]
+addr = "3D:AB38"
+name = "Score_NewHiScore_Copy"
+
+[[label]]
+addr = "3D:AB4A"
+name = "Score_NewHiScore_P1"
+
+[[label]]
+addr = "3D:AB56"
+name = "Score_NewHiScore_P2"
+
+[[label]]
+addr = "3D:AB58"
+name = "Score_NewHiScore_P2Loop"
+
+[[label]]
+addr = "3D:AB80"
+name = "Player_AddLife_Max"
+
+[[label]]
+addr = "3D:AB85"
+name = "Player_AddLife_Sound"
+
+[[label]]
+addr = "3D:AB97"
+name = "Hud_DrawScore_Go"
+
+[[label]]
+addr = "3D:ABB3"
+name = "Hud_DrawScore_P2"
+
+[[label]]
+addr = "3D:ABC3"
+name = "Hud_DrawScore_SaveDigits"
+
+[[label]]
+addr = "3D:ABD2"
+name = "Hud_DrawScore_CopyTemplate"
+
+[[label]]
+addr = "3D:ABE0"
+name = "Hud_DrawScore_SetTiles"
+
+[[label]]
+addr = "3D:AC56"
+name = "Pos_GetDirection_UpRight"
+
+[[label]]
+addr = "3D:AC5E"
+name = "Pos_GetDirection_Left"
+
+[[label]]
+addr = "3D:AC6B"
+name = "Pos_GetDirection_UpLeft"
+
+[[label]]
+addr = "3D:AC6D"
+name = "Pos_GetDirection_Abs"
+
+[[label]]
+addr = "3D:AC85"
+name = "Pos_GetDirection_AbsX"
+
+[[label]]
+addr = "3D:AC9B"
+name = "Pos_GetDirection_ScaleHi"
+
+[[label]]
+addr = "3D:ACA5"
+name = "Pos_GetDirection_ShiftHi"
+
+[[label]]
+addr = "3D:ACB4"
+name = "Pos_GetDirection_Scale16"
+
+[[label]]
+addr = "3D:ACC2"
+name = "Pos_GetDirection_Shift"
+
+[[label]]
+addr = "3D:ACCB"
+name = "Pos_GetDirection_Lookup"
+
+[[label]]
+addr = "3D:AD8B"
+name = "Pos_MoveDir_YHiChanged"
+
+[[label]]
+addr = "3D:AD96"
+name = "Pos_MoveDir_YHiInc"
+
+[[label]]
+addr = "3D:AD9C"
+name = "Pos_MoveDir_StoreY"
+
+[[label]]
+addr = "3D:ADC2"
+name = "Pos_ScaleVector_Mul"
+
+[[label]]
+addr = "3D:ADFC"
+name = "Obj_CalcVelocity_X"
+
+[[label]]
+addr = "3D:AE0F"
+name = "Obj_CalcVelocity_Sum"
+
+[[label]]
+addr = "3D:AE47"
+name = "Obj_CalcVelocity_Loop"
+
+[[label]]
+addr = "3D:AECE"
+name = "Obj_Move_SamePage"
+
+[[label]]
+addr = "3D:AEDD"
+name = "Obj_Move_X"
+
+[[label]]
+addr = "3D:AF84"
+name = "Pos_DeltaXFrac"
+comment = "Unused entry: Pos_DeltaX including the fraction (PosBXFrac = PosAXFrac -\nPosBXFrac)."
+
+[[label]]
+addr = "3D:AF8B"
+name = "Pos_DeltaX_Int"
+
+[[label]]
+addr = "3D:AFA1"
+name = "Pos_DeltaYFrac"
+comment = "Unused entry: Pos_DeltaY including the fraction."
+
+[[label]]
+addr = "3D:AFA8"
+name = "Pos_DeltaY_Int"
+
+[[label]]
+addr = "3D:B044"
+name = "Obj_UpdateScreenPos_Store"
+
+[[label]]
+addr = "3D:B1E4"
+name = "Obj_UpdateVisibility_XLow"
+
+[[label]]
+addr = "3D:B1EF"
+name = "Obj_UpdateVisibility_CheckY"
+
+[[label]]
+addr = "3D:B202"
+name = "Obj_UpdateVisibility_YLow"
+
+[[label]]
+addr = "3D:B20D"
+name = "Obj_UpdateVisibility_OnScreen"
+
+[[label]]
+addr = "3D:B216"
+name = "Obj_UpdateVisibility_Margin"
+
+[[label]]
+addr = "3D:B21F"
+name = "Obj_UpdateVisibility_Remove"
+
+[[label]]
+addr = "3D:B239"
+name = "Task_PlayerShots_Scan"
+
+[[label]]
+addr = "3D:B23E"
+name = "Task_PlayerShots_Next"
+
+[[label]]
+addr = "3D:B249"
+name = "Task_PlayerShots_Active"
+
+[[label]]
+addr = "3D:B250"
+name = "Task_PlayerShots_Move"
+
+[[label]]
+addr = "3D:B258"
+name = "Task_PlayerShots_Remove"
+
+[[label]]
+addr = "3D:B280"
+name = "PlayerShot_Update_EnemyLoop"
+
+[[label]]
+addr = "3D:B288"
+name = "PlayerShot_Update_ChkEnemy"
+
+[[label]]
+addr = "3D:B297"
+name = "PlayerShot_Update_ChkBoss"
+
+[[label]]
+addr = "3D:B2A1"
+name = "PlayerShot_Update_Test"
+
+[[label]]
+addr = "3D:B2A6"
+name = "PlayerShot_Update_NextEnemy"
+
+[[label]]
+addr = "3D:B2AB"
+name = "PlayerShot_Update_Keep"
+
+[[label]]
+addr = "3D:B2AD"
+name = "PlayerShot_Update_RemoveShot"
+
+[[label]]
+addr = "3D:B2AF"
+name = "PlayerShot_Update_Hit"
+
+[[label]]
+addr = "3D:B2B6"
+name = "PlayerShot_Update_KillEnemy"
+
+[[label]]
+addr = "3D:B2C1"
+name = "PlayerShot_Update_Tough"
+
+[[label]]
+addr = "3D:B2DF"
+name = "PlayerShot_Update_VeryTough"
+
+[[label]]
+addr = "3D:B2E9"
+name = "PlayerShot_Update_Boss"
+
+[[label]]
+addr = "3D:B306"
+name = "PlayerShot_Update_Explode"
+
+[[label]]
+addr = "3D:B31B"
+name = "PlayerShot_Update_BossParts"
+
+[[label]]
+addr = "3D:B34C"
+name = "PlayerShot_Explode_Done"
+
+[[label]]
+addr = "3D:B359"
+name = "Task_PlayerShots_Idle"
+
+[[label]]
+addr = "3D:B361"
+name = "Task_EnemyShots_Loop"
+
+[[label]]
+addr = "3D:B366"
+name = "Task_EnemyShots_Next"
+
+[[label]]
+addr = "3D:B371"
+name = "Task_EnemyShots_Active"
+
+[[label]]
+addr = "3D:B37E"
+name = "Task_EnemyShots_Remove"
+
+[[label]]
+addr = "3D:B3A4"
+name = "EnemyShot_Update_Loop"
+
+[[label]]
+addr = "3D:B3AC"
+name = "EnemyShot_Update_ChkTarget"
+
+[[label]]
+addr = "3D:B3BE"
+name = "EnemyShot_Update_ChkInvuln"
+
+[[label]]
+addr = "3D:B3CA"
+name = "EnemyShot_Update_NextTarget"
+
+[[label]]
+addr = "3D:B3CF"
+name = "EnemyShot_Update_Keep"
+
+[[label]]
+addr = "3D:B3D1"
+name = "EnemyShot_Update_Remove"
+
+[[label]]
+addr = "3D:B3D3"
+name = "EnemyShot_Update_Hit"
+
+[[label]]
+addr = "3D:B421"
+name = "Task_BonusPlane_Wait"
+
+[[label]]
+addr = "3D:B429"
+name = "Task_BonusPlane_Loop"
+
+[[label]]
+addr = "3D:B43D"
+name = "Task_BonusPlane_ChkPlayers"
+
+[[label]]
+addr = "3D:B457"
+name = "Task_BonusPlane_HitPlayer"
+
+[[label]]
+addr = "3D:B462"
+name = "Task_BonusPlane_Yield"
+
+[[label]]
+addr = "3D:B468"
+name = "Task_BonusPlane_Shot"
+
+[[label]]
+addr = "3D:B489"
+name = "Task_BonusPlane_ItemLoop"
+
+[[label]]
+addr = "3D:B49B"
+name = "Task_BonusPlane_Collected"
+
+[[label]]
+addr = "3D:B4AA"
+name = "Task_BonusPlane_Exit"
+
+[[label]]
+addr = "3D:B535"
+name = "Title_Menu_Select"
+
+[[label]]
+addr = "3D:B564"
+name = "Title_Menu_2P"
+
+[[label]]
+addr = "3D:B56C"
+name = "Title_Menu_1P"
+
+[[label]]
+addr = "3D:B5A7"
+name = "Title_NoStart"
+
+[[label]]
+addr = "3D:B5B8"
+name = "Title_Blink_Loop"
+
+[[label]]
+addr = "3D:B5C3"
+name = "Title_Blink_Done"
+
+[[label]]
+addr = "3D:B5DF"
+name = "Title_StartGame_Go"
+
+[[label]]
+addr = "3D:B63D"
+name = "Task_Game_Init"
+
+[[label]]
+addr = "3D:B65C"
+name = "Task_Game_ClearState"
+
+[[label]]
+addr = "3D:B68C"
+name = "Game_LifeLoop_DecLives"
+
+[[label]]
+addr = "3D:B6B7"
+name = "Game_TwoPlayers_Start"
+
+[[label]]
+addr = "3D:B6CC"
+name = "Game_TwoPlayers_Clear1"
+
+[[label]]
+addr = "3D:B6E1"
+name = "Game_TwoPlayers_P1Start"
+
+[[label]]
+addr = "3D:B6E5"
+name = "Game_TwoPlayers_Clear2"
+
+[[label]]
+addr = "3D:B6F1"
+name = "Game_TwoPlayers_P1Turn"
+
+[[label]]
+addr = "3D:B70C"
+name = "Game_TwoPlayers_P1Dec"
+
+[[label]]
+addr = "3D:B70F"
+name = "Game_TwoPlayers_P2Turn"
+
+[[label]]
+addr = "3D:B72A"
+name = "Game_TwoPlayers_P2Dec"
+
+[[label]]
+addr = "3D:B730"
+name = "Game_TwoPlayers_P1Over"
+
+[[label]]
+addr = "3D:B736"
+name = "Game_TwoPlayers_P2Only"
+
+[[label]]
+addr = "3D:B754"
+name = "Game_TwoPlayers_P2OnlyDec"
+
+[[label]]
+addr = "3D:B75A"
+name = "Game_TwoPlayers_P2Over"
+
+[[label]]
+addr = "3D:B760"
+name = "Game_TwoPlayers_P1Only"
+
+[[label]]
+addr = "3D:B77E"
+name = "Game_TwoPlayers_P1OnlyDec"
+
+[[label]]
+addr = "3D:B784"
+name = "Game_TwoPlayers_BothOver"
+
+[[label]]
+addr = "3D:B78E"
+name = "ClearScores_Score"
+
+[[label]]
+addr = "3D:B796"
+name = "ClearScores_P1"
+
+[[label]]
+addr = "3D:B79E"
+name = "ClearScores_P2"
+
+[[label]]
+addr = "3D:B7B7"
+name = "ClearSprites_Oam"
+
+[[label]]
+addr = "3D:B7BF"
+name = "ClearSprites_List"
+
+[[label]]
+addr = "3D:B7E8"
+name = "ClearNametables_Nt0"
+
+[[label]]
+addr = "3D:B814"
+name = "ClearNametables_Nt2"
+
+[[label]]
+addr = "3D:B865"
+name = "ClearGameState_Pages"
+
+[[label]]
+addr = "3D:B870"
+name = "ClearGameState_Rest"
+
+[[label]]
+addr = "3D:B874"
+name = "ClearGameState_RestLoop"
+
+[[label]]
+addr = "3D:B879"
+name = "ClearGameState_Done"
+
+[[label]]
+addr = "3D:B887"
+name = "Title_Draw_AttrBuf0"
+
+[[label]]
+addr = "3D:B892"
+name = "Title_Draw_AttrBuf2"
+
+[[label]]
+addr = "3D:B941"
+name = "Title_Draw_Graphics"
+
+[[label]]
+addr = "3D:B9A5"
+name = "Title_Draw_Bottom"
+
+[[label]]
+addr = "3D:BAB0"
+name = "PrintSlow_IncDst"
+
+[[label]]
+addr = "3D:BAB6"
+name = "PrintSlow_Next"
+
+[[label]]
+addr = "3D:BADE"
+name = "ClearScreen_ClearAttr"
+
+[[label]]
+addr = "3D:BB1C"
+name = "GameOverScreen_SaveP1"
+
+[[label]]
+addr = "3D:BB2A"
+name = "GameOverScreen_SaveP2"
+
+[[label]]
+addr = "3D:BB2C"
+name = "GameOverScreen_SaveP2Loop"
+
+[[label]]
+addr = "3D:BB37"
+name = "GameOverScreen_Draw"
+
+[[label]]
+addr = "3D:BBC9"
+name = "GameOverScreen_Stats"
+
+[[label]]
+addr = "3D:BC18"
+name = "GameOverScreen_StorePercent"
+
+[[label]]
+addr = "3D:BC9A"
+name = "GameOverScreen_Player1"
+
+[[label]]
+addr = "3D:BCA2"
+name = "GameOverScreen_DrawPlayer"
+
+[[label]]
+addr = "3D:BD26"
+name = "SwapToPlayer2_Save"
+
+[[label]]
+addr = "3D:BD31"
+name = "SwapToPlayer2_Load"
+
+[[label]]
+addr = "3D:BD42"
+name = "SwapToPlayer1_Save"
+
+[[label]]
+addr = "3D:BD4D"
+name = "LoadPlayer1_Loop"
+
+[[label]]
+addr = "3D:BD66"
+name = "GameStart_WaitVbl"
+
+[[label]]
+addr = "3D:BD79"
+name = "GameStart_ClearRam"
+
+[[label]]
+addr = "3D:BD83"
+name = "GameStart_ClearRamLoop"
+
+[[label]]
+addr = "3D:BD96"
+name = "GameStart_ClearZp"
+
+[[label]]
+addr = "3D:BD9A"
+name = "GameStart_ClearZpLoop"
+
+[[label]]
+addr = "3D:BDC7"
+name = "GameStart_ClearOam"
+
+[[label]]
+addr = "3D:BE59"
+name = "NMI_VramBufCopy"
+
+[[label]]
+addr = "3D:BE66"
+name = "NMI_VramBufDone"
+
+[[label]]
+addr = "3D:BE7A"
+name = "NMI_StreamAttrLoop"
+
+[[label]]
+addr = "3D:BEA9"
+name = "NMI_RowWrapNt0"
+
+[[label]]
+addr = "3D:BEAB"
+name = "NMI_RowWrapDone"
+
+[[label]]
+addr = "3D:BEAE"
+name = "NMI_RowChkNt2"
+
+[[label]]
+addr = "3D:BEB4"
+name = "NMI_SetRowHi"
+
+[[label]]
+addr = "3D:BF1D"
+name = "NMI_TaskTimerNext"
+
+[[label]]
+addr = "3D:BF4A"
+name = "NMI_Show2UP_Loop"
+
+[[label]]
+addr = "3D:BF5A"
+name = "NMI_Show1UP_Loop"
+
+[[label]]
+addr = "3D:BF67"
+name = "NMI_ShowRolls_Loop"
+
+[[label]]
+addr = "3D:BF81"
+name = "NMI_HideHud_Loop1"
+
+[[label]]
+addr = "3D:BF89"
+name = "NMI_HideHud_Loop2"
+
+[[label]]
+addr = "3D:BFC0"
+name = "ReadJoypad_Bit"
+
+[[label]]
+addr = "3D:BFEB"
+name = "ReadJoypad_Done"
+
+[[label]]
+addr = "3D:AD03"
+name = "Pos_NormalizeHi"
+type = "sub"
+comment = "Effectively a no-op: if PosBXHi + PosAXHi = 7 (or the Y pair), sets one\nof them to $FF.  The hi bytes are 0/1 here, so the sum is never 7 and the\ninner code is [static]; probably left over from another coordinate format."
+
+[[label]]
+addr = "3D:AD1B"
+name = "Pos_NormalizeHi_X2"
+
+[[label]]
+addr = "3D:AD25"
+name = "Pos_NormalizeHi_Y"
+
+[[label]]
+addr = "3D:AD3B"
+name = "Pos_NormalizeHi_Y2"
+
+[[label]]
+addr = "3D:AD45"
+name = "Pos_NormalizeHi_Done"
+
+[[label]]
+addr = "3D:B5EB"
+name = "UnusedPalettes"
+
+[[comment]]
+addr = "3D:B55E"
+text = "cursor Y (ObjScreenY of object $0B)"
+
+[[comment]]
+addr = "3D:B566"
+text = "cursor Y"
+
+[[comment]]
+addr = "3D:B573"
+text = "cursor Y"
+
+[[comment]]
+addr = "3D:ABD4"
+text = "OamBuf+$0C: 6 score sprites"

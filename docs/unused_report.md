@@ -16,14 +16,15 @@ Instruction runs reached only by static flow analysis.
 | `3C:80E3` | `3C:80E5` | 2 |  |
 | `3C:8298` | `3C:82A3` | 7 |  |
 | `3C:8336` | `3C:844A` | 134 | `Map_GetMetatileAtObject` |
-| `3D:A13C` | `3D:A152` | 11 |  |
+| `3D:A13C` | `3D:A152` | 11 | `Sound_Update_Steal` |
 | `3D:A22A` | `3D:A22A` | 1 |  |
 | `3D:A23A` | `3D:A23A` | 1 |  |
-| `3D:A5A8` | `3D:A5AE` | 4 | `loc_A5A8` |
-| `3D:A66C` | `3D:A689` | 16 | `sub_A66C` |
-| `3D:A704` | `3D:A719` | 8 | `sub_A704` |
-| `3D:A76B` | `3D:A770` | 3 |  |
-| `3D:A972` | `3D:A972` | 1 | `loc_A972` |
+| `3D:A338` | `3D:A36D` | 31 | `Sound_CmdDuty` |
+| `3D:A5A8` | `3D:A5AE` | 4 | `LoadStagePalette_Alt` |
+| `3D:A606` | `3D:A689` | 74 | `Inc16_ClearPtr` |
+| `3D:A704` | `3D:A719` | 8 | `CalcStageKillPercent` |
+| `3D:A76B` | `3D:A827` | 92 |  |
+| `3D:A972` | `3D:A972` | 1 | `Obj_CheckCollision_YClamp2` |
 | `3D:A98F` | `3D:A991` | 2 |  |
 | `3D:A9AA` | `3D:A9AC` | 2 |  |
 | `3D:A9B3` | `3D:A9B5` | 2 |  |
@@ -39,27 +40,33 @@ Instruction runs reached only by static flow analysis.
 | `3D:AABC` | `3D:AABD` | 2 |  |
 | `3D:AAEC` | `3D:AAEE` | 2 |  |
 | `3D:AB09` | `3D:AB18` | 8 |  |
-| `3D:AB56` | `3D:AB61` | 6 | `loc_AB56` |
+| `3D:AB56` | `3D:AB61` | 6 | `Score_NewHiScore_P2` |
 | `3D:AB6E` | `3D:AB82` | 9 |  |
 | `3D:AB96` | `3D:AB96` | 1 |  |
 | `3D:AD0E` | `3D:AD22` | 9 |  |
 | `3D:AD30` | `3D:AD42` | 9 |  |
-| `3D:AF84` | `3D:AF88` | 3 |  |
-| `3D:AFA1` | `3D:AFA5` | 3 |  |
+| `3D:AE84` | `3D:AE9B` | 12 | `Obj_MoveBackward` |
+| `3D:AF06` | `3D:AF0F` | 4 | `Obj_LoadPosAFrac` |
+| `3D:AF2F` | `3D:AF38` | 4 | `Obj_LoadPosBFrac` |
+| `3D:AF7B` | `3D:AF7E` | 2 | `Pos_DeltaFrac` |
+| `3D:AF84` | `3D:AF88` | 3 | `Pos_DeltaXFrac` |
+| `3D:AFA1` | `3D:AFA5` | 3 | `Pos_DeltaYFrac` |
+| `3D:AFBB` | `3D:AFC2` | 4 | `Pos_SetScreenOriginFrac` |
+| `3D:AFDE` | `3D:AFFB` | 12 | `Obj_StorePosB` |
 | `3D:B290` | `3D:B295` | 3 |  |
 | `3D:B29E` | `3D:B29E` | 1 |  |
-| `3D:B2E9` | `3D:B304` | 17 | `loc_B2E9` |
-| `3D:B31B` | `3D:B32F` | 9 | `loc_B31B` |
+| `3D:B2E9` | `3D:B304` | 17 | `PlayerShot_Update_Boss` |
+| `3D:B31B` | `3D:B32F` | 9 | `PlayerShot_Update_BossParts` |
 | `3D:B3B0` | `3D:B3BC` | 6 |  |
-| `3D:B3DE` | `3D:B4AA` | 84 | `sub_B3DE` |
+| `3D:B3DE` | `3D:B4AA` | 84 | `Task_BonusPlane` |
 | `3D:B557` | `3D:B561` | 5 |  |
-| `3D:B586` | `3D:B590` | 5 | `loc_B586` |
+| `3D:B586` | `3D:B590` | 5 | `Title_SelectRepeat` |
 | `3D:B681` | `3D:B689` | 4 |  |
 | `3D:B69A` | `3D:B69F` | 3 |  |
 | `3D:B6AF` | `3D:B6B4` | 3 |  |
 | `3D:B6FC` | `3D:B709` | 6 |  |
 | `3D:B71F` | `3D:B727` | 4 |  |
-| `3D:B730` | `3D:B757` | 15 | `loc_B730` |
+| `3D:B730` | `3D:B757` | 15 | `Game_TwoPlayers_P1Over` |
 | `3D:B773` | `3D:B77B` | 4 |  |
 | `3D:BAAE` | `3D:BAAE` | 1 |  |
 | `3D:BAB4` | `3D:BAB4` | 1 |  |
@@ -97,15 +104,17 @@ Instruction runs reached only by static flow analysis.
 | `3E:DDDF` | `3E:DF02` | 139 | `loc_DDDF` |
 | `3F:E022` | `3F:E038` | 11 | `AddLoop` |
 | `3F:EA1C` | `3F:EA21` | 3 | `loc_EA1C` |
-| `3F:EA31` | `3F:EA38` | 4 | `loc_EA31` |
+| `3F:EA31` | `3F:EA3B` | 5 | `loc_EA31` |
 | `3F:EA55` | `3F:EA55` | 1 | `loc_EA55` |
-| `3F:EA65` | `3F:EA6C` | 4 | `loc_EA65` |
+| `3F:EA65` | `3F:EA6F` | 5 | `loc_EA65` |
 | `3F:EA89` | `3F:EA89` | 1 | `loc_EA89` |
-| `3F:EA99` | `3F:EAA0` | 4 | `loc_EA99` |
+| `3F:EA99` | `3F:EAA3` | 5 | `loc_EA99` |
 | `3F:EABD` | `3F:EABD` | 1 | `loc_EABD` |
-| `3F:EAD8` | `3F:EAE4` | 6 | `loc_EAD8` |
+| `3F:EAD8` | `3F:EAE7` | 7 | `loc_EAD8` |
 | `3F:EB01` | `3F:EB01` | 1 | `loc_EB01` |
-| `3F:EB16` | `3F:EB1D` | 4 | `loc_EB16` |
+| `3F:EB16` | `3F:EB20` | 5 | `loc_EB16` |
+| `3F:EB2F` | `3F:EB2F` | 1 | `loc_EB2F` |
+| `3F:EB3E` | `3F:EB3E` | 1 | `loc_EB3E` |
 | `3F:EB4D` | `3F:EB4D` | 1 | `loc_EB4D` |
 | `3F:EB60` | `3F:EC20` | 80 | `BossTask` |
 | `3F:EC2F` | `3F:EC55` | 17 | `EnemyCancel` |
@@ -123,13 +132,15 @@ Instruction runs reached only by static flow analysis.
 | `3F:F02C` | `3F:F034` | 4 | `loc_F02C` |
 | `3F:F077` | `3F:F07E` | 4 |  |
 | `3F:F145` | `3F:F17C` | 25 | `EnemyMoveCurve4` |
-| `3F:F1C3` | `3F:F1E4` | 15 | `loc_F1C3` |
+| `3F:F1B0` | `3F:F1E4` | 23 | `loc_F1B0` |
 | `3F:F282` | `3F:F282` | 1 |  |
 | `3F:F30E` | `3F:F310` | 2 |  |
+| `3F:F331` | `3F:F346` | 10 | `loc_F331` |
 | `3F:F3BE` | `3F:F3BE` | 1 |  |
 | `3F:F45A` | `3F:F4C7` | 44 | `loc_F45A` |
 | `3F:F565` | `3F:F565` | 1 |  |
 | `3F:F58C` | `3F:F58C` | 1 |  |
+| `3F:F5AA` | `3F:F5BB` | 8 | `loc_F5AA` |
 | `3F:F602` | `3F:F607` | 3 |  |
 | `3F:F63D` | `3F:F63D` | 1 |  |
 | `3F:F645` | `3F:F645` | 1 |  |
@@ -139,15 +150,17 @@ Instruction runs reached only by static flow analysis.
 | `3F:F8C6` | `3F:F8C6` | 1 |  |
 | `3F:F927` | `3F:F929` | 2 |  |
 | `3F:F9B4` | `3F:F9B4` | 1 |  |
-| `3F:F9EA` | `3F:FA1B` | 21 |  |
+| `3F:F9EA` | `3F:FA1D` | 22 |  |
 | `3F:FA2F` | `3F:FA31` | 2 |  |
-| `3F:FF6E` | `3F:FF73` | 3 | `loc_FF6E` |
+| `3F:FF44` | `3F:FF49` | 3 | `loc_FF44` |
+| `3F:FF68` | `3F:FF73` | 6 | `loc_FF68` |
+| `3F:FFB7` | `3F:FFBC` | 3 | `loc_FFB7` |
 
-1677 instructions in 133 blocks.
+1936 instructions in 146 blocks.
 
 ## 2. Code-bank bytes never executed or read
 
-Non-zero runs of at least 4 bytes (10336 bytes in all; 15759 more are `$00` fill).
+Non-zero runs of at least 4 bytes (9824 bytes in all; 15751 more are `$00` fill).
 
 | Start | End | Bytes | First bytes |
 |---|---|---:|---|
@@ -240,7 +253,6 @@ Non-zero runs of at least 4 bytes (10336 bytes in all; 15759 more are `$00` fill
 | `3C:9FBB` | `3C:9FBE` | 4 | `02 02 02 02` |
 | `3C:9FD5` | `3C:9FD9` | 5 | `01 01 01 02 02` |
 | `3D:A2FA` | `3D:A300` | 7 | `38 A3 24 A3 24 A3 60` |
-| `3D:A338` | `3D:A36F` | 56 | `20 70 A3 48 A5 82 18 69` |
 | `3D:A3E9` | `3D:A3F1` | 9 | `02 03 01 01 02 03 01 03` |
 | `3D:A3F3` | `3D:A3FE` | 12 | `01 02 03 01 02 02 03 04` |
 | `3D:A419` | `3D:A420` | 8 | `47 A4 4E A4 55 A4 5C A4` |
@@ -249,20 +261,11 @@ Non-zero runs of at least 4 bytes (10336 bytes in all; 15759 more are `$00` fill
 | `3D:A4D8` | `3D:A4FA` | 35 | `01 FF 7F 58 C0 08 72 08` |
 | `3D:A51C` | `3D:A524` | 9 | `23 03 93 03 23 03 93 03` |
 | `3D:A5E6` | `3D:A5F3` | 14 | `02 12 1A 0F 02 37 1A 0A` |
-| `3D:A5F5` | `3D:A645` | 81 | `0F 02 16 10 0F 02 20 28` |
-| `3D:A647` | `3D:A66B` | 37 | `8D 8B 03 A5 8A 18 65 88` |
-| `3D:A775` | `3D:A784` | 16 | `8D 29 E7 85 8D 4C 6C C0` |
-| `3D:A786` | `3D:A828` | 163 | `D0 03 4C 0B A8 C9 01 D0` |
+| `3D:A5F5` | `3D:A605` | 17 | `0F 02 16 10 0F 02 20 28` |
 | `3D:A844` | `3D:A849` | 6 | `20 12 AF 20 3B AF` |
 | `3D:AA2A` | `3D:AA2D` | 4 | `03 03 03 03` |
 | `3D:AA32` | `3D:AA4D` | 28 | `09 09 05 05 11 11 05 05` |
 | `3D:AA5E` | `3D:AA65` | 8 | `08 08 08 08 08 08 20 3C` |
-| `3D:AE85` | `3D:AE9D` | 25 | `86 84 87 A9 B1 A0 51 85` |
-| `3D:AF07` | `3D:AF11` | 11 | `A1 05 8D 92 03 BD 56 05` |
-| `3D:AF30` | `3D:AF3A` | 11 | `56 05 8D 9B 03 B9 A1 05` |
-| `3D:AF7B` | `3D:AF80` | 6 | `20 84 AF 4C A1 AF` |
-| `3D:AFBD` | `3D:AFC0` | 4 | `8D 98 03 A9` |
-| `3D:AFDF` | `3D:AFFF` | 33 | `9A 03 9D 3D 05 AD 99 03` |
 | `3D:B332` | `3D:B335` | 4 | `22 27 2C 31` |
 | `3D:B4AE` | `3D:B4B3` | 6 | `A0 01 A0 01 60 01` |
 | `3D:B5EA` | `3D:B5F8` | 15 | `48 02 12 38 10 02 38 1A` |
@@ -392,10 +395,6 @@ Non-zero runs of at least 4 bytes (10336 bytes in all; 15759 more are `$00` fill
 | `3F:EE01` | `3F:EE2A` | 42 | `64 ED 64 ED 64 ED 64 ED` |
 | `3F:EE2D` | `3F:EE4A` | 30 | `87 ED 99 ED A6 ED AE ED` |
 | `3F:EF4F` | `3F:EF52` | 4 | `05 0B 0A 09` |
-| `3F:F1B1` | `3F:F1C2` | 18 | `8E 04 29 80 F0 07 BD 0B` |
-| `3F:F332` | `3F:F341` | 16 | `0B 05 29 0F B0 05 A9 4C` |
-| `3F:F343` | `3F:F348` | 6 | `9D F2 04 4C AA F5` |
-| `3F:F5AA` | `3F:F5BB` | 18 | `EE 9B 06 AD 9B 06 4A 29` |
 | `3F:FADA` | `3F:FADD` | 4 | `E3 FA EA FA` |
 | `3F:FAE3` | `3F:FAE6` | 4 | `05 02 FE FF` |
 | `3F:FAE8` | `3F:FAEC` | 5 | `01 02 07 01 FF` |
@@ -407,7 +406,6 @@ Non-zero runs of at least 4 bytes (10336 bytes in all; 15759 more are `$00` fill
 | `3F:FD69` | `3F:FD6F` | 7 | `40 01 20 01 A0 01 20` |
 | `3F:FD71` | `3F:FD77` | 7 | `40 01 40 01 A0 01 40` |
 | `3F:FD79` | `3F:FD7F` | 7 | `40 01 60 01 A0 01 60` |
-| `3F:FFB8` | `3F:FFBC` | 5 | `09 20 0D 60 60` |
 
 ## 3. Graphics, samples and data never fetched
 
