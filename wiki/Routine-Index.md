@@ -215,6 +215,8 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:C07F` | `TaskResume` | Clear bit 0 of task A's status if the task is running (never called in recorded play). |
 | `3E:C09B` | `TaskSuspend` | Set bit 0 of task A's status if the task is running, so the scheduler (which only runs status == $80) skips it until TaskResume.  Preserves A, X, Y and P.  Only used by the disabled pause code (StageLoop_Pause). |
 | `3E:C0B7` | `Scheduler` | Main loop.  Runs the next runnable task after slot TaskCurrent ($80 = runnable). When every slot has had its turn, waits until FrameCounter reaches 3 (the game logic runs once every three frames, 20 Hz), resets the stack and starts over. |
+| `3E:C0C6` | `Scheduler_FindNext` | Look for the next slot with status exactly $80. |
+| `3E:C0CF` | `Scheduler_NewPass` | Every task has run: reset the stack, enable the NMI and wait for the frame count. |
 | `3E:C0EC` | `Scheduler_SwitchTo` | Switch to task X: restore its stack pointer, X and Y, then `pla / plp / rts` back to where it last yielded. |
 | `3E:C0FD` | `KillObjectTasks` | Stop tasks $0A..$1E (enemies, player shots, enemy shots, bonus item) and clear every field of objects 3..$18 with ClearObject.  Preserves X. Uses TmpSlot as the loop counter. |
 | `3E:C124` | `ClearObject` | Zero the fields of object X (flags, frame, direction, speed, position, target, timer).  Out: A = 0. |
@@ -224,7 +226,10 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:C181` | `TaskStackTop` | Per task slot (indexed by slot number): low byte of the top of the task's stack area in page 1. |
 | `3E:C1A1` | `TaskEntry` | Per task slot: entry point - 1 (tasks are started with rts).  Slot 0 unused. |
 | `3E:C1C1` | `SpriteTask` | Task $06: builds the sprite buffer at $0200 every scheduler pass. Collects every object whose ObjFlags bit 7 is set into SpriteList as (ObjScreenY, ObjFrame, ObjPalette, ObjScreenX), at most 29 entries, ends the list with $FF, then draws the metasprites with DrawMetasprites starting at $0230 ($0240 on the READY screen, $0264 on the results screen; the first sprites are kept for HUD/text sprites) and hides the rest of the page ($FF) up to $02FF.  Yields and loops forever. |
+| `3E:C1EF` | `SpriteTask_EndList` | Write 4 x $FF after the last entry (terminator). |
 | `3E:C251` | `DrawMetasprites` | Expand the SpriteList entries at (SprListPtr) into hardware sprites at (OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1 become attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when the page is full. |
+| `3E:C25A` | `DrawMetasprites_Entry` | Look up the frame's definition (MetaspriteTable), offset set (SprOffsetTable) and palette list (SprPaletteTable); the table addresses are hard-coded. |
+| `3E:C31D` | `DrawMetasprites_SkipTile` | Tile $FF: no sprite, just advance the definition, palette and offset pointers. |
 | `3E:C32F` | `IncSprListPtr` | 16-bit increment of SprListPtr.  Unused: nothing calls it. |
 | `3E:C336` | `IncSprPalPtr` | 16-bit increment of SprPalPtr (DrawMetasprites). |
 | `3E:C33D` | `IncSprOffsPtr` | 16-bit increment of SprOffsPtr (DrawMetasprites). |
@@ -414,6 +419,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:CE07` | `SprPaletteTable` | Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile. |
 | `3E:CE51` | `SprPalette4` | First tile palette 1, the others palette 2. |
 | `3E:CE61` | `PlayerTask` | Task $08: the player's plane (object 0) and the side fighters (1, 2). Puts the plane on the carrier (world X $0102, Y page 1 line $50) and, on a fresh start (StageState = 0), plays the take-off: frames $A0..$A8 while moving up with PlayerTakeoffStep, sounds $0A/$15, then the stage music ($0E/$16). After a death (StageState != 0) it starts in the air.  Then runs PlayerTask_Loop forever. |
+| `3E:CEAC` | `PlayerTask_TakeoffStart` | Also entered from PlayerLand once the next stage begins. |
 | `3E:CF5C` | `PlayerTask_InitFlight` | Flying position (world X $0102, Y page 1 line $30), speed $14, frame 0; clears the take-off (bit 6) and hit (bit 0) flags. |
 | `3E:CF91` | `PlayerTakeoffStep` | Move object X by speed 8 in its direction, update the screen position, yield, then return ++ObjTimer[0] in A. |
 | `3E:CFA3` | `PlayerTask_Loop` | Once per pass, for X = 0..2 (objects in use only): exploding -> explosion animation; hit and not landing -> PlayerHit; player (X = 0) -> joypad control; side fighters -> leaving / entering / follow the player. |
@@ -425,8 +431,11 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:D0EA` | `PlayerLoopStepUp` | One step of the loop-the-loop moving up: ObjDir = 0, PlayerTakeoffStep. |
 | `3E:D0F2` | `PlayerLoopStepDown` | One step of the loop-the-loop moving down: ObjDir = 8, PlayerTakeoffStep. |
 | `3E:D0FA` | `PlayerLoopTheLoop` | Loop-the-loop (A button) if Loops > 0: decrements Loops, sets the player's bit 4 (not hit-tested while set), sound $15, frames $A1..$A7 moving up then down, then frame 0 again.  Returns when the loop is over. |
+| `3E:D195` | `PlayerLoopTheLoop_Up4` | Last phase: the player may fire again. |
 | `3E:D1B0` | `PlayerFireShot` | Start one player shot in the first free object of $0B..$0D: position from PlayerShotSetPos, frame 8 (9 with the power shot, player bit 1; wide shots $0A..$0F while side fighters are in use, never seen), palette 1, sound $14. |
+| `3E:D203` | `PlayerFireShot_RightOnly` | Only side fighter 2 in use: frame $0C ($0F with the power shot). |
 | `3E:D269` | `PlayerMoveJoypad` | Turn the D-pad bits of ControlInput into a direction (PlayerSetDirection) and move object X with PlayerMoveStep, keeping the plane inside screen X $1C..$E4 and Y $30..$C0 (no move while looping / out of bounds). |
+| `3E:D273` | `PlayerMoveJoypad_TestRight` | ControlInput bits: 1 right, 2 left, 4 down, 8 up. |
 | `3E:D380` | `PlayerMoveStep` | Move object X by ObjSpeed in ObjDir and update its screen position. |
 | `3E:D38A` | `PlayerSetDirection` | ObjDir[X] = A; the old direction goes to PlayerPrevDir when it changes. |
 | `3E:D39C` | `PlayerHit` | Object X was hit: set the exploding flag, sound $12. |
@@ -441,8 +450,13 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:D592` | `IsStageClear` | Z set when StageState = $FF. |
 | `3E:D598` | `RunStage` | Play one life (called by the game task 3D:B62B; returns when the player has died).  Clears all objects, starts the stage graphics (3C:8000, 3D:A594), resumes from CheckpointPos after a death, starts PlayerTask, computes StagesCleared / StagesLeftTens/Ones, puts the side fighters back (entering) if any, sets Loops = 3, starts the shot tasks $1A/$1C, then shows the READY screen: tasks $0A..$12 display the words "LAST", "STAGE", "READY", "PLAYER 1" or "PLAYER 2" and the lives icon (frames $AA..$AF) with the stage and lives digits (sprites at $0230) for 60 passes while scrolling.  Then StageLoop. |
 | `3E:D5E7` | `RunStage_Start` | Entry for the next stage after StageClear. |
+| `3E:D720` | `RunStage_WaitTakeoff` | Fresh start: keep scrolling until PlayerTask clears the take-off flag (bit 6). |
 | `3E:D73D` | `RunStage_EndReady` | Remove the READY words, point StageScriptPtr at the stage's spawn script (StageScriptTable[ScrollScreen >> 3]) and skip the entries already behind the current screen. |
 | `3E:D7A9` | `StageLoop` | Main stage loop, once per scheduler pass: 1. Spawn script: while the next entry's screen (bits 0-2 of byte 0) and line    (byte 1) have been reached by ScrollScreen/ScrollYPixel, queue formation    byte 2 (FormationTable) in a free SpawnQueue entry.  Formations listed in    BigFormationIds first empty the queue.  Values < $10 also select the    StageTimer reload. 2. SpawnQueue: each entry counts down; on 0 it starts up to 'count' enemies    of its type in free objects $0E..$15 (one enemy task each). 3. StageTimer, pending power-up, bonus item after 200/150 kills, demo input,    stage end, pause (disabled), music after a respawn, boss. 4. Scroll one step (3C:804C) and yield. |
+| `3E:D7C3` | `StageLoop_SkipEntry` | The entry's screen is already behind (ScrollScreen counts down). |
+| `3E:D815` | `StageLoop_LoadFormation` | Copy FormationTable[id] (type, interval, per wave, total) into the free SpawnQueue entry (the interval also as the first countdown). |
+| `3E:D8A3` | `StageLoop_QueueFire` | Countdown reached 0: reload it from the interval and start one wave. |
+| `3E:D91A` | `StageLoop_NoFreeSlot` | No free enemy object: subtract the enemies started from the total left. |
 | `3E:D939` | `StageLoop_Timer` | Count StageTimer down; at 0 set StageTimerDone and reload it from StageTimerTable[StageTimerSel].  StageTimerDone is never read. |
 | `3E:D969` | `StageLoop_PowerUp` | Apply PowerUpPending (set when a POW is collected): 0 power shot (player bit 1), 1 destroy every enemy on screen, 2 side fighters, 3 one more loop (AddLoop), other 3D:AB64.  Then PowerUpPending = $FF.  Never seen in recorded play. |
 | `3E:D9F8` | `StageLoop_BonusItem` | Start the bonus-item task $1E after 200 kills (KillsSinceItem), then every 150 kills. |
@@ -456,7 +470,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:DC51` | `BossStagePositions` | ScrollScreen values that trigger a boss (stage index $19, $11, $09, $01, screen 2). |
 | `3E:DC55` | `SideFightersLeave` | Set bit 4 (leaving) on the side fighters in use and clear the player's bit 2. |
 | `3E:DC7B` | `ReadControlInput` | ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playing ($0386). |
-| `3E:DC8B` | `ClearSpawnQueue` | Fill SpawnQueue (61 bytes) with $FF (empty). |
+| `3E:DC8B` | `ClearSpawnQueue` | Fill SpawnQueue with $FF (empty).  Bug: X starts at $3C, so 61 bytes are written and the byte after the 60-byte queue, StageTimerSel, becomes $FF. |
 | `3E:DC96` | `StageClear` | End of a stage (never reached in recorded play).  StageState = $FF (enemies explode, PlayerTask lands the plane), wait for the landing (frame $A0) or a death, then the results screen: hit rate (3D:A704) as ResultPercent with the percentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop left (3D:A66C), words "%", "BONUS", "PTS"... (frames 2..6 in enemy objects), ScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or, after the last one, "CONGRATULATION" (TextCongratulation) and PlayerLost. Note: the first instruction (lda #$FF) is shown as bytes because the code/ data log marks $DC96 as read (dummy read of the RTS just before it), which stops the tracer; StageClear_Body is only a tracing anchor. |
 | `3E:DD51` | `HitRateBonusLow` | Bonus digits (thousands, hundreds, tens, ones of the score, then 4 digits shown) for hit rate tens digit 5..9 when the ones digit is < 5. |
 | `3E:DDB7` | `HitRateBonusHigh` | Same, when the hit rate ones digit is >= 5. |

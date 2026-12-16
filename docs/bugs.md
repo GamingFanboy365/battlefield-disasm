@@ -62,6 +62,12 @@ them all and change the stage state.  Not seen in play.
 
 ## Smaller oddities
 
+* `ClearSpawnQueue` (`3E:DC8B`) fills 61 bytes (`ldx #$3C` ... `dex`/`bpl`) but
+  `SpawnQueue` (`$06CD`) is 60 bytes long, so `StageTimerSel` (`$0709`) is
+  overwritten with `$FF` until the stage script sets it again.
+* `SideFightersLeave` (`3E:DC55`) returns as soon as side fighter 1 is already
+  leaving, so fighter 2 and the player's bit 2 are left alone in that case
+  (code not reached in play).
 * `Unused_StepByDirection` (`3C:83AE`) ends with a jump to `$0004` (RAM),
   probably meant to be `jmp $8431`; it is never called.
 * The unused subtraction helper `Sub16_ClearPtr` (`3D:A632`) borrows twice (the high byte

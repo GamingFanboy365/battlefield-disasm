@@ -477,7 +477,7 @@ comment = "ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playin
 addr = "3E:DC8B"
 name = "ClearSpawnQueue"
 type = "sub"
-comment = "Fill SpawnQueue (61 bytes) with $FF (empty)."
+comment = "Fill SpawnQueue with $FF (empty).  Bug: X starts at $3C, so 61 bytes are\nwritten and the byte after the 60-byte queue, StageTimerSel, becomes $FF."
 
 [[label]]
 addr = "3E:DC96"

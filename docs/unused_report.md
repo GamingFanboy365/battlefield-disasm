@@ -69,37 +69,37 @@ Instruction runs reached only by static flow analysis.
 | `3D:BAB4` | `3D:BAB4` | 1 |  |
 | `3D:BD72` | `3D:BD77` | 3 |  |
 | `3E:C07F` | `3E:C0B4` | 32 | `TaskResume` |
-| `3E:C226` | `3E:C22C` | 4 | `loc_C226` |
+| `3E:C226` | `3E:C22C` | 4 | `SpriteTask_ResultsScreen` |
 | `3E:C308` | `3E:C308` | 1 |  |
 | `3E:C32F` | `3E:C335` | 4 | `IncSprListPtr` |
 | `3E:C33A` | `3E:C33A` | 1 |  |
 | `3E:CE91` | `3E:CE99` | 4 |  |
-| `3E:CFD5` | `3E:CFFC` | 16 | `loc_CFD5` |
+| `3E:CFD5` | `3E:CFFC` | 16 | `PlayerTask_SideFighter` |
 | `3E:D002` | `3E:D008` | 3 | `SideFighter_UpdatePos` |
 | `3E:D015` | `3E:D015` | 1 |  |
 | `3E:D04C` | `3E:D04C` | 1 |  |
 | `3E:D059` | `3E:D09D` | 29 |  |
-| `3E:D203` | `3E:D206` | 2 | `loc_D203` |
-| `3E:D21A` | `3E:D249` | 20 | `loc_D21A` |
+| `3E:D203` | `3E:D206` | 2 | `PlayerFireShot_RightOnly` |
+| `3E:D21A` | `3E:D249` | 20 | `PlayerFireShot_Left` |
 | `3E:D3BD` | `3E:D3C6` | 6 |  |
-| `3E:D406` | `3E:D55D` | 136 | `loc_D406` |
+| `3E:D406` | `3E:D55D` | 136 | `PlayerExplode_SideFighterDone` |
 | `3E:D623` | `3E:D63F` | 13 |  |
-| `3E:D7C3` | `3E:D7C3` | 1 | `loc_D7C3` |
+| `3E:D7C3` | `3E:D7C3` | 1 | `StageLoop_SkipEntry` |
 | `3E:D7E2` | `3E:D7E2` | 1 |  |
 | `3E:D803` | `3E:D808` | 4 |  |
 | `3E:D977` | `3E:D986` | 8 |  |
-| `3E:D994` | `3E:D9F6` | 43 | `loc_D994` |
+| `3E:D994` | `3E:D9F6` | 43 | `StageLoop_ExtraLoop` |
 | `3E:DA1B` | `3E:DA1D` | 2 |  |
 | `3E:DA2A` | `3E:DA46` | 12 |  |
 | `3E:DA84` | `3E:DAB1` | 22 |  |
 | `3E:DAC4` | `3E:DB3B` | 55 | `StageLoop_Pause` |
 | `3E:DB63` | `3E:DB63` | 1 |  |
 | `3E:DB6E` | `3E:DB6E` | 1 |  |
-| `3E:DB83` | `3E:DC33` | 71 | `loc_DB83` |
+| `3E:DB83` | `3E:DC33` | 71 | `StageLoop_BossTrigger` |
 | `3E:DC55` | `3E:DC7A` | 17 | `SideFightersLeave` |
 | `3E:DC96` | `3E:DD4E` | 87 | `StageClear` |
-| `3E:DD79` | `3E:DDB4` | 32 | `loc_DD79` |
-| `3E:DDDF` | `3E:DF02` | 139 | `loc_DDDF` |
+| `3E:DD79` | `3E:DDB4` | 32 | `StageClear_BonusHigh` |
+| `3E:DDDF` | `3E:DF02` | 139 | `StageClear_NoBonus` |
 | `3F:E022` | `3F:E038` | 11 | `AddLoop` |
 | `3F:EA1C` | `3F:EA21` | 3 | `loc_EA1C` |
 | `3F:EA31` | `3F:EA3B` | 5 | `loc_EA31` |
@@ -501,9 +501,9 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$AA000` | `$ABFFF` | 8192 |
 | `$AC000` | `$AD057` | 4184 |
 
-### Banks $60-$72 (unknown): never read in recorded play (see docs/unused.md)
+### Banks $60-$68 (gfx): never read: 8bpp town picture, then 4bpp sprite-like tiles (see docs/unused.md)
 
-0 of 155648 bytes fetched; 126974 non-zero bytes never fetched.
+0 of 73728 bytes fetched; 60682 non-zero bytes never fetched.
 
 | Start | End | Size |
 |---|---|---:|
@@ -519,6 +519,13 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$CF837` | `$CFFFE` | 1992 |
 | `$D0000` | `$D0840` | 2113 |
 | `$D08AF` | `$D1077` | 1993 |
+
+### Banks $69-$72 (unknown): never read: high-entropy data of unknown format (see docs/unused.md)
+
+0 of 81920 bytes fetched; 66292 non-zero bytes never fetched.
+
+| Start | End | Size |
+|---|---|---:|
 | `$D2002` | `$D2541` | 1344 |
 | `$D4000` | `$D5FFF` | 8192 |
 | `$D6000` | `$D7FFF` | 8192 |

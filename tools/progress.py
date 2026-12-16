@@ -7,8 +7,9 @@ progress block of README.md.
 Metrics (all computed from the sources, nothing is entered by hand)
   ROM identified   share of the 1 MiB ROM whose role is known: code, data tables
                    the code reads, graphics, samples, empty fill.  Banks listed as
-                   'unknown' in tools/romlayout.py and code-bank bytes that are
-                   neither code nor read as data count as unidentified.
+                   'unknown' in tools/romlayout.py count as unidentified; in code
+                   banks a byte counts if it is code, was read as data, lies in an
+                   annotated data table ([[range]]) or in a run of 16+ $00/$FF.
   Labels named     code-bank labels with a real name instead of sub_/loc_/dat_XXXX.
   RAM named        RAM addresses used by the code that have a name in
                    data/annotations.toml.
@@ -37,6 +38,26 @@ def main():
     size = L.NUM_BANKS * L.BANK_SIZE
     code = set(an['code_offsets'])
 
+    # bytes covered by annotated data tables
+    ranged = set()
+    for r in ann.get('range', []):
+        b, c = r['start'].split(':')
+        b = int(b, 16)
+        lo = int(c, 16) & 0x1FFF
+        hi = int(r['end'].split(':')[-1], 16) & 0x1FFF
+        ranged.update(range(b * L.BANK_SIZE + lo, b * L.BANK_SIZE + hi + 1))
+    # padding: runs of at least 16 identical $00/$FF bytes never touched
+    rom = open(os.path.join(ROOT, 'baserom.nes'), 'rb').read()[16:]
+    filler = set()
+    i = 0
+    while i < len(rom):
+        j = i
+        while j < len(rom) and rom[j] == rom[i]:
+            j += 1
+        if rom[i] in (0x00, 0xFF) and j - i >= 16:
+            filler.update(range(i, j))
+        i = j
+
     # ---- ROM identified, per bank
     rows = []
     known_total = 0
@@ -45,7 +66,7 @@ def main():
         base = b * L.BANK_SIZE
         if kind == 'code':
             known = sum(1 for i in range(base, base + L.BANK_SIZE)
-                        if i in code or cdl[i] & 0x3E)
+                        if i in code or cdl[i] & 0x3E or i in ranged or i in filler)
         elif kind == 'unknown':
             known = 0
         else:

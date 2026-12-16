@@ -19,7 +19,8 @@ the share of bytes the recorded play touched (see [coverage.md](coverage.md)).
 | `$78000-$7FFFF` | `$3C-$3F` | code at `$8000-$FFFF`; vectors at `$7FFFA` | |
 | `$80000-$BD3D7` | `$40-$5E` | VT369 ADPCM samples | 51% |
 | `$BD3D8-$BFFFF` | `$5E-$5F` | empty | |
-| `$C0000-$E45D8` | `$60-$72` | **never read** - see [unused.md](unused.md) | 0% |
+| `$C0000-$D1FFF` | `$60-$68` | **never read**: an 8 bpp town picture and 4 bpp sprite-like tiles, see [unused.md](unused.md#unread-rom) | 0% |
+| `$D2000-$E45D8` | `$69-$72` | **never read**: high-entropy data, format unknown | 0% |
 | `$E45D9-$FFFFF` | `$72-$7F` | empty | |
 
 Notes

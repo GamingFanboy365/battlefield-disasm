@@ -1,0 +1,942 @@
+# Bank $3E: names for the branch targets inside the routines (labels only).
+[[label]]
+addr = "3E:C092"
+name = "TaskResume_Clear"
+
+[[label]]
+addr = "3E:C0AE"
+name = "TaskSuspend_Set"
+
+[[label]]
+addr = "3E:C0C6"
+name = "Scheduler_FindNext"
+comment = "Look for the next slot with status exactly $80."
+
+[[label]]
+addr = "3E:C0CF"
+name = "Scheduler_NewPass"
+comment = "Every task has run: reset the stack, enable the NMI and wait for the frame count."
+
+[[label]]
+addr = "3E:C0DF"
+name = "Scheduler_WaitFrames"
+
+[[label]]
+addr = "3E:C104"
+name = "KillObjectTasks_TaskLoop"
+
+[[label]]
+addr = "3E:C119"
+name = "KillObjectTasks_ClearLoop"
+
+[[label]]
+addr = "3E:C1C5"
+name = "SpriteTask_CollectLoop"
+
+[[label]]
+addr = "3E:C1EA"
+name = "SpriteTask_NextObject"
+
+[[label]]
+addr = "3E:C1EF"
+name = "SpriteTask_EndList"
+comment = "Write 4 x $FF after the last entry (terminator)."
+
+[[label]]
+addr = "3E:C1F3"
+name = "SpriteTask_TermLoop"
+
+[[label]]
+addr = "3E:C21B"
+name = "SpriteTask_ReadyScreen"
+
+[[label]]
+addr = "3E:C226"
+name = "SpriteTask_ResultsScreen"
+
+[[label]]
+addr = "3E:C22E"
+name = "SpriteTask_Draw"
+
+[[label]]
+addr = "3E:C23B"
+name = "SpriteTask_HideLoop"
+
+[[label]]
+addr = "3E:C24B"
+name = "SpriteTask_Yield"
+
+[[label]]
+addr = "3E:C25A"
+name = "DrawMetasprites_Entry"
+comment = "Look up the frame's definition (MetaspriteTable), offset set (SprOffsetTable)\nand palette list (SprPaletteTable); the table addresses are hard-coded."
+
+[[label]]
+addr = "3E:C2BB"
+name = "DrawMetasprites_TileLoop"
+
+[[label]]
+addr = "3E:C309"
+name = "DrawMetasprites_NextTile"
+
+[[label]]
+addr = "3E:C31D"
+name = "DrawMetasprites_SkipTile"
+comment = "Tile $FF: no sprite, just advance the definition, palette and offset pointers."
+
+[[label]]
+addr = "3E:C335"
+name = "IncSprListPtr_Done"
+
+[[label]]
+addr = "3E:C33C"
+name = "IncSprPalPtr_Done"
+
+[[label]]
+addr = "3E:C343"
+name = "IncSprOffsPtr_Done"
+
+[[label]]
+addr = "3E:C349"
+name = "IncSprSrcPtr_Carry"
+
+[[label]]
+addr = "3E:CE99"
+name = "PlayerTask_ContinueInAir"
+
+[[label]]
+addr = "3E:CE9C"
+name = "PlayerTask_CheckFresh"
+
+[[label]]
+addr = "3E:CEA4"
+name = "PlayerTask_Takeoff"
+
+[[label]]
+addr = "3E:CEAC"
+name = "PlayerTask_TakeoffStart"
+comment = "Also entered from PlayerLand once the next stage begins."
+
+[[label]]
+addr = "3E:CEB6"
+name = "PlayerTask_TakeoffRun"
+
+[[label]]
+addr = "3E:CED4"
+name = "PlayerTask_TakeoffLift1"
+
+[[label]]
+addr = "3E:CEE3"
+name = "PlayerTask_TakeoffLift2"
+
+[[label]]
+addr = "3E:CF03"
+name = "PlayerTask_TakeoffDive1"
+
+[[label]]
+addr = "3E:CF12"
+name = "PlayerTask_TakeoffDive2"
+
+[[label]]
+addr = "3E:CF19"
+name = "PlayerTask_TakeoffToBottom"
+
+[[label]]
+addr = "3E:CF2B"
+name = "PlayerTask_TakeoffPullUp"
+
+[[label]]
+addr = "3E:CF4B"
+name = "PlayerTask_TakeoffClimb"
+
+[[label]]
+addr = "3E:CFA5"
+name = "PlayerTask_ObjLoop"
+
+[[label]]
+addr = "3E:CFB7"
+name = "PlayerTask_InUse"
+
+[[label]]
+addr = "3E:CFC1"
+name = "PlayerTask_CheckHit"
+
+[[label]]
+addr = "3E:CFCE"
+name = "PlayerTask_Dispatch"
+
+[[label]]
+addr = "3E:CFD5"
+name = "PlayerTask_SideFighter"
+
+[[label]]
+addr = "3E:CFDF"
+name = "PlayerTask_SideCheckEnter"
+
+[[label]]
+addr = "3E:CFE9"
+name = "PlayerTask_SideCheckApproach"
+
+[[label]]
+addr = "3E:CFF3"
+name = "PlayerTask_SideFollow"
+
+[[label]]
+addr = "3E:D018"
+name = "PlayerControl_Buttons"
+
+[[label]]
+addr = "3E:D022"
+name = "PlayerControl_APressed"
+
+[[label]]
+addr = "3E:D037"
+name = "PlayerControl_AReleased"
+
+[[label]]
+addr = "3E:D03F"
+name = "PlayerControl_FireMove"
+
+[[label]]
+addr = "3E:D04F"
+name = "PlayerControl_Done"
+
+[[label]]
+addr = "3E:D074"
+name = "SideFighterFollow_LeftSamePage"
+
+[[label]]
+addr = "3E:D080"
+name = "SideFighterFollow_Right"
+
+[[label]]
+addr = "3E:D097"
+name = "SideFighterFollow_RightSamePage"
+
+[[label]]
+addr = "3E:D0A0"
+name = "SideFighterFollow_Done"
+
+[[label]]
+addr = "3E:D0BA"
+name = "PlayerCheckFire_Held"
+
+[[label]]
+addr = "3E:D0C2"
+name = "PlayerCheckFire_Fire"
+
+[[label]]
+addr = "3E:D0CC"
+name = "PlayerCheckFire_Released"
+
+[[label]]
+addr = "3E:D0D4"
+name = "PlayerCheckFire_Done"
+
+[[label]]
+addr = "3E:D100"
+name = "PlayerLoopTheLoop_Start"
+
+[[label]]
+addr = "3E:D115"
+name = "PlayerLoopTheLoop_Up1"
+
+[[label]]
+addr = "3E:D129"
+name = "PlayerLoopTheLoop_Up2"
+
+[[label]]
+addr = "3E:D13B"
+name = "PlayerLoopTheLoop_Down1"
+
+[[label]]
+addr = "3E:D14D"
+name = "PlayerLoopTheLoop_Down2"
+
+[[label]]
+addr = "3E:D15F"
+name = "PlayerLoopTheLoop_Down3"
+
+[[label]]
+addr = "3E:D171"
+name = "PlayerLoopTheLoop_Down4"
+
+[[label]]
+addr = "3E:D183"
+name = "PlayerLoopTheLoop_Up3"
+
+[[label]]
+addr = "3E:D195"
+name = "PlayerLoopTheLoop_Up4"
+comment = "Last phase: the player may fire again."
+
+[[label]]
+addr = "3E:D1BA"
+name = "PlayerFireShot_SlotLoop"
+
+[[label]]
+addr = "3E:D1C5"
+name = "PlayerFireShot_SlotBusy"
+
+[[label]]
+addr = "3E:D1C8"
+name = "PlayerFireShot_Start"
+
+[[label]]
+addr = "3E:D1EC"
+name = "PlayerFireShot_Single"
+
+[[label]]
+addr = "3E:D1FB"
+name = "PlayerFireShot_PowerShot"
+
+[[label]]
+addr = "3E:D203"
+name = "PlayerFireShot_RightOnly"
+comment = "Only side fighter 2 in use: frame $0C ($0F with the power shot)."
+
+[[label]]
+addr = "3E:D21A"
+name = "PlayerFireShot_Left"
+
+[[label]]
+addr = "3E:D230"
+name = "PlayerFireShot_LeftPower"
+
+[[label]]
+addr = "3E:D238"
+name = "PlayerFireShot_Both"
+
+[[label]]
+addr = "3E:D247"
+name = "PlayerFireShot_BothPower"
+
+[[label]]
+addr = "3E:D24C"
+name = "PlayerFireShot_SetPalette"
+
+[[label]]
+addr = "3E:D25B"
+name = "PlayerFireShot_NextSlot"
+
+[[label]]
+addr = "3E:D268"
+name = "PlayerFireShot_Done"
+
+[[label]]
+addr = "3E:D273"
+name = "PlayerMoveJoypad_TestRight"
+comment = "ControlInput bits: 1 right, 2 left, 4 down, 8 up."
+
+[[label]]
+addr = "3E:D27A"
+name = "PlayerMoveJoypad_TestLeft"
+
+[[label]]
+addr = "3E:D281"
+name = "PlayerMoveJoypad_TestDown"
+
+[[label]]
+addr = "3E:D288"
+name = "PlayerMoveJoypad_TestDownRight"
+
+[[label]]
+addr = "3E:D28F"
+name = "PlayerMoveJoypad_TestDownLeft"
+
+[[label]]
+addr = "3E:D296"
+name = "PlayerMoveJoypad_TestUp"
+
+[[label]]
+addr = "3E:D29D"
+name = "PlayerMoveJoypad_TestUpRight"
+
+[[label]]
+addr = "3E:D2A4"
+name = "PlayerMoveJoypad_UpLeft"
+
+[[label]]
+addr = "3E:D2B3"
+name = "PlayerMoveJoypad_UpLeftCheckY"
+
+[[label]]
+addr = "3E:D2BF"
+name = "PlayerMoveJoypad_UpCheckY"
+
+[[label]]
+addr = "3E:D2C9"
+name = "PlayerMoveJoypad_UpBlocked"
+
+[[label]]
+addr = "3E:D2CC"
+name = "PlayerMoveJoypad_UpRight"
+
+[[label]]
+addr = "3E:D2DB"
+name = "PlayerMoveJoypad_UpRightCheckY"
+
+[[label]]
+addr = "3E:D2E5"
+name = "PlayerMoveJoypad_Up"
+
+[[label]]
+addr = "3E:D2EF"
+name = "PlayerMoveJoypad_UpSetDir"
+
+[[label]]
+addr = "3E:D2F7"
+name = "PlayerMoveJoypad_Right"
+
+[[label]]
+addr = "3E:D306"
+name = "PlayerMoveJoypad_RightMove"
+
+[[label]]
+addr = "3E:D309"
+name = "PlayerMoveJoypad_Left"
+
+[[label]]
+addr = "3E:D318"
+name = "PlayerMoveJoypad_LeftBlocked"
+
+[[label]]
+addr = "3E:D31B"
+name = "PlayerMoveJoypad_LeftMove"
+
+[[label]]
+addr = "3E:D31E"
+name = "PlayerMoveJoypad_DownLeft"
+
+[[label]]
+addr = "3E:D334"
+name = "PlayerMoveJoypad_DownLeftBlocked"
+
+[[label]]
+addr = "3E:D337"
+name = "PlayerMoveJoypad_DownLeftCheckX"
+
+[[label]]
+addr = "3E:D341"
+name = "PlayerMoveJoypad_DownCheckY"
+
+[[label]]
+addr = "3E:D34B"
+name = "PlayerMoveJoypad_DownRight"
+
+[[label]]
+addr = "3E:D361"
+name = "PlayerMoveJoypad_DownRightBlocked"
+
+[[label]]
+addr = "3E:D364"
+name = "PlayerMoveJoypad_DownRightCheckX"
+
+[[label]]
+addr = "3E:D36E"
+name = "PlayerMoveJoypad_Down"
+
+[[label]]
+addr = "3E:D378"
+name = "PlayerMoveJoypad_DownSetDir"
+
+[[label]]
+addr = "3E:D389"
+name = "PlayerMove_Done"
+
+[[label]]
+addr = "3E:D390"
+name = "PlayerSetDirection_Changed"
+
+[[label]]
+addr = "3E:D3C9"
+name = "PlayerExplode_Player"
+
+[[label]]
+addr = "3E:D3D3"
+name = "PlayerExplode_SetFrame"
+
+[[label]]
+addr = "3E:D3D9"
+name = "PlayerExplode_AnimDone"
+
+[[label]]
+addr = "3E:D406"
+name = "PlayerExplode_SideFighterDone"
+
+[[label]]
+addr = "3E:D42A"
+name = "SideFighterLeave_Next"
+
+[[label]]
+addr = "3E:D42D"
+name = "SideFighterLeave_Gone"
+
+[[label]]
+addr = "3E:D43D"
+name = "PlayerLand_FlyLoop"
+
+[[label]]
+addr = "3E:D47C"
+name = "PlayerLand_WaitNextStage"
+
+[[label]]
+addr = "3E:D4A4"
+name = "SideFighterEnter_OnScreen"
+
+[[label]]
+addr = "3E:D4B8"
+name = "SideFighterApproach_Right"
+
+[[label]]
+addr = "3E:D4BB"
+name = "SideFighterApproach_Steer"
+
+[[label]]
+addr = "3E:D4E9"
+name = "SideFighterApproach_Arrived"
+
+[[label]]
+addr = "3E:D51C"
+name = "SideFighterTargetLeft_SamePage"
+
+[[label]]
+addr = "3E:D53B"
+name = "SideFighterTargetRight_SamePage"
+
+[[label]]
+addr = "3E:D57C"
+name = "PlayerShotSetPos_SamePage"
+
+[[label]]
+addr = "3E:D585"
+name = "PlayerShotSetPos_SetX"
+
+[[label]]
+addr = "3E:D5C4"
+name = "RunStage_FromCheckpoint"
+
+[[label]]
+addr = "3E:D5CA"
+name = "RunStage_LoadScreen"
+
+[[label]]
+addr = "3E:D5FF"
+name = "RunStage_SplitTens"
+
+[[label]]
+addr = "3E:D60D"
+name = "RunStage_SetTakeoff"
+
+[[label]]
+addr = "3E:D61A"
+name = "RunStage_SideFighters"
+
+[[label]]
+addr = "3E:D61C"
+name = "RunStage_SideFighterLoop"
+
+[[label]]
+addr = "3E:D642"
+name = "RunStage_NextSideFighter"
+
+[[label]]
+addr = "3E:D647"
+name = "RunStage_ResetLoops"
+
+[[label]]
+addr = "3E:D650"
+name = "RunStage_ClearShotsLoop"
+
+[[label]]
+addr = "3E:D682"
+name = "RunStage_ShowReady"
+
+[[label]]
+addr = "3E:D68C"
+name = "RunStage_ReadyWordLoop"
+
+[[label]]
+addr = "3E:D6B1"
+name = "RunStage_CopyStageSprites"
+
+[[label]]
+addr = "3E:D6C1"
+name = "RunStage_StageDigitsLoop"
+
+[[label]]
+addr = "3E:D6D4"
+name = "RunStage_CopyLivesSprites"
+
+[[label]]
+addr = "3E:D6E4"
+name = "RunStage_LivesDigitsLoop"
+
+[[label]]
+addr = "3E:D71B"
+name = "RunStage_ReadyTimeUp"
+
+[[label]]
+addr = "3E:D720"
+name = "RunStage_WaitTakeoff"
+comment = "Fresh start: keep scrolling until PlayerTask clears the take-off flag (bit 6)."
+
+[[label]]
+addr = "3E:D742"
+name = "RunStage_KillWordLoop"
+
+[[label]]
+addr = "3E:D77F"
+name = "RunStage_SkipScriptLoop"
+
+[[label]]
+addr = "3E:D7A6"
+name = "RunStage_EnterLoop"
+
+[[label]]
+addr = "3E:D7C3"
+name = "StageLoop_SkipEntry"
+comment = "The entry's screen is already behind (ScrollScreen counts down)."
+
+[[label]]
+addr = "3E:D7C6"
+name = "StageLoop_CheckLine"
+
+[[label]]
+addr = "3E:D7D1"
+name = "StageLoop_FindFreeQueue"
+
+[[label]]
+addr = "3E:D7D3"
+name = "StageLoop_FindFreeLoop"
+
+[[label]]
+addr = "3E:D7E5"
+name = "StageLoop_NextQueueSlot"
+
+[[label]]
+addr = "3E:D7E9"
+name = "StageLoop_QueueFormation"
+
+[[label]]
+addr = "3E:D7FC"
+name = "StageLoop_BigFormationLoop"
+
+[[label]]
+addr = "3E:D80B"
+name = "StageLoop_BigFormation"
+
+[[label]]
+addr = "3E:D813"
+name = "StageLoop_ReloadFormationId"
+
+[[label]]
+addr = "3E:D815"
+name = "StageLoop_LoadFormation"
+comment = "Copy FormationTable[id] (type, interval, per wave, total) into the free\nSpawnQueue entry (the interval also as the first countdown)."
+
+[[label]]
+addr = "3E:D868"
+name = "StageLoop_NextEntry"
+
+[[label]]
+addr = "3E:D87D"
+name = "StageLoop_QueueLoop"
+
+[[label]]
+addr = "3E:D893"
+name = "StageLoop_QueueNext"
+
+[[label]]
+addr = "3E:D8A3"
+name = "StageLoop_QueueFire"
+comment = "Countdown reached 0: reload it from the interval and start one wave."
+
+[[label]]
+addr = "3E:D8BB"
+name = "StageLoop_FindEnemySlot"
+
+[[label]]
+addr = "3E:D8C2"
+name = "StageLoop_NextEnemySlot"
+
+[[label]]
+addr = "3E:D8CA"
+name = "StageLoop_SpawnEnemy"
+
+[[label]]
+addr = "3E:D90F"
+name = "StageLoop_QueueEntryDone"
+
+[[label]]
+addr = "3E:D91A"
+name = "StageLoop_NoFreeSlot"
+comment = "No free enemy object: subtract the enemies started from the total left."
+
+[[label]]
+addr = "3E:D951"
+name = "StageLoop_TimerReload"
+
+[[label]]
+addr = "3E:D973"
+name = "StageLoop_PowerUpApply"
+
+[[label]]
+addr = "3E:D989"
+name = "StageLoop_PowerShot"
+
+[[label]]
+addr = "3E:D994"
+name = "StageLoop_ExtraLoop"
+
+[[label]]
+addr = "3E:D99A"
+name = "StageLoop_DestroyAll"
+
+[[label]]
+addr = "3E:D99C"
+name = "StageLoop_DestroyAllLoop"
+
+[[label]]
+addr = "3E:D9AF"
+name = "StageLoop_DestroyAllNext"
+
+[[label]]
+addr = "3E:D9B3"
+name = "StageLoop_AddSideFighters"
+
+[[label]]
+addr = "3E:D9D5"
+name = "StageLoop_SideFighterInit"
+
+[[label]]
+addr = "3E:DA14"
+name = "StageLoop_BonusItemNext"
+
+[[label]]
+addr = "3E:DA20"
+name = "StageLoop_BonusItemReset"
+
+[[label]]
+addr = "3E:DA3D"
+name = "StageLoop_DemoStep"
+
+[[label]]
+addr = "3E:DA76"
+name = "StageLoop_CheckStageEnd"
+
+[[label]]
+addr = "3E:DA8C"
+name = "StageLoop_ClearEnemyShots"
+
+[[label]]
+addr = "3E:DA96"
+name = "StageLoop_DestroyEnemies"
+
+[[label]]
+addr = "3E:DAA0"
+name = "StageLoop_DestroyEnemiesNext"
+
+[[label]]
+addr = "3E:DAA7"
+name = "StageLoop_EndScroll"
+
+[[label]]
+addr = "3E:DAC1"
+name = "StageLoop_NoPause"
+
+[[label]]
+addr = "3E:DAC6"
+name = "StageLoop_PauseCopySprites"
+
+[[label]]
+addr = "3E:DAD3"
+name = "StageLoop_PauseHideSprites"
+
+[[label]]
+addr = "3E:DADD"
+name = "StageLoop_PauseSuspendTasks"
+
+[[label]]
+addr = "3E:DAEC"
+name = "StageLoop_PauseWaitJingle"
+
+[[label]]
+addr = "3E:DAF3"
+name = "StageLoop_PauseCheckChannel"
+
+[[label]]
+addr = "3E:DB0D"
+name = "StageLoop_PauseWaitRelease"
+
+[[label]]
+addr = "3E:DB1B"
+name = "StageLoop_PauseWaitPress"
+
+[[label]]
+addr = "3E:DB24"
+name = "StageLoop_PauseWaitRelease2"
+
+[[label]]
+addr = "3E:DB2F"
+name = "StageLoop_PauseResumeTasks"
+
+[[label]]
+addr = "3E:DB66"
+name = "StageLoop_BossCheckState"
+
+[[label]]
+addr = "3E:DB71"
+name = "StageLoop_BossCheckPos"
+
+[[label]]
+addr = "3E:DB73"
+name = "StageLoop_BossPosLoop"
+
+[[label]]
+addr = "3E:DB83"
+name = "StageLoop_BossTrigger"
+
+[[label]]
+addr = "3E:DB8A"
+name = "StageLoop_BossDestroyLoop"
+
+[[label]]
+addr = "3E:DB9A"
+name = "StageLoop_BossComing"
+
+[[label]]
+addr = "3E:DBA7"
+name = "StageLoop_BossStart"
+
+[[label]]
+addr = "3E:DBE4"
+name = "StageLoop_BossFight"
+
+[[label]]
+addr = "3E:DC05"
+name = "StageLoop_BossScrollBack"
+
+[[label]]
+addr = "3E:DC25"
+name = "StageLoop_BossTurn"
+
+[[label]]
+addr = "3E:DC28"
+name = "StageLoop_BossYield"
+
+[[label]]
+addr = "3E:DC57"
+name = "SideFightersLeave_Loop"
+
+[[label]]
+addr = "3E:DC6D"
+name = "SideFightersLeave_Next"
+
+[[label]]
+addr = "3E:DC7A"
+name = "SideFightersLeave_Done"
+
+[[label]]
+addr = "3E:DC85"
+name = "ReadControlInput_P2"
+
+[[label]]
+addr = "3E:DC87"
+name = "ReadControlInput_Store"
+
+[[label]]
+addr = "3E:DC8F"
+name = "ClearSpawnQueue_Loop"
+
+[[label]]
+addr = "3E:DCA5"
+name = "StageClear_ClearShots"
+
+[[label]]
+addr = "3E:DCAD"
+name = "StageClear_WaitLanding"
+
+[[label]]
+addr = "3E:DCBD"
+name = "StageClear_CheckLanded"
+
+[[label]]
+addr = "3E:DCCE"
+name = "StageClear_SetPercent"
+
+[[label]]
+addr = "3E:DCDD"
+name = "StageClear_CopyPercentSprites"
+
+[[label]]
+addr = "3E:DCEC"
+name = "StageClear_PercentDigitsLoop"
+
+[[label]]
+addr = "3E:DD09"
+name = "StageClear_CheckRate"
+
+[[label]]
+addr = "3E:DD1B"
+name = "StageClear_BonusLow"
+
+[[label]]
+addr = "3E:DD79"
+name = "StageClear_BonusHigh"
+
+[[label]]
+addr = "3E:DDDF"
+name = "StageClear_NoBonus"
+
+[[label]]
+addr = "3E:DDF6"
+name = "StageClear_Perfect"
+
+[[label]]
+addr = "3E:DE0C"
+name = "StageClear_ShowBonus"
+
+[[label]]
+addr = "3E:DE20"
+name = "StageClear_CopyBonusSprites"
+
+[[label]]
+addr = "3E:DE30"
+name = "StageClear_BonusDigitsLoop"
+
+[[label]]
+addr = "3E:DE4F"
+name = "StageClear_LoopBonusLoop"
+
+[[label]]
+addr = "3E:DE56"
+name = "StageClear_ShowLoopBonus"
+
+[[label]]
+addr = "3E:DE70"
+name = "StageClear_CopyLoopSprites"
+
+[[label]]
+addr = "3E:DE80"
+name = "StageClear_LoopDigitsLoop"
+
+[[label]]
+addr = "3E:DE9C"
+name = "StageClear_WordLoop"
+
+[[label]]
+addr = "3E:DEC7"
+name = "StageClear_ResultsWait"
+
+[[label]]
+addr = "3E:DEE2"
+name = "StageClear_KillWords"
+
+[[label]]
+addr = "3E:DEE7"
+name = "StageClear_KillWordLoop"
+
+[[label]]
+addr = "3E:DFFB"
+name = "PlayerLost_RoundCheckpoint"
