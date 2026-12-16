@@ -86,17 +86,373 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:C048` | `TaskSleep` | Suspend the current task for SleepFrames ($86/$87) NMIs.  Saves X/Y and the stack pointer in the task slot, sets the waiting bit ($40) and switches to the next task.  The task resumes after the jsr. |
 | `3E:C06C` | `TaskYield` | Give up the CPU until the next scheduler pass.  Saves X/Y and the stack pointer in the task slot and switches to the next task. |
 | `3E:C07F` | `TaskResume` | Clear bit 0 of task A's status if the task is running (never called in recorded play). |
+| `3E:C09B` | `TaskSuspend` | Set bit 0 of task A's status if the task is running, so the scheduler (which only runs status == $80) skips it until TaskResume.  Preserves A, X, Y and P.  Only used by the disabled pause code (StageLoop_Pause). |
 | `3E:C0B7` | `Scheduler` | Main loop.  Runs the next runnable task after slot TaskCurrent ($80 = runnable). When every slot has had its turn, waits until FrameCounter reaches 3 (the game logic runs once every three frames, 20 Hz), resets the stack and starts over. |
 | `3E:C0EC` | `Scheduler_SwitchTo` | Switch to task X: restore its stack pointer, X and Y, then `pla / plp / rts` back to where it last yielded. |
+| `3E:C0FD` | `KillObjectTasks` | Stop tasks $0A..$1E (enemies, player shots, enemy shots, bonus item) and clear every field of objects 3..$18 with ClearObject.  Preserves X. Uses TmpSlot as the loop counter. |
+| `3E:C124` | `ClearObject` | Zero the fields of object X (flags, frame, direction, speed, position, target, timer).  Out: A = 0. |
+| `3E:C15D` | `HudSprites1UP` | Sprite template "1UP" (Y, tile, attr, X x3), copied to $0200 by the NMI (3D:BF5A) to blink the HUD label of player 1. |
+| `3E:C169` | `HudSprites2UP` | Sprite template "2UP" (player 2 active). |
+| `3E:C175` | `HudSpritesLoops` | Sprite template for the loops-left counter at the bottom right; the NMI puts Loops into the tile of the third sprite. |
 | `3E:C181` | `TaskStackTop` | Per task slot (indexed by slot number): low byte of the top of the task's stack area in page 1. |
 | `3E:C1A1` | `TaskEntry` | Per task slot: entry point - 1 (tasks are started with rts).  Slot 0 unused. |
+| `3E:C1C1` | `SpriteTask` | Task $06: builds the sprite buffer at $0200 every scheduler pass. Collects every object whose ObjFlags bit 7 is set into SpriteList as (ObjScreenY, ObjFrame, ObjPalette, ObjScreenX), at most 29 entries, ends the list with $FF, then draws the metasprites with DrawMetasprites starting at $0230 ($0240 on the READY screen, $0264 on the results screen; the first sprites are kept for HUD/text sprites) and hides the rest of the page ($FF) up to $02FF.  Yields and loops forever. |
+| `3E:C251` | `DrawMetasprites` | Expand the SpriteList entries at (SprListPtr) into hardware sprites at (OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1 become attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when the page is full. |
+| `3E:C32F` | `IncSprListPtr` | 16-bit increment of SprListPtr.  Unused: nothing calls it. |
+| `3E:C344` | `IncSprSrcPtr` | 16-bit increment of ClearPtr (metasprite definition pointer). |
+| `3E:C34C` | `UnusedIncPtr88` | Unused code, never referenced: two more 16-bit increment helpers (inc $88/$89; rts and inc $86/$87; rts). |
+| `3E:C35C` | `MetaspriteTable` | Metasprite definition per frame number (ObjFrame), $00..$C6. Frame summary (from the code that sets ObjFrame; partly inferred): $00 player plane, $01 side fighter, $02-$06 results screen words, $07 enemy bullet, $08-$0F player shots, $10-$5F small enemy planes (direction and turn frames), $60-$67 larger planes (types $20/$21), $68-$74 big planes ($72 = 15-tile big plane), $75-$7F bonus items, $80-$8D explosions, $8E/$8F blank, $90-$97 player explosion, $98-$9F enemy loop animation, $A0 tiles $FE (carrier deck), $A1-$A8 player loop / take-off animation, $AA-$AF READY screen words, $B0-$C6 score pop-ups. |
+| `3E:C4EA` | `Spr_00` | frame $00: 5 tiles, offset set $03 |
+| `3E:C4F6` | `Spr_01` | frame $01: 3 tiles, offset set $06 |
+| `3E:C4FE` | `Spr_02` | frame $02: 1 tiles, offset set $2E |
+| `3E:C502` | `Spr_03` | frame $03: 5 tiles, offset set $2E, text "BONUS" |
+| `3E:C50E` | `Spr_04` | frame $04: 3 tiles, offset set $2E, text "PTS" |
+| `3E:C516` | `Spr_05` | frame $05: 7 tiles, offset set $2E |
+| `3E:C526` | `Spr_06` | frame $06: 3 tiles, offset set $2E, text "PTS" |
+| `3E:C52E` | `Spr_07` | frame $07: 1 tiles, offset set $00 |
+| `3E:C532` | `Spr_08` | frame $08: 2 tiles, offset set $01 |
+| `3E:C538` | `Spr_09` | frame $09: 2 tiles, offset set $02 |
+| `3E:C53E` | `Spr_0A` | frame $0A: 4 tiles, offset set $0D |
+| `3E:C548` | `Spr_0B` | frame $0B: 3 tiles, offset set $0D |
+| `3E:C550` | `Spr_0C` | frame $0C: 4 tiles, offset set $0D |
+| `3E:C55A` | `Spr_0D` | frame $0D: 4 tiles, offset set $0E |
+| `3E:C564` | `Spr_0E` | frame $0E: 3 tiles, offset set $0E |
+| `3E:C56C` | `Spr_0F` | frame $0F: 4 tiles, offset set $0E (last byte shared with the next definition) |
+| `3E:C575` | `Spr_10` | frame $10: 3 tiles, offset set $06 |
+| `3E:C57D` | `Spr_11` | frame $11: 4 tiles, offset set $0C |
+| `3E:C587` | `Spr_12` | frame $12: 3 tiles, offset set $07 |
+| `3E:C58F` | `Spr_13` | frame $13: 4 tiles, offset set $0C |
+| `3E:C599` | `Spr_14` | frame $14: 3 tiles, offset set $0A |
+| `3E:C5A1` | `Spr_15` | frame $15: 4 tiles, offset set $0C |
+| `3E:C5AB` | `Spr_16` | frame $16: 3 tiles, offset set $09 |
+| `3E:C5B3` | `Spr_17` | frame $17: 4 tiles, offset set $0C |
+| `3E:C5BD` | `Spr_18` | frame $18..$20: 3 tiles, offset set $04 |
+| `3E:C5C5` | `Spr_21` | frame $21: 2 tiles, offset set $05 |
+| `3E:C5CB` | `Spr_22` | frame $22: 3 tiles, offset set $06 |
+| `3E:C5D3` | `Spr_23` | frame $23: 3 tiles, offset set $06 |
+| `3E:C5DB` | `Spr_24` | frame $24: 3 tiles, offset set $06 |
+| `3E:C5E3` | `Spr_25` | frame $25: 2 tiles, offset set $05 |
+| `3E:C5E9` | `Spr_26` | frame $26: 3 tiles, offset set $04 |
+| `3E:C5F1` | `Spr_27` | frame $27: 3 tiles, offset set $0A |
+| `3E:C5F9` | `Spr_28` | frame $28: 3 tiles, offset set $0A |
+| `3E:C601` | `Spr_29` | frame $29: 3 tiles, offset set $0A |
+| `3E:C609` | `Spr_2A` | frame $2A: 2 tiles, offset set $0B |
+| `3E:C60F` | `Spr_2B` | frame $2B: 3 tiles, offset set $0A |
+| `3E:C617` | `Spr_2C` | frame $2C: 3 tiles, offset set $0A |
+| `3E:C61F` | `Spr_2D` | frame $2D: 3 tiles, offset set $0A |
+| `3E:C627` | `Spr_2E` | frame $2E: 2 tiles, offset set $0B |
+| `3E:C62D` | `Spr_2F` | frame $2F: 3 tiles, offset set $0A |
+| `3E:C635` | `Spr_30` | frame $30: 3 tiles, offset set $09 |
+| `3E:C63D` | `Spr_31` | frame $31: 3 tiles, offset set $18 |
+| `3E:C645` | `Spr_32` | frame $32: 2 tiles, offset set $01 |
+| `3E:C64B` | `Spr_33` | frame $33: 3 tiles, offset set $18 |
+| `3E:C653` | `Spr_34` | frame $34: 3 tiles, offset set $09 |
+| `3E:C65B` | `Spr_35` | frame $35: 3 tiles, offset set $18 |
+| `3E:C663` | `Spr_36` | frame $36: 2 tiles, offset set $01 |
+| `3E:C669` | `Spr_37` | frame $37: 3 tiles, offset set $18 |
+| `3E:C671` | `Spr_38` | frame $38: 3 tiles, offset set $07 |
+| `3E:C679` | `Spr_39` | frame $39: 3 tiles, offset set $17 |
+| `3E:C681` | `Spr_3A` | frame $3A: 2 tiles, offset set $01 |
+| `3E:C687` | `Spr_3B` | frame $3B: 3 tiles, offset set $17 |
+| `3E:C68F` | `Spr_3C` | frame $3C: 3 tiles, offset set $07 |
+| `3E:C697` | `Spr_3D` | frame $3D: 3 tiles, offset set $17 |
+| `3E:C69F` | `Spr_3E` | frame $3E: 2 tiles, offset set $01 |
+| `3E:C6A5` | `Spr_3F` | frame $3F: 3 tiles, offset set $17 |
+| `3E:C6AD` | `Spr_40` | frame $40: 3 tiles, offset set $0A |
+| `3E:C6B5` | `Spr_41` | frame $41: 4 tiles, offset set $0C |
+| `3E:C6BF` | `Spr_42` | frame $42: 3 tiles, offset set $18 |
+| `3E:C6C7` | `Spr_43` | frame $43: 4 tiles, offset set $0C |
+| `3E:C6D1` | `Spr_44` | frame $44: 3 tiles, offset set $19 |
+| `3E:C6D9` | `Spr_45` | frame $45: 4 tiles, offset set $0C |
+| `3E:C6E3` | `Spr_46` | frame $46: 3 tiles, offset set $17 |
+| `3E:C6EB` | `Spr_47` | frame $47: 4 tiles, offset set $0C |
+| `3E:C6F5` | `Spr_48` | frame $48: 3 tiles, offset set $19 |
+| `3E:C6FD` | `Spr_49` | frame $49: 3 tiles, offset set $19 |
+| `3E:C705` | `Spr_4A` | frame $4A: 2 tiles, offset set $0B |
+| `3E:C70B` | `Spr_4B` | frame $4B: 3 tiles, offset set $19 |
+| `3E:C713` | `Spr_4C` | frame $4C: 3 tiles, offset set $19 |
+| `3E:C71B` | `Spr_4D` | frame $4D: 3 tiles, offset set $19 |
+| `3E:C723` | `Spr_4E` | frame $4E: 2 tiles, offset set $0B |
+| `3E:C729` | `Spr_4F` | frame $4F: 3 tiles, offset set $19 |
+| `3E:C731` | `Spr_50` | frame $50: 4 tiles, offset set $0C |
+| `3E:C73B` | `Spr_51` | frame $51: 4 tiles, offset set $0C |
+| `3E:C745` | `Spr_52` | frame $52: 4 tiles, offset set $0C |
+| `3E:C74F` | `Spr_53` | frame $53: 4 tiles, offset set $0C |
+| `3E:C759` | `Spr_54` | frame $54: 4 tiles, offset set $0C |
+| `3E:C763` | `Spr_55` | frame $55: 4 tiles, offset set $0C |
+| `3E:C76D` | `Spr_56` | frame $56: 4 tiles, offset set $0C |
+| `3E:C777` | `Spr_57` | frame $57: 4 tiles, offset set $0C |
+| `3E:C781` | `Spr_58` | frame $58: 5 tiles, offset set $03 |
+| `3E:C78D` | `Spr_59` | frame $59: 5 tiles, offset set $03 |
+| `3E:C799` | `Spr_5A` | frame $5A: 5 tiles, offset set $03 |
+| `3E:C7A5` | `Spr_5B` | frame $5B: 5 tiles, offset set $03 |
+| `3E:C7B1` | `Spr_5C` | frame $5C: 5 tiles, offset set $03 |
+| `3E:C7BD` | `Spr_5D` | frame $5D: 5 tiles, offset set $03 |
+| `3E:C7C9` | `Spr_5E` | frame $5E: 5 tiles, offset set $03 |
+| `3E:C7D5` | `Spr_5F` | frame $5F: 5 tiles, offset set $03 |
+| `3E:C7E1` | `Spr_60` | frame $60: 8 tiles, offset set $13 |
+| `3E:C7F3` | `Spr_61` | frame $61: 5 tiles, offset set $15 |
+| `3E:C7FF` | `Spr_62` | frame $62: 10 tiles, offset set $14 |
+| `3E:C815` | `Spr_63` | frame $63: 7 tiles, offset set $16 |
+| `3E:C825` | `Spr_64` | frame $64: 10 tiles, offset set $13 |
+| `3E:C83B` | `Spr_65` | frame $65: 7 tiles, offset set $15 |
+| `3E:C84B` | `Spr_66` | frame $66: 8 tiles, offset set $14 |
+| `3E:C85D` | `Spr_67` | frame $67: 5 tiles, offset set $16 |
+| `3E:C869` | `Spr_68` | frame $68..$70: 7 tiles, offset set $11 |
+| `3E:C879` | `Spr_71` | frame $71: 7 tiles, offset set $12 |
+| `3E:C889` | `Spr_72` | frame $72: 15 tiles, offset set $1F |
+| `3E:C8A9` | `Spr_73` | frame $73: 7 tiles, offset set $20 |
+| `3E:C8B9` | `Spr_74` | frame $74: 4 tiles, offset set $1A |
+| `3E:C8C3` | `Spr_75` | frame $75, $76, $77, $78, $79: 4 tiles, offset set $0C |
+| `3E:C8CD` | `Spr_7A` | frame $7A: 3 tiles, offset set $2B |
+| `3E:C8D5` | `Spr_7B` | frame $7B: 3 tiles, offset set $2B |
+| `3E:C8DD` | `Spr_7C` | frame $7C: 3 tiles, offset set $2B |
+| `3E:C8E5` | `Spr_7D` | frame $7D: 3 tiles, offset set $2B |
+| `3E:C8ED` | `Spr_7E` | frame $7E: 3 tiles, offset set $2B |
+| `3E:C8F5` | `Spr_7F` | frame $7F: 3 tiles, offset set $2B |
+| `3E:C8FD` | `Spr_80` | frame $80: 4 tiles, offset set $0C |
+| `3E:C907` | `Spr_81` | frame $81: 4 tiles, offset set $0C |
+| `3E:C911` | `Spr_82` | frame $82: 4 tiles, offset set $0C |
+| `3E:C91B` | `Spr_83` | frame $83: 4 tiles, offset set $0C |
+| `3E:C925` | `Spr_84` | frame $84: 4 tiles, offset set $27 |
+| `3E:C92F` | `Spr_85` | frame $85: 8 tiles, offset set $2A |
+| `3E:C941` | `Spr_86` | frame $86: 8 tiles, offset set $2A |
+| `3E:C953` | `Spr_87` | frame $87: 12 tiles, offset set $27 |
+| `3E:C96D` | `Spr_88` | frame $88: 4 tiles, offset set $27 |
+| `3E:C977` | `Spr_89` | frame $89: 8 tiles, offset set $2A |
+| `3E:C989` | `Spr_8A` | frame $8A: 12 tiles, offset set $27 |
+| `3E:C9A3` | `Spr_8B` | frame $8B: 12 tiles, offset set $27 |
+| `3E:C9BD` | `Spr_8C` | frame $8C: 6 tiles, offset set $29 |
+| `3E:C9CB` | `Spr_8D` | frame $8D: 2 tiles, offset set $28 |
+| `3E:C9D1` | `Spr_8E` | frame $8E: 1 tiles, offset set $00 |
+| `3E:C9D5` | `Spr_8F` | frame $8F: 1 tiles, offset set $00 |
+| `3E:C9D9` | `Spr_90` | frame $90: 4 tiles, offset set $0C |
+| `3E:C9E3` | `Spr_91` | frame $91: 4 tiles, offset set $0F |
+| `3E:C9ED` | `Spr_92` | frame $92: 4 tiles, offset set $0C |
+| `3E:C9F7` | `Spr_93` | frame $93: 9 tiles, offset set $10 |
+| `3E:CA0B` | `Spr_94` | frame $94: 9 tiles, offset set $10 |
+| `3E:CA1F` | `Spr_95` | frame $95: 9 tiles, offset set $10 |
+| `3E:CA33` | `Spr_96` | frame $96: 9 tiles, offset set $10 |
+| `3E:CA47` | `Spr_97` | frame $97: 4 tiles, offset set $0C |
+| `3E:CA51` | `Spr_98` | frame $98: 3 tiles, offset set $07 |
+| `3E:CA59` | `Spr_99` | frame $99: 2 tiles, offset set $08 |
+| `3E:CA5F` | `Spr_9A` | frame $9A: 3 tiles, offset set $09 |
+| `3E:CA67` | `Spr_9B` | frame $9B: 3 tiles, offset set $09 |
+| `3E:CA6F` | `Spr_9C` | frame $9C: 3 tiles, offset set $09 |
+| `3E:CA77` | `Spr_9D` | frame $9D: 2 tiles, offset set $08 |
+| `3E:CA7D` | `Spr_9E` | frame $9E: 3 tiles, offset set $07 |
+| `3E:CA85` | `Spr_9F` | frame $9F: 3 tiles, offset set $09 |
+| `3E:CA8D` | `Spr_A0` | frame $A0: 2 tiles, offset set $05 |
+| `3E:CA93` | `Spr_A1` | frame $A1: 5 tiles, offset set $03 |
+| `3E:CA9F` | `Spr_A2` | frame $A2: 5 tiles, offset set $1A |
+| `3E:CAAB` | `Spr_A3` | frame $A3: 3 tiles, offset set $22 |
+| `3E:CAB3` | `Spr_A4` | frame $A4: 5 tiles, offset set $1B |
+| `3E:CABF` | `Spr_A5` | frame $A5: 10 tiles, offset set $1C |
+| `3E:CAD5` | `Spr_A6` | frame $A6: 5 tiles, offset set $1D |
+| `3E:CAE1` | `Spr_A7` | frame $A7: 3 tiles, offset set $22 |
+| `3E:CAE9` | `Spr_A8` | frame $A8: 5 tiles, offset set $1E |
+| `3E:CAF5` | `Spr_A9` | frame $A9: 5 tiles, offset set $03 |
+| `3E:CB01` | `Spr_AA` | frame $AA: 4 tiles, offset set $2E, text "LAST" |
+| `3E:CB0B` | `Spr_AB` | frame $AB: 5 tiles, offset set $2E, text "STAGE" |
+| `3E:CB17` | `Spr_AC` | frame $AC: 5 tiles, offset set $2E, text "READY" |
+| `3E:CB23` | `Spr_AD` | frame $AD: 8 tiles, offset set $2E, text "PLAYER 1" |
+| `3E:CB35` | `Spr_AE` | frame $AE: 3 tiles, offset set $2E |
+| `3E:CB3D` | `Spr_AF` | frame $AF: 8 tiles, offset set $2E, text "PLAYER 2" |
+| `3E:CB4F` | `Spr_B0` | frame $B0: 2 tiles, offset set $2D |
+| `3E:CB55` | `Spr_B1` | frame $B1: 3 tiles, offset set $2D |
+| `3E:CB5D` | `Spr_B2` | frame $B2: 3 tiles, offset set $2D |
+| `3E:CB65` | `Spr_B3` | frame $B3: 3 tiles, offset set $2D |
+| `3E:CB6D` | `Spr_B4` | frame $B4: 3 tiles, offset set $2D |
+| `3E:CB75` | `Spr_B5` | frame $B5: 3 tiles, offset set $2D |
+| `3E:CB7D` | `Spr_B6` | frame $B6: 3 tiles, offset set $2D |
+| `3E:CB85` | `Spr_B7` | frame $B7: 3 tiles, offset set $2D |
+| `3E:CB8D` | `Spr_B8` | frame $B8: 3 tiles, offset set $2D |
+| `3E:CB95` | `Spr_B9` | frame $B9: 3 tiles, offset set $2D |
+| `3E:CB9D` | `Spr_BA` | frame $BA: 3 tiles, offset set $2D |
+| `3E:CBA5` | `Spr_BB` | frame $BB: 3 tiles, offset set $2D |
+| `3E:CBAD` | `Spr_BC` | frame $BC: 3 tiles, offset set $2D |
+| `3E:CBB5` | `Spr_BD` | frame $BD: 3 tiles, offset set $2D |
+| `3E:CBBD` | `Spr_BE` | frame $BE: 3 tiles, offset set $2D |
+| `3E:CBC5` | `Spr_BF` | frame $BF: 3 tiles, offset set $2D |
+| `3E:CBCD` | `Spr_C0` | frame $C0: 3 tiles, offset set $2D |
+| `3E:CBD5` | `Spr_C1` | frame $C1: 3 tiles, offset set $2D |
+| `3E:CBDD` | `Spr_C2` | frame $C2: 3 tiles, offset set $2D |
+| `3E:CBE5` | `Spr_C3` | frame $C3: 3 tiles, offset set $2D |
+| `3E:CBED` | `Spr_C4` | frame $C4: 3 tiles, offset set $2D |
+| `3E:CBF5` | `Spr_C5` | frame $C5: 3 tiles, offset set $2D |
+| `3E:CBFD` | `Spr_C6` | frame $C6: 3 tiles, offset set $2D |
+| `3E:CC05` | `SprOffsetTable` | Per offset set: list of (X, Y) signed tile offsets, one pair per tile of a metasprite. |
+| `3E:CE07` | `SprPaletteTable` | Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile. |
+| `3E:CE51` | `SprPalette4` | First tile palette 1, the others palette 2. |
+| `3E:CE61` | `PlayerTask` | Task $08: the player's plane (object 0) and the side fighters (1, 2). Puts the plane on the carrier (world X $0102, Y page 1 line $50) and, on a fresh start (StageState = 0), plays the take-off: frames $A0..$A8 while moving up with PlayerTakeoffStep, sounds $0A/$15, then the stage music ($0E/$16). After a death (StageState != 0) it starts in the air.  Then runs PlayerTask_Loop forever. |
+| `3E:CF5C` | `PlayerTask_InitFlight` | Flying position (world X $0102, Y page 1 line $30), speed $14, frame 0; clears the take-off (bit 6) and hit (bit 0) flags. |
+| `3E:CF91` | `PlayerTakeoffStep` | Move object X by speed 8 in its direction, update the screen position, yield, then return ++ObjTimer[0] in A. |
+| `3E:CFA3` | `PlayerTask_Loop` | Once per pass, for X = 0..2 (objects in use only): exploding -> explosion animation; hit and not landing -> PlayerHit; player (X = 0) -> joypad control; side fighters -> leaving / entering / follow the player. |
+| `3E:D002` | `SideFighter_UpdatePos` | Tracing anchor: the sta at $CFFF is shown as bytes because the CDL marks its operand as read.  Side fighter: copy the player's Y, update screen position and visibility. |
+| `3E:D00B` | `PlayerControl` | A ($80) newly pressed: PlayerLoopTheLoop.  B ($40) held: PlayerCheckFire. D-pad: PlayerMoveJoypad.  Input comes from ControlInput. |
+| `3E:D052` | `SideFighterFollow` | If side fighter X is visible, put it $15 pixels left (X = 1) or right (X = 2) of the player. |
+| `3E:D0A1` | `PlayerCheckFire` | B button: fire at once when newly pressed, then every 10 passes while held (AutoFireTimer).  Uses bit 4 of PlayerButtonLatch as the held flag. |
+| `3E:D0D5` | `PlayerLoopUpdate` | During a loop: keep the side fighters beside the player, then joypad movement for the player. |
+| `3E:D0FA` | `PlayerLoopTheLoop` | Loop-the-loop (A button) if Loops > 0: decrements Loops, sets the player's bit 4 (not hit-tested while set), sound $15, frames $A1..$A7 moving up then down, then frame 0 again.  Returns when the loop is over. |
+| `3E:D1B0` | `PlayerFireShot` | Start one player shot in the first free object of $0B..$0D: position from PlayerShotSetPos, frame 8 (9 with the power shot, player bit 1; wide shots $0A..$0F while side fighters are in use, never seen), palette 1, sound $14. |
+| `3E:D269` | `PlayerMoveJoypad` | Turn the D-pad bits of ControlInput into a direction (PlayerSetDirection) and move object X with PlayerMoveStep, keeping the plane inside screen X $1C..$E4 and Y $30..$C0 (no move while looping / out of bounds). |
+| `3E:D380` | `PlayerMoveStep` | Move object X by ObjSpeed in ObjDir and update its screen position. |
+| `3E:D38A` | `PlayerSetDirection` | ObjDir[X] = A; the old direction goes to PlayerPrevDir when it changes. |
+| `3E:D39C` | `PlayerHit` | Object X was hit: set the exploding flag, sound $12. |
+| `3E:D3B3` | `PlayerExplode` | Explosion animation: frames $90..$97 for the player ($80..$83 for a side fighter).  When the player's animation ends: blank frame, sleep $5A frames, PlayerDead = $FF, clear objects 0..2 and end the task. |
+| `3E:D40E` | `SideFighterLeave` | Side fighter with bit 4: flies down off the screen (never seen). |
+| `3E:D435` | `PlayerLand` | Stage clear (StageState = $FF): fly the plane back to the carrier at world X $0102, Y page 0 line $D0 and wait until StageState changes; then the take-off is played again from PlayerTask.  Never seen in recorded play. |
+| `3E:D48F` | `SideFighterEnter` | Side fighter with bit 1 (new or kept from the last stage): wait until it is on screen, then (bit 2) fly towards its place beside the player. |
+| `3E:D505` | `SideFighterTargetLeft` | Target = player X - $15 into $0396/$0397. |
+| `3E:D526` | `SideFighterTargetRight` | Target = player X + $15 into $0396/$0397. |
+| `3E:D545` | `SideFighterAtTarget` | Carry set when side fighter X is within the box around its target (3D:A856). |
+| `3E:D560` | `PlayerShotSetPos` | Object Y = the player's world position, 32 lines higher (wrapping the 240-line Y page). |
+| `3E:D592` | `IsStageClear` | Z set when StageState = $FF. |
+| `3E:D598` | `RunStage` | Play one life (called by the game task 3D:B62B; returns when the player has died).  Clears all objects, starts the stage graphics (3C:8000, 3D:A594), resumes from CheckpointPos after a death, starts PlayerTask, computes StagesCleared / StagesLeftTens/Ones, puts the side fighters back (entering) if any, sets Loops = 3, starts the shot tasks $1A/$1C, then shows the READY screen: tasks $0A..$12 display the words "LAST", "STAGE", "READY", "PLAYER 1" or "PLAYER 2" and the lives icon (frames $AA..$AF) with the stage and lives digits (sprites at $0230) for 60 passes while scrolling.  Then StageLoop. |
+| `3E:D5E7` | `RunStage_Start` | Entry for the next stage after StageClear. |
+| `3E:D73D` | `RunStage_EndReady` | Remove the READY words, point StageScriptPtr at the stage's spawn script (StageScriptTable[ScrollScreen >> 3]) and skip the entries already behind the current screen. |
+| `3E:D7A9` | `StageLoop` | Main stage loop, once per scheduler pass: 1. Spawn script: while the next entry's screen (bits 0-2 of byte 0) and line    (byte 1) have been reached by ScrollScreen/ScrollYPixel, queue formation    byte 2 (FormationTable) in a free SpawnQueue entry.  Formations listed in    BigFormationIds first empty the queue.  Values < $10 also select the    StageTimer reload. 2. SpawnQueue: each entry counts down; on 0 it starts up to 'count' enemies    of its type in free objects $0E..$15 (one enemy task each). 3. StageTimer, pending power-up, bonus item after 200/150 kills, demo input,    stage end, pause (disabled), music after a respawn, boss. 4. Scroll one step (3C:804C) and yield. |
+| `3E:D939` | `StageLoop_Timer` | Count StageTimer down; at 0 set StageTimerDone and reload it from StageTimerTable[StageTimerSel].  StageTimerDone is never read. |
+| `3E:D969` | `StageLoop_PowerUp` | Apply PowerUpPending (set when a POW is collected): 0 power shot (player bit 1), 1 destroy every enemy on screen, 2 side fighters, 3 one more loop (AddLoop), other 3D:AB64.  Then PowerUpPending = $FF.  Never seen in recorded play. |
+| `3E:D9F8` | `StageLoop_BonusItem` | Start the bonus-item task $1E after 200 kills (KillsSinceItem), then every 150 kills. |
+| `3E:DA25` | `StageLoop_Demo` | Demo mode ($0384): replay (duration, buttons) pairs into ControlInput.  The replay reads from StageScriptTable+1 (an address that looks wrong for demo data); the recorder that wrote such data follows as unreachable code. |
+| `3E:DA49` | `DemoRecord` | Unreachable code (after a jmp): records JoyHeld changes as (duration, buttons) pairs at $6FFE/$7000+DemoInputIndex.  A leftover debug recorder. |
+| `3E:DA69` | `StageLoop_Main` | Read the controls, PlayerDead -> PlayerLost, end of the stage scroll (ScrollScreen screen 0): clear enemy shots and enemies, side fighters leave, then StageClear. |
+| `3E:DAB4` | `StageLoop_CheckPause` | Pause is disabled: JoyHeld is loaded and then replaced by lda #$00, so the Start test below never succeeds and StageLoop_Pause is dead code. |
+| `3E:DAC4` | `StageLoop_Pause` | Dead code (see StageLoop_CheckPause): shows "PAUSE" (PauseSprites), suspends tasks 6..$1E, plays sound 3 then waits for Start to be pressed and released, and resumes the tasks. |
+| `3E:DB3E` | `StageLoop_Music` | After a respawn, start the stage music ($0E, $16) once the respawn jingle (sound 6) has finished (BgmResumed). |
+| `3E:DB5C` | `StageLoop_Boss` | Boss sequence (BossState): at the ScrollScreen values in BossStagePositions all enemies are destroyed (1), then the boss (type $FF) is started in object $0E (2) and the screen scrolls back and forth (BossScrollPhase) until the boss task sets BossState = $FF.  Never seen in recorded play. |
+| `3E:DC51` | `BossStagePositions` | ScrollScreen values that trigger a boss (stage index $19, $11, $09, $01, screen 2). |
+| `3E:DC55` | `SideFightersLeave` | Set bit 4 (leaving) on the side fighters in use and clear the player's bit 2. |
+| `3E:DC7B` | `ReadControlInput` | ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playing ($0386). |
+| `3E:DC96` | `StageClear` | End of a stage (never reached in recorded play).  StageState = $FF (enemies explode, PlayerTask lands the plane), wait for the landing (frame $A0) or a death, then the results screen: hit rate (3D:A704) as ResultPercent with the percentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop left (3D:A66C), words "%", "BONUS", "PTS"... (frames 2..6 in enemy objects), ScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or, after the last one, "CONGRATULATION" (TextCongratulation) and PlayerLost. Note: the first instruction (lda #$FF) is shown as bytes because the code/ data log marks $DC96 as read (dummy read of the RTS just before it), which stops the tracer; StageClear_Body is only a tracing anchor. |
+| `3E:DD51` | `HitRateBonusLow` | Bonus digits (thousands, hundreds, tens, ones of the score, then 4 digits shown) for hit rate tens digit 5..9 when the ones digit is < 5. |
+| `3E:DDB7` | `HitRateBonusHigh` | Same, when the hit rate ones digit is >= 5. |
+| `3E:DF06` | `StageClear_ResultsDone` | Tracing anchor (the lda #$00 before it has its operand marked as read in the CDL).  Results screen over: ScreenMode = 0, clear the stage enemy counters, wait for the music, next stage or the ending. |
+| `3E:DF97` | `TextCongratulation` | "CONGRATULATION" (font: 0-9 = $00-$09, A-Z = $0A-$23, $FF = space). |
+| `3E:DFA5` | `ResultPercentSprites` | Results screen sprite templates (Y, tile, attr, X): 3 hit-rate digits. |
+| `3E:DFB1` | `ResultBonusSprites` | 6 digits of the hit-rate bonus (last two fixed 0). |
+| `3E:DFC9` | `ResultLoopSprites` | 4 digits of the loops bonus. |
+| `3E:DFD9` | `PlayerLost` | End of a life (also after the results screen).  Increments StageState, stops the sounds (3C:9FDB), rounds the stage position back to the last checkpoint screen into ScrollScreen and CheckpointPos, ScrollYPixel = 0, clears the objects and returns from RunStage.  The code continues in bank $3F (an instruction straddles $DFFF/$E000). |
 
 ## Bank $3F
 
 | Address | Name | Description |
 |---|---|---|
+| `3F:E022` | `AddLoop` | POW effect 3: Loops + 1; at 10 Loops wraps to 0 and StageState is incremented (looks like a bug or a tens digit that is never shown).  Only reached from StageLoop_PowerUp.  The first instruction is shown as bytes (CDL dummy read after an RTS); AddLoop_Body is a tracing anchor. |
+| `3F:E039` | `ClearObjectFlags` | ObjFlags = 0 for all 25 objects. |
+| `3F:E044` | `PauseSprites` | "PAUSE" sprite template (Y, tile, attr, X), used by the dead pause code. |
+| `3F:E058` | `StageDigitSprites` | READY screen: 2 digits of StagesLeftTens/Ones ("LAST nn STAGE"). |
+| `3F:E060` | `LivesDigitSprites` | READY screen: 2 digits of LivesTens/LivesOnes. |
+| `3F:E068` | `StageScriptTable` | Enemy spawn script per stage index (ScrollScreen >> 3).  The index counts down: $1F is the first stage, 0 the 32nd ("LAST n STAGE" shows index+1). Several stages share a script.  Each script is a list of 3-byte entries (screen 7..0, line, formation number), in scroll order, ended by 0,0,0. |
+| `3F:E0A8` | `StageScript_1F` | stage index $1F (stage 1) |
+| `3F:E0DE` | `StageScript_1E` | stage index $1E (stage 2) |
+| `3F:E114` | `StageScript_1D` | stage index $1D (stage 3) |
+| `3F:E165` | `StageScript_00` | stage index $00, $1C (stage 32, 4) |
+| `3F:E18C` | `StageScript_0F` | stage index $0F, $1B (stage 17, 5) |
+| `3F:E1E3` | `StageScript_1A` | stage index $1A (stage 6) |
+| `3F:E24F` | `StageScript_19` | stage index $19 (stage 7) |
+| `3F:E2B5` | `StageScript_18` | stage index $18 (stage 8) |
+| `3F:E2FD` | `StageScript_07` | stage index $07, $17 (stage 25, 9) |
+| `3F:E342` | `StageScript_15` | stage index $15 (stage 11) |
+| `3F:E3A8` | `StageScript_14` | stage index $14 (stage 12) |
+| `3F:E3F3` | `StageScript_13` | stage index $13 (stage 13) |
+| `3F:E450` | `StageScript_12` | stage index $12 (stage 14) |
+| `3F:E48C` | `StageScript_10` | stage index $10 (stage 16) |
+| `3F:E4C8` | `StageScript_0E` | stage index $0E (stage 18) |
+| `3F:E522` | `StageScript_0D` | stage index $0D (stage 19) |
+| `3F:E594` | `StageScript_0C` | stage index $0C (stage 20) |
+| `3F:E5DC` | `StageScript_0B` | stage index $0B (stage 21) |
+| `3F:E636` | `StageScript_09` | stage index $09, $11 (stage 23, 15) |
+| `3F:E6A8` | `StageScript_08` | stage index $08 (stage 24) |
+| `3F:E6F6` | `StageScript_06` | stage index $06, $0A, $16 (stage 26, 22, 10) |
+| `3F:E753` | `StageScript_05` | stage index $05 (stage 27) |
+| `3F:E7C5` | `StageScript_04` | stage index $04 (stage 28) |
+| `3F:E810` | `StageScript_03` | stage index $03 (stage 29) |
+| `3F:E85B` | `StageScript_02` | stage index $02 (stage 30) |
+| `3F:E8A0` | `StageScript_01` | stage index $01 (stage 31) |
+| `3F:E912` | `FormationTable` | Per formation number ($00..$30): enemy type (ObjType), interval between waves (passes), enemies per wave, total enemies. |
+| `3F:E9D6` | `StageTimerTable` | StageTimer reload values (words, read with a stride of 4 bytes). |
+| `3F:E9EE` | `BigFormationIds` | Formations that flush the spawn queue when they appear (only the first 6 entries; the rest is $FF padding). |
+| `3F:EA05` | `EnemyTask0` | Tasks $0A..$18 (EnemyTask0..7) drive objects $0E..$15.  On the READY screen (ScreenMode $FF) and the results screen ($80) they just show a word (frame set by the caller) at a fixed place.  Otherwise EnemyTaskMain runs; EnemyTask0 (object $0E) also runs the boss when BossState = 2, and the others explode at once when BossState = $FF. |
+| `3F:EB50` | `EnemyTask_ShowWord` | Palette 2, visible + in use, then idle until killed. |
+| `3F:EB60` | `BossTask` | Boss AI (type $FF, object $0E; never seen in recorded play): waits until visible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns six planes (type $A9 flags, positions BossDebrisX) while exploding, then awards points index $13 and ends. |
+| `3F:EC23` | `BossDebrisX` | World X (hi, lo) of the planes released by the destroyed boss. |
+| `3F:EC2F` | `EnemyCancel` | Explode at once (frames $80..$83, sound $13) and end, without points. |
+| `3F:EC58` | `EnemyTaskMain` | Count the enemy (EnemiesSpawned, EnemiesSpawnedTotal), mark the object in use + visible and jump through EnemyTypeHandlers[ObjType]. |
+| `3F:EC85` | `EnemyType00` | Types 0 and 2: small plane on a curve (EnemyMoveCurve), speed $11. |
+| `3F:ECD0` | `EnemyType03` | Swoops at the player (EnemyMoveSwoop). |
+| `3F:ECF9` | `EnemyType05` | Types 5 and 6: waits beside the player, then dives (EnemyMoveDive). |
+| `3F:ED2E` | `EnemyType08_Body` | Tracing anchor (CDL read flags on the operand of the sta before it). |
+| `3F:ED42` | `EnemyType09` | Types $09..$16: formation member (bit 4, counted in FormationLeft) on a waypoint path (EnemyMovePath). |
+| `3F:ED67` | `EnemyType17` | Types $17..$21: path follower that does not shoot (bit 1). |
+| `3F:EDD3` | `EnemyType29` | Types $29..$30: big plane (EnemyMoveBigPlane). |
+| `3F:EDEB` | `EnemyTypeHandlers` | Per enemy type ObjType $00..$30: set speed/palette, then the movement routine.  Types $0B..$16 and $21 only jump to the type $09 / $17 code. |
+| `3F:EE4D` | `EnemyMoveSwoop` | Start at one of 8 places (SwoopStartPos[SpawnVariant & 7]), aim at the player and fly straight, firing (EnemyAimedFire), until near the player or below him; then a turn-around animation and fly back the mirrored way (SwoopReverseDir). |
+| `3F:EEC7` | `EnemyFlyTurnAtTop` | Types 4 and 8, after EnemyMoveSwoop: fly on (firing) until near the top of the screen (Y < $30), then turn around again (SwoopReverseDir) and return. Leaves through EnemyRemove when it goes off screen. |
+| `3F:EF27` | `SwoopStartPos` | World X hi, X lo, Y hi, Y lo. |
+| `3F:EF43` | `SwoopReverseDir` | New direction per old direction (0..$0F) after the turn-around. |
+| `3F:EF53` | `EnemyFlyOn` | Keep flying in the current direction (moving, firing, checking hits) until off screen, then return. |
+| `3F:EF6F` | `EnemyMoveCurve` | Start at CurveStartPos[SpawnVariant & $0F], then EnemyCurve. |
+| `3F:EF95` | `EnemyCurve` | Pick a curve (CurveParams by the player's quadrant and SpawnVariant), fly to its start point, then circle (3D:AD46) turning one direction step at a time until the curve is done, then fly straight on.  ObjVar = curve index, ObjTurn = turn counter/direction, ObjCurveParam = radius offset. |
+| `3F:F145` | `EnemyMoveCurve4` | Types 1 and 7: start at CurveStartPos[SpawnVariant & 3], curve set $0C or $2C by side, then continue in EnemyCurve. |
+| `3F:F17F` | `EnemySetFrameDir` | ObjFrame = $10 (type 7: $40, type 1: $50) + ObjDir/2, unless the object is visible and its direction is odd. |
+| `3F:F1E5` | `CurveStartPos` | World X hi, X lo, Y hi, Y lo. |
+| `3F:F225` | `EnemyMoveWait` | Start at DiveStartPos[SpawnVariant & 7] flying down, and fly on until the player is within $40 lines below and $50 pixels sideways. |
+| `3F:F2B3` | `EnemyMoveDive` | Turn towards the player's side (direction 6 or $0A), speed +2, and fly on with the banking animation (EnemyDiveAnim) until off screen. |
+| `3F:F349` | `DiveStartPos` | World X hi, X lo, Y hi, Y lo. |
+| `3F:F369` | `EnemyMovePath` | Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints (4 bytes each, $FF = end).  ObjTargetX/Y = current waypoint, ObjPathIndex = offset in the path; the direction turns one step per pass towards the waypoint (a reversal plays a loop animation). |
+| `3F:F4CA` | `EnemyGetPath` | ClearPtr = EnemyPathTable[ObjType - $0A], Y = ObjPathIndex. |
+| `3F:F4E1` | `EnemyMoveBigPlane` | Big plane: enters from the side away from the player (world X $00C0 or $0140), then EnemyMovePath. |
+| `3F:F56E` | `EnemySetFramePath` | ObjFrame from type and direction (base $10, $60 for types $20/$21, $72 for big planes), then yield. |
+| `3F:F5BC` | `EnemySetDir` | ObjDir[X] = A. |
+| `3F:F5C6` | `EnemyUpdate` | Per-pass update of enemy X: if StageState = $FF it is destroyed (EnemyDestroyed).  Moves it by ObjSpeed in ObjDir, updates its screen position and visibility (3D:B1D1); once it is gone (not in use) and its type is not $FF, frees the object and ends the task. Out: A = ObjFlags & $80 (Z set = not visible). |
+| `3F:F5F5` | `EnemyHitPlayer` | Test enemy X against the player and the side fighters (3D:A8B7), skipping those looping or exploding.  On contact: sets the hit bit of that plane and bit 6 of the enemy, carry set. |
+| `3F:F635` | `EnemyDestroyed` | Enemy X shot down (never returns: ends the task).  Counts the kill (KillsSinceItem, EnemiesKilled, EnemiesKilledTotal, the 5 decimal ShotDownDigits), sets the exploding flag, explosion animation by size (small < $20, medium < $30, big), then points: formation member +10 and, for the last of the formation, its POW item; other small planes +5 (in score units; probably 100 and 50 points, see PointsTable); medium/big EnemyAwardPoints. |
+| `3F:F6D4` | `FormationBonus` | Last formation member: points index 0, then the plane becomes a POW item (FormationItemFrames by type) that waits to be touched by the player or a side fighter: sound $0F, PowerUpPending = frame - $7A, points index 1. Never seen in recorded play.  The lda at $F6F5 is shown as bytes because the CDL marks its operand as read; FormationBonus_Item is a tracing anchor. |
+| `3F:F743` | `EnemyRemove` | Free object X (ClearObject) and end the task. |
+| `3F:F7DA` | `EnemyAwardPoints` | Show the score pop-up frame $B0+A (palette 3) and add PointsTable[A] to the score (3D:AA70).  An enemy that crashed into the player (bit 6) gives index 9 (big planes $12) instead.  Then sleeps $28 frames. |
+| `3F:F82B` | `EnemyAimedFire` | Maybe fire one bullet at the player from enemy X.  Not in stages where (StagesCleared & 3) = 3 and not for enemies with bit 1.  Rate: AimedFireTimer must exceed ScrollScreen/4 (more shots later in each stage group).  Two window tests against the player's position (3D:A856), then the aim direction must be between 6 and $0A (downwards) and near the enemy's heading.  The bullet takes the first free object 3..$0A (speed $14, palette 1). |
+| `3F:F8F9` | `EnemySpreadFire` | Spread fire for big planes and the boss: loads a pattern from SpreadPatternTable into SpreadFire (count, delay, direction offsets relative to the aim at the player) and fires one bullet per direction when the delay runs out (SpreadFireActive). |
+| `3F:FA4C` | `CurveParams` | Curve definitions for EnemyCurve: start point and centre, 4 bytes each (X hi, X lo, Y hi, Y lo) indexed by ObjVar. |
+| `3F:FA7C` | `FormationItemFrames` | POW item frame and palette left by a destroyed formation (by enemy type group).  PowerUpPending = frame - $7A. |
+| `3F:FA88` | `PointsTable` | Points per award index: 4 score digits (passed in $89, $88, $8B, $8A to 3D:AA70).  Index n < $12 adds (n+1)*5 to the second-lowest digit, $12 / $13 add 1 / 2 to the highest.  The pop-up frames ($B0+n) show 500, 1000 ... 9000, 10000, 20000, so the lowest score digit counts tens (the display adds a 0). |
+| `3F:FADE` | `SpreadPattern3` | Count, delay, direction offsets. |
+| `3F:FAF3` | `EnemyPathTable` | Waypoint path per enemy type $0A..$31 (index ObjType - $0A).  The last entry ($FFFA, type $31) points at the vectors: no such type exists. |
+| `3F:FB43` | `EnemyPath_0A` | path for type $0A: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FBD8` | `EnemyPath_0B` | path for type $0B: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FBF9` | `EnemyPath_0C` | path for type $0C: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC0A` | `EnemyPath_0D` | path for type $0D: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC1B` | `EnemyPath_0E` | path for type $0E: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC2C` | `EnemyPath_0F` | path for type $0F: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC3D` | `EnemyPath_10` | path for type $10: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC4E` | `EnemyPath_11` | path for type $11: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC5F` | `EnemyPath_12` | path for type $12: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FC80` | `EnemyPath_13` | path for type $13: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FCA1` | `EnemyPath_14` | path for type $14: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FCB2` | `EnemyPath_15` | path for type $15: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FCD3` | `EnemyPath_16` | path for type $16: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FCF4` | `EnemyPath_17` | path for type $17..$20: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD21` | `EnemyPath_21` | path for type $21: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD4A` | `EnemyPath_22` | path for type $22: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD52` | `EnemyPath_23` | path for type $23: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD5A` | `EnemyPath_24` | path for type $24: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD62` | `EnemyPath_25` | path for type $25: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD6A` | `EnemyPath_26` | path for type $26: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD72` | `EnemyPath_27` | path for type $27: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD7A` | `EnemyPath_28` | path for type $28: start X hi/lo, Y hi/lo, then waypoints, $FF end |
+| `3F:FD82` | `EnemyPath_29` | path for type $29..$30: start X hi/lo, Y hi/lo, then waypoints, $FF end |
 | `3F:FDA3` | `Reset` | RESET vector.  Disables Cube Tech opcode scrambling first ($4169 = 1), then sets up the VT369 and jumps into the game. |
 | `3F:FE1F` | `NMI_Alt` | NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics bank via DMA, then continues with the normal NMI. |
+| `3F:FE2A` | `EnterAltGraphics` | Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E00 (UploadAltGraphics) and switch the NMI to NMI_Alt (NmiMode = 1). |
 | `3F:FE48` | `RestoreCodeBanks` | Page the program banks back in: $8000 = $3C, $A000 = $3D. |
+| `3F:FE53` | `UploadGameGraphics` | NmiMode = 0, DMA sets 0 and 2 to PPU $3C00/$3E00, then the VT369 sprite / background bank registers $2012-$2017 from DmaChrBank / DmaChrBankSpr. |
 | `3F:FE92` | `DMA_UploadBank` | Copy graphics from ROM to the PPU with the VT369 fast DMA. In:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte. Pages the source bank pair into $8000/$A000, points $2006 at Y00, sets $4034 = 1 (DMA target $2007) and fires $4014 twice. |
+| `3F:FEC3` | `HideAllSprites` | Y = $F0 for all 64 sprites of the $0200 buffer. |
+| `3F:FED1` | `CopyOamToDmaPage` | Called by the NMI: copy the sprite buffer $0200 to the DMA page $0A00, converting the attribute byte to the VT369 format: H flip (bit 6) moves to bit 2, V flip (bit 7) and priority (bit 5) stay, the palette bits are dropped. |
+| `3F:FF0F` | `DmaSrcAddr` | Per DMA set (X = 0, 2, 4, 6): source address word. |
+| `3F:FF17` | `DmaSrcBank` | Per DMA set: ROM bank paged at $8000 (+1 at $A000). |
+| `3F:FF27` | `ClearRam3000` | Zero $3000-$33FF (called when Start is pressed on the title screen). What the VT369 maps there is not established. |
+| `3F:FF74` | `PlaySoundSample` | Sound ids that use ADPCM samples: A = $06, $0C..$14, $18, $1A, $1E, $22..$2C plays sample 0..$0E through the bank $3B player (3B:6000/600D/601A/6027 = channel 0..3).  Other ids return at once.  Called by the sound code (3D:A154). |
+| `3F:FFDB` | `Padding_FFDB` | A stray rts ($60, never reached) and zero fill up to the vectors. |
 | `3F:FFFA` | `Vectors` | CPU vectors |

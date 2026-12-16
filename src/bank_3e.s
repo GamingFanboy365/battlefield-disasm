@@ -86,6 +86,8 @@ TaskSleep:                         ; 3E:C048
     sta TaskTimer+1,x
     jmp Scheduler
 
+
+; Unreachable: jsr TaskYield after the jmp (leftover).
     .byte $20,$6C,$C0
 
 ; Give up the CPU until the next scheduler pass.  Saves X/Y and the stack
@@ -128,7 +130,10 @@ loc_C092:                          ; 3E:C092
     jmp PullRegsReturn              ; [static]
 
 
-sub_C09B:                          ; 3E:C09B
+; Set bit 0 of task A's status if the task is running, so the scheduler
+; (which only runs status == $80) skips it until TaskResume.  Preserves A, X,
+; Y and P.  Only used by the disabled pause code (StageLoop_Pause).
+TaskSuspend:                       ; 3E:C09B
     php                             ; [static]
     pha                             ; [static]
     sta TaskArg                     ; [static]
@@ -204,22 +209,25 @@ Scheduler_SwitchTo:                ; 3E:C0EC
     rts
 
 
-sub_C0FD:                          ; 3E:C0FD
+; Stop tasks $0A..$1E (enemies, player shots, enemy shots, bonus item) and
+; clear every field of objects 3..$18 with ClearObject.  Preserves X.
+; Uses TmpSlot as the loop counter.
+KillObjectTasks:                   ; 3E:C0FD
     txa
     pha
     lda #$0A
-    sta $071D
+    sta TmpSlot
 loc_C104:                          ; 3E:C104
-    lda $071D
+    lda TmpSlot
     jsr TaskKill
-    inc $071D
-    inc $071D
-    lda $071D
+    inc TmpSlot
+    inc TmpSlot
+    lda TmpSlot
     cmp #$20
     bne loc_C104
     ldx #$03
 loc_C119:                          ; 3E:C119
-    jsr sub_C124
+    jsr ClearObject
     inx
     cpx #$19
     bne loc_C119
@@ -228,34 +236,50 @@ loc_C119:                          ; 3E:C119
     rts
 
 
-sub_C124:                          ; 3E:C124
+; Zero the fields of object X (flags, frame, direction, speed, position,
+; target, timer).  Out: A = 0.
+ClearObject:                       ; 3E:C124
     lda #$00
-    sta $048E,x
-    sta $04D9,x
-    sta $050B,x
-    sta $05BA,x
-    sta $04C0,x
-    sta $04A7,x
-    sta $056F,x
-    sta $0588,x
-    sta $05A1,x
-    sta $0524,x
-    sta $053D,x
-    sta $0556,x
-    sta $05EC,x
-    sta $0605,x
-    sta $061E,x
-    sta $0637,x
-    sta $0650,x
-    sta $069B,x
+    sta ObjFlags,x
+    sta ObjFrame,x
+    sta ObjDir,x
+    sta ObjSpeed,x
+    sta ObjScreenX,x
+    sta ObjScreenY,x
+    sta ObjXHi,x
+    sta ObjXLo,x
+    sta ObjXFrac,x
+    sta ObjYHi,x
+    sta ObjYLo,x
+    sta ObjYFrac,x
+    sta ObjVar,x
+    sta ObjTargetXHi,x
+    sta ObjTargetXLo,x
+    sta ObjTargetYHi,x
+    sta ObjTargetYLo,x
+    sta ObjTimer,x
     rts
 
-dat_C15D:                          ; 3E:C15D
-    .byte $18,$01,$01,$28,$18,$1E,$01,$30,$18,$19,$01,$38
-dat_C169:                          ; 3E:C169
-    .byte $18,$02,$01,$C0,$18,$1E,$01,$C8,$18,$19,$01,$D0
-dat_C175:                          ; 3E:C175
-    .byte $D0,$27,$01,$D0,$D0,$1A,$01,$D8,$D0,$FF,$03,$E0
+
+; Sprite template "1UP" (Y, tile, attr, X x3), copied to $0200 by the NMI
+; (3D:BF5A) to blink the HUD label of player 1.
+HudSprites1UP:                     ; 3E:C15D
+    .byte $18,$01,$01,$28
+    .byte $18,$1E,$01,$30
+    .byte $18,$19,$01,$38
+
+; Sprite template "2UP" (player 2 active).
+HudSprites2UP:                     ; 3E:C169
+    .byte $18,$02,$01,$C0
+    .byte $18,$1E,$01,$C8
+    .byte $18,$19,$01,$D0
+
+; Sprite template for the loops-left counter at the bottom right; the NMI
+; puts Loops into the tile of the third sprite.
+HudSpritesLoops:                   ; 3E:C175
+    .byte $D0,$27,$01,$D0
+    .byte $D0,$1A,$01,$D8
+    .byte $D0,$FF,$03,$E0
 
 ; Per task slot (indexed by slot number): low byte of the top of the task's
 ; stack area in page 1.
@@ -282,37 +306,44 @@ TaskEntry:                         ; 3E:C1A1
     .word $0000
     .word sub_B4B5-1
     .word sub_B62B-1
-    .word sub_C1C1-1
-    .word sub_CE61-1
-    .word sub_EA05-1
-    .word sub_EA3E-1
-    .word sub_EA72-1
-    .word sub_EAA6-1
-    .word sub_EAEA-1
-    .word sub_EB23-1
-    .word sub_EB32-1
-    .word sub_EB41-1
+    .word SpriteTask-1
+    .word PlayerTask-1
+    .word EnemyTask0-1
+    .word EnemyTask1-1
+    .word EnemyTask2-1
+    .word EnemyTask3-1
+    .word EnemyTask4-1
+    .word EnemyTask5-1
+    .word EnemyTask6-1
+    .word EnemyTask7-1
     .word sub_B22B-1
     .word sub_B35F-1
     .word sub_B3DE-1
 
-sub_C1C1:                          ; 3E:C1C1
+; Task $06: builds the sprite buffer at $0200 every scheduler pass.
+; Collects every object whose ObjFlags bit 7 is set into SpriteList as
+; (ObjScreenY, ObjFrame, ObjPalette, ObjScreenX), at most 29 entries, ends the
+; list with $FF, then draws the metasprites with DrawMetasprites starting at
+; $0230 ($0240 on the READY screen, $0264 on the results screen; the first
+; sprites are kept for HUD/text sprites) and hides the rest of the page
+; ($FF) up to $02FF.  Yields and loops forever.
+SpriteTask:                        ; 3E:C1C1
     ldx #$00
     ldy #$00
 loc_C1C5:                          ; 3E:C1C5
-    lda $048E,x
+    lda ObjFlags,x
     bpl loc_C1EA
-    lda $04A7,x
-    sta $03AF,y
+    lda ObjScreenY,x
+    sta SpriteList,y
     iny
-    lda $04D9,x
-    sta $03AF,y
+    lda ObjFrame,x
+    sta SpriteList,y
     iny
-    lda $04F2,x
-    sta $03AF,y
+    lda ObjPalette,x
+    sta SpriteList,y
     iny
-    lda $04C0,x
-    sta $03AF,y
+    lda ObjScreenX,x
+    sta SpriteList,y
     iny
     cpy #$74
     bcs loc_C1EF
@@ -325,43 +356,43 @@ loc_C1EF:                          ; 3E:C1EF
     sta SleepFrames+1
 loc_C1F3:                          ; 3E:C1F3
     lda #$FF
-    sta $03AF,y
+    sta SpriteList,y
     iny
     dec SleepFrames+1
     bne loc_C1F3
     lda #$AF
-    sta $9C
+    sta SprListPtr
     lda #$03
-    sta $9D
-    lda $078C
+    sta SprListPtr+1
+    lda ScreenMode
     cmp #$FF
     beq loc_C21B
     cmp #$80
     beq loc_C226
     lda #$30
-    sta $9E
+    sta OamWritePtr
     lda #$02
-    sta $9F
+    sta OamWritePtr+1
     jmp loc_C22E
 
 loc_C21B:                          ; 3E:C21B
     lda #$40
-    sta $9E
+    sta OamWritePtr
     lda #$02
-    sta $9F
+    sta OamWritePtr+1
     jmp loc_C22E
 
 loc_C226:                          ; 3E:C226
     lda #$64                        ; [static]
-    sta $9E                         ; [static]
+    sta OamWritePtr                 ; [static]
     lda #$02                        ; [static]
-    sta $9F                         ; [static]
+    sta OamWritePtr+1               ; [static]
 loc_C22E:                          ; 3E:C22E
-    jsr sub_C251
+    jsr DrawMetasprites
     ldy #$00
-    lda $9E
+    lda OamWritePtr
     sta ClearPtr
-    lda $9F
+    lda OamWritePtr+1
     sta ClearPtr+1
 loc_C23B:                          ; 3E:C23B
     lda ClearPtr+1
@@ -369,17 +400,24 @@ loc_C23B:                          ; 3E:C23B
     bcs loc_C24B
     lda #$FF
     sta (ClearPtr),y
-    jsr sub_C344
+    jsr IncSprSrcPtr
     jmp loc_C23B
 
 loc_C24B:                          ; 3E:C24B
     jsr TaskYield
-    jmp sub_C1C1
+    jmp SpriteTask
 
 
-sub_C251:                          ; 3E:C251
+; Expand the SpriteList entries at (SprListPtr) into hardware sprites at
+; (OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition
+; (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset
+; set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a
+; palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1
+; become attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when
+; the page is full.
+DrawMetasprites:                   ; 3E:C251
     ldy #$01
-    lda ($9C),y
+    lda (SprListPtr),y
     cmp #$FF
     bne loc_C25A
     rts
@@ -407,7 +445,7 @@ loc_C25A:                          ; 3E:C25A
     sta ClearPtr+1
     lda (ClearPtr,x)
     sta SleepFrames+1
-    jsr sub_C344
+    jsr IncSprSrcPtr
     lda (ClearPtr,x)
     asl a
     adc #$05
@@ -417,13 +455,13 @@ loc_C25A:                          ; 3E:C25A
     sta $89
     ldy #$00
     lda ($88),y
-    sta $A2
+    sta SprOffsPtr
     iny
     lda ($88),y
-    sta $A3
-    jsr sub_C344
+    sta SprOffsPtr+1
+    jsr IncSprSrcPtr
     ldy #$02
-    lda ($9C),y
+    lda (SprListPtr),y
     asl a
     adc #$07
     sta $88
@@ -432,48 +470,48 @@ loc_C25A:                          ; 3E:C25A
     sta $89
     ldy #$00
     lda ($88),y
-    sta $A0
+    sta SprPalPtr
     iny
     lda ($88),y
-    sta $A1
+    sta SprPalPtr+1
 loc_C2BB:                          ; 3E:C2BB
     ldy #$01
     lda (ClearPtr,x)
     cmp #$FF
     beq loc_C31D
-    sta ($9E),y
+    sta (OamWritePtr),y
     ldy #$03
-    lda ($A2,x)
+    lda (SprOffsPtr,x)
     clc
-    adc ($9C),y
-    sta ($9E),y
-    jsr sub_C33D
-    lda ($A2,x)
+    adc (SprListPtr),y
+    sta (OamWritePtr),y
+    jsr IncSprOffsPtr
+    lda (SprOffsPtr,x)
     ldy #$00
     clc
-    adc ($9C),y
-    sta ($9E),y
-    jsr sub_C33D
-    lda ($A0,x)
+    adc (SprListPtr),y
+    sta (OamWritePtr),y
+    jsr IncSprOffsPtr
+    lda (SprPalPtr,x)
     ldy #$02
-    sta ($9E),y
-    jsr sub_C344
+    sta (OamWritePtr),y
+    jsr IncSprSrcPtr
     lda (ClearPtr,x)
     ror a
     ror a
     ror a
-    ora ($9E),y
+    ora (OamWritePtr),y
     and #$C3
-    sta ($9E),y
-    jsr sub_C344
-    jsr sub_C336
+    sta (OamWritePtr),y
+    jsr IncSprSrcPtr
+    jsr IncSprPalPtr
     clc
-    lda $9E
+    lda OamWritePtr
     adc #$04
-    sta $9E
-    lda $9F
+    sta OamWritePtr
+    lda OamWritePtr+1
     adc #$00
-    sta $9F
+    sta OamWritePtr+1
     cmp #$03
     bcc loc_C309
     rts                             ; [static]
@@ -482,41 +520,50 @@ loc_C309:                          ; 3E:C309
     dec SleepFrames+1
     bne loc_C2BB
     clc
-    lda $9C
+    lda SprListPtr
     adc #$04
-    sta $9C
-    lda $9D
+    sta SprListPtr
+    lda SprListPtr+1
     adc #$00
-    sta $9D
-    jmp sub_C251
+    sta SprListPtr+1
+    jmp DrawMetasprites
 
 loc_C31D:                          ; 3E:C31D
-    jsr sub_C344
-    jsr sub_C344
-    jsr sub_C336
-    jsr sub_C33D
-    jsr sub_C33D
+    jsr IncSprSrcPtr
+    jsr IncSprSrcPtr
+    jsr IncSprPalPtr
+    jsr IncSprOffsPtr
+    jsr IncSprOffsPtr
     jmp loc_C309
 
-    .byte $E6,$9C,$D0,$02,$E6,$9D,$60
 
-sub_C336:                          ; 3E:C336
-    inc $A0
+; 16-bit increment of SprListPtr.  Unused: nothing calls it.
+IncSprListPtr:                     ; 3E:C32F
+    inc SprListPtr                  ; [static]
+    bne loc_C335                    ; [static]
+    inc SprListPtr+1                ; [static]
+loc_C335:                          ; 3E:C335
+    rts                             ; [static]
+
+
+IncSprPalPtr:                      ; 3E:C336
+    inc SprPalPtr
     bne loc_C33C
-    inc $A1                         ; [static]
+    inc SprPalPtr+1                 ; [static]
 loc_C33C:                          ; 3E:C33C
     rts
 
 
-sub_C33D:                          ; 3E:C33D
-    inc $A2
+IncSprOffsPtr:                     ; 3E:C33D
+    inc SprOffsPtr
     bne loc_C343
-    inc $A3
+    inc SprOffsPtr+1
 loc_C343:                          ; 3E:C343
     rts
 
 
-sub_C344:                          ; 3E:C344
+; 16-bit increment of ClearPtr (metasprite definition pointer).
+IncSprSrcPtr:                      ; 3E:C344
     inc ClearPtr
     beq loc_C349
     rts
@@ -525,616 +572,1567 @@ loc_C349:                          ; 3E:C349
     inc ClearPtr+1
     rts
 
-    .byte $E6,$88,$F0,$01,$60,$E6,$89,$60,$E6,$86,$F0,$01,$60,$E6,$87,$60
-    .byte $EA,$C4,$F6,$C4,$FE,$C4,$02,$C5,$0E,$C5,$16,$C5,$26,$C5,$2E,$C5
-    .byte $32,$C5,$38,$C5,$3E,$C5,$48,$C5,$50,$C5,$5A,$C5,$64,$C5,$6C,$C5
-    .byte $75,$C5,$7D,$C5,$87,$C5,$8F,$C5,$99,$C5,$A1,$C5,$AB,$C5,$B3,$C5
-    .byte $BD,$C5,$BD,$C5,$BD,$C5,$BD,$C5,$BD,$C5,$BD,$C5,$BD,$C5,$BD,$C5
-    .byte $BD,$C5,$C5,$C5,$CB,$C5,$D3,$C5,$DB,$C5,$E3,$C5,$E9,$C5,$F1,$C5
-    .byte $F9,$C5,$01,$C6,$09,$C6,$0F,$C6,$17,$C6,$1F,$C6,$27,$C6,$2D,$C6
-    .byte $35,$C6,$3D,$C6,$45,$C6,$4B,$C6,$53,$C6,$5B,$C6,$63,$C6,$69,$C6
-    .byte $71,$C6,$79,$C6,$81,$C6,$87,$C6,$8F,$C6,$97,$C6,$9F,$C6,$A5,$C6
-    .byte $AD,$C6,$B5,$C6,$BF,$C6,$C7,$C6,$D1,$C6,$D9,$C6,$E3,$C6,$EB,$C6
-    .byte $F5,$C6,$FD,$C6,$05,$C7,$0B,$C7,$13,$C7,$1B,$C7,$23,$C7,$29,$C7
-    .byte $31,$C7,$3B,$C7,$45,$C7,$4F,$C7,$59,$C7,$63,$C7,$6D,$C7,$77,$C7
-    .byte $81,$C7,$8D,$C7,$99,$C7,$A5,$C7,$B1,$C7,$BD,$C7,$C9,$C7,$D5,$C7
-    .byte $E1,$C7,$F3,$C7,$FF,$C7,$15,$C8,$25,$C8,$3B,$C8,$4B,$C8,$5D,$C8
-    .byte $69,$C8,$69,$C8,$69,$C8,$69,$C8,$69,$C8,$69,$C8,$69,$C8,$69,$C8
-    .byte $69,$C8,$79,$C8,$89,$C8,$A9,$C8,$B9,$C8,$C3,$C8,$C3,$C8,$C3,$C8
-    .byte $C3,$C8,$C3,$C8,$CD,$C8,$D5,$C8,$DD,$C8,$E5,$C8,$ED,$C8,$F5,$C8
-    .byte $FD,$C8,$07,$C9,$11,$C9,$1B,$C9,$25,$C9,$2F,$C9,$41,$C9,$53,$C9
-    .byte $6D,$C9,$77,$C9,$89,$C9,$A3,$C9,$BD,$C9,$CB,$C9,$D1,$C9,$D5,$C9
-    .byte $D9,$C9,$E3,$C9,$ED,$C9,$F7,$C9,$0B,$CA,$1F,$CA,$33,$CA,$47,$CA
-    .byte $51,$CA,$59,$CA,$5F,$CA,$67,$CA,$6F,$CA,$77,$CA,$7D,$CA,$85,$CA
-    .byte $8D,$CA,$93,$CA,$9F,$CA,$AB,$CA,$B3,$CA,$BF,$CA,$D5,$CA,$E1,$CA
-    .byte $E9,$CA,$F5,$CA,$01,$CB,$0B,$CB,$17,$CB,$23,$CB,$35,$CB,$3D,$CB
-    .byte $4F,$CB,$55,$CB,$5D,$CB,$65,$CB,$6D,$CB,$75,$CB,$7D,$CB,$85,$CB
-    .byte $8D,$CB,$95,$CB,$9D,$CB,$A5,$CB,$AD,$CB,$B5,$CB,$BD,$CB,$C5,$CB
-    .byte $CD,$CB,$D5,$CB,$DD,$CB,$E5,$CB,$ED,$CB,$F5,$CB,$FD,$CB,$05,$03
-    .byte $33,$00,$34,$00,$33,$01,$35,$00,$36,$00,$03,$06,$40,$02,$41,$02
-    .byte $42,$02,$01,$2E,$25,$00,$05,$2E,$0B,$00,$18,$00,$17,$00,$1E,$00
-    .byte $1C,$00,$03,$2E,$19,$00,$1D,$00,$1C,$00,$07,$2E,$27,$00,$21,$00
-    .byte $01,$00,$00,$00,$00,$00,$00,$00,$1A,$00,$03,$2E,$19,$00,$1D,$00
-    .byte $1C,$00,$01,$00,$30,$00,$02,$01,$31,$00,$31,$00,$02,$02,$32,$00
-    .byte $32,$01,$04,$0D,$31,$00,$31,$00,$31,$00,$31,$00,$03,$0D,$31,$00
-    .byte $31,$00,$31,$00,$04,$0D,$31,$00,$31,$00,$FF,$00,$31,$00,$04,$0E
-    .byte $32,$00,$32,$01,$31,$00,$31,$00,$03,$0E,$32,$00,$32,$01,$31,$00
-    .byte $04,$0E,$32,$00,$32,$01,$FF,$00,$31,$03,$06,$40,$02,$41,$02,$42
-    .byte $02,$04,$0C,$5C,$00,$5D,$00,$5E,$00,$5F,$00,$03,$07,$59,$01,$5A
-    .byte $01,$5B,$01,$04,$0C,$5E,$02,$5F,$02,$5C,$02,$5D,$02,$03,$0A,$40
-    .byte $00,$41,$00,$42,$00,$04,$0C,$5F,$03,$5E,$03,$5D,$03,$5C,$03,$03
-    .byte $09,$59,$00,$5A,$00,$5B,$00,$04,$0C,$5D,$01,$5C,$01,$5F,$01,$5E
-    .byte $01,$03,$04,$43,$00,$43,$01,$44,$00,$02,$05,$45,$00,$45,$01,$03
-    .byte $06,$46,$00,$46,$01,$47,$00,$03,$06,$48,$00,$48,$01,$49,$00,$03
-    .byte $06,$46,$00,$46,$01,$47,$00,$02,$05,$45,$00,$45,$01,$03,$04,$43
-    .byte $00,$43,$01,$44,$00,$03,$0A,$40,$00,$41,$00,$42,$00,$03,$0A,$40
-    .byte $00,$41,$00,$42,$00,$03,$0A,$4A,$00,$4B,$00,$4C,$00,$02,$0B,$4E
-    .byte $00,$4D,$00,$03,$0A,$4F,$00,$50,$00,$51,$00,$03,$0A,$40,$00,$41
-    .byte $00,$42,$00,$03,$0A,$4B,$01,$4A,$01,$4C,$01,$02,$0B,$4E,$01,$4D
-    .byte $01,$03,$0A,$50,$01,$4F,$01,$51,$01,$03,$09,$5A,$00,$5B,$00,$5B
-    .byte $00,$03,$18,$60,$00,$61,$00,$62,$00,$02,$01,$63,$00,$64,$00,$03
-    .byte $18,$65,$00,$66,$00,$67,$00,$03,$09,$57,$00,$57,$02,$58,$00,$03
-    .byte $18,$66,$02,$65,$02,$67,$02,$02,$01,$63,$02,$64,$02,$03,$18,$61
-    .byte $02,$60,$02,$62,$02,$03,$07,$59,$01,$5A,$01,$5B,$01,$03,$17,$60
-    .byte $01,$61,$01,$62,$01,$02,$01,$64,$01,$63,$01,$03,$17,$65,$01,$66
-    .byte $01,$67,$01,$03,$07,$57,$01,$57,$03,$58,$01,$03,$17,$66,$03,$65
-    .byte $03,$67,$03,$02,$01,$64,$03,$63,$03,$03,$17,$61,$03,$60,$03,$62
-    .byte $03,$03,$0A,$71,$00,$72,$00,$70,$00,$04,$0C,$73,$00,$74,$00,$75
-    .byte $00,$76,$00,$03,$18,$78,$00,$79,$00,$77,$00,$04,$0C,$75,$02,$76
-    .byte $02,$73,$02,$74,$02,$03,$19,$71,$02,$72,$02,$70,$02,$04,$0C,$76
-    .byte $03,$75,$03,$74,$03,$73,$03,$03,$17,$79,$01,$78,$01,$77,$01,$04
-    .byte $0C,$74,$01,$73,$01,$76,$01,$75,$01,$03,$19,$71,$02,$72,$02,$70
-    .byte $02,$03,$19,$7B,$00,$7C,$00,$7A,$00,$02,$0B,$7E,$00,$7D,$00,$03
-    .byte $19,$80,$00,$81,$00,$7F,$00,$03,$19,$83,$00,$84,$00,$82,$00,$03
-    .byte $19,$81,$01,$80,$01,$7F,$01,$02,$0B,$7E,$01,$7D,$01,$03,$19,$7C
-    .byte $01,$7B,$01,$7A,$01,$04,$0C,$85,$00,$86,$00,$87,$00,$88,$00,$04
-    .byte $0C,$89,$00,$8A,$00,$8B,$00,$8C,$00,$04,$0C,$8D,$00,$8E,$00,$8F
-    .byte $00,$AF,$00,$04,$0C,$8B,$02,$8C,$02,$89,$02,$8A,$02,$04,$0C,$87
-    .byte $02,$88,$02,$85,$02,$86,$02,$04,$0C,$8C,$03,$8B,$03,$8A,$03,$89
-    .byte $03,$04,$0C,$8E,$01,$8D,$01,$AF,$01,$8F,$01,$04,$0C,$8A,$01,$89
-    .byte $01,$8C,$01,$8B,$01,$05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36
-    .byte $00,$05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00,$05,$03,$33
-    .byte $00,$34,$00,$33,$01,$35,$00,$36,$00,$05,$03,$33,$00,$34,$00,$33
-    .byte $01,$35,$00,$36,$00,$05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36
-    .byte $00,$05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00,$05,$03,$33
-    .byte $00,$34,$00,$33,$01,$35,$00,$36,$00,$05,$03,$33,$00,$34,$00,$33
-    .byte $01,$35,$00,$36,$00,$08,$13,$90,$00,$91,$00,$92,$00,$93,$00,$94
-    .byte $00,$95,$00,$96,$00,$96,$01,$05,$15,$A0,$00,$A1,$00,$A2,$00,$9E
-    .byte $00,$9F,$00,$0A,$14,$9B,$00,$9C,$00,$99,$00,$9A,$00,$97,$00,$98
-    .byte $00,$FF,$00,$FF,$00,$9D,$00,$9D,$02,$07,$16,$A2,$02,$A1,$02,$A0
-    .byte $02,$FF,$00,$FF,$00,$9F,$02,$9E,$02,$0A,$13,$94,$02,$95,$02,$92
-    .byte $02,$93,$02,$90,$02,$91,$02,$FF,$00,$FF,$00,$96,$02,$96,$03,$07
-    .byte $15,$A2,$03,$A1,$03,$A0,$03,$FF,$00,$FF,$00,$9F,$03,$9E,$03,$08
-    .byte $14,$97,$01,$98,$01,$99,$01,$9A,$01,$9B,$01,$9C,$01,$9D,$01,$9D
-    .byte $03,$05,$16,$A0,$01,$A1,$01,$A2,$01,$9E,$01,$9F,$01,$07,$11,$B0
-    .byte $00,$B1,$00,$B2,$00,$B3,$00,$B2,$01,$B4,$00,$B5,$00,$07,$12,$B6
-    .byte $00,$B7,$00,$B8,$00,$B9,$00,$B8,$01,$BA,$00,$BB,$00,$0F,$1F,$C0
-    .byte $00,$C1,$00,$C2,$00,$C3,$00,$B0,$00,$C4,$00,$C5,$00,$C6,$00,$C7
-    .byte $00,$C8,$00,$C9,$00,$C7,$01,$C8,$01,$CA,$00,$C6,$00,$07,$20,$CB
-    .byte $00,$CC,$00,$CD,$00,$CE,$00,$CF,$00,$BC,$00,$B0,$01,$04,$1A,$BD
-    .byte $00,$BE,$00,$BD,$01,$BF,$00,$04,$0C,$28,$00,$29,$00,$2A,$00,$2B
-    .byte $00,$03,$2B,$2C,$00,$2D,$00,$2E,$00,$03,$2B,$2F,$00,$6F,$00,$EF
-    .byte $00,$03,$2B,$6C,$00,$6D,$00,$6E,$00,$03,$2B,$6C,$00,$6D,$00,$6E
-    .byte $00,$03,$2B,$2F,$00,$6F,$00,$EF,$00,$03,$2B,$2C,$00,$2D,$00,$2E
-    .byte $00,$04,$0C,$E0,$00,$E1,$00,$E0,$02,$E1,$02,$04,$0C,$E2,$00,$E3
-    .byte $00,$E3,$03,$E2,$03,$04,$0C,$E4,$00,$E5,$00,$E5,$03,$E4,$03,$04
-    .byte $0C,$E6,$00,$E7,$00,$E7,$03,$E6,$03,$04,$27,$E8,$00,$E8,$01,$E8
-    .byte $02,$E8,$03,$08,$2A,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$E9,$00,$E9
-    .byte $01,$E9,$02,$E9,$03,$08,$2A,$EA,$00,$EA,$01,$EA,$02,$EA,$03,$E8
-    .byte $00,$E8,$01,$E8,$02,$E8,$03,$0C,$27,$E9,$00,$E9,$01,$E9,$02,$E9
-    .byte $03,$EB,$00,$EB,$01,$EB,$02,$EB,$03,$EA,$00,$EA,$01,$EA,$02,$EA
-    .byte $03,$04,$27,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$08,$2A,$E9,$00,$E9
-    .byte $01,$E9,$02,$E9,$03,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$0C,$27,$EA
-    .byte $00,$EA,$01,$EA,$02,$EA,$03,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$E9
-    .byte $00,$E9,$01,$E9,$02,$E9,$03,$0C,$27,$EB,$00,$EB,$01,$EB,$02,$EB
-    .byte $03,$E9,$00,$E9,$01,$E9,$02,$E9,$03,$EA,$00,$EA,$01,$EA,$02,$EA
-    .byte $03,$06,$29,$ED,$00,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$EC,$00,$02
-    .byte $28,$EC,$00,$ED,$00,$01,$00,$FF,$00,$01,$00,$FF,$00,$04,$0C,$DE
-    .byte $00,$DF,$00,$DF,$03,$DE,$03,$04,$0F,$D0,$00,$D0,$01,$D1,$00,$D1
-    .byte $01,$04,$0C,$D2,$00,$D3,$03,$D3,$00,$D2,$03,$09,$10,$D4,$00,$D5
-    .byte $00,$D4,$01,$D6,$00,$D7,$00,$D6,$01,$D8,$00,$D5,$02,$D8,$01,$09
-    .byte $10,$D9,$00,$DA,$00,$D9,$01,$DB,$00,$DC,$00,$DB,$01,$DD,$00,$DA
-    .byte $02,$DD,$01,$09,$10,$D4,$00,$D5,$00,$D4,$01,$D6,$00,$D7,$00,$D6
-    .byte $01,$D8,$00,$D5,$02,$D8,$01,$09,$10,$D9,$00,$DA,$00,$D9,$01,$DB
-    .byte $00,$DC,$00,$DB,$01,$DD,$00,$DA,$02,$DD,$01,$04,$0C,$DE,$00,$DF
-    .byte $00,$DF,$03,$DE,$03,$03,$07,$52,$00,$52,$02,$53,$00,$02,$08,$54
-    .byte $00,$54,$02,$03,$09,$55,$00,$55,$02,$56,$00,$03,$09,$57,$00,$57
-    .byte $02,$58,$00,$03,$09,$55,$00,$55,$02,$56,$00,$02,$08,$54,$00,$54
-    .byte $02,$03,$07,$52,$00,$52,$02,$53,$00,$03,$09,$59,$00,$5A,$00,$5B
-    .byte $00,$02,$05,$FE,$00,$FE,$01,$05,$03,$33,$00,$34,$00,$33,$01,$35
-    .byte $00,$36,$00,$05,$1A,$37,$00,$38,$00,$37,$01,$39,$00,$B0,$00,$03
-    .byte $22,$3A,$00,$3B,$00,$3A,$01,$05,$1B,$B0,$00,$3C,$00,$3D,$00,$3E
-    .byte $00,$3D,$01,$0A,$1C,$3F,$00,$F0,$00,$F1,$00,$F2,$00,$F3,$00,$F4
-    .byte $00,$F5,$00,$B0,$00,$B0,$00,$B0,$00,$05,$1D,$F6,$00,$F6,$01,$F7
-    .byte $00,$F8,$00,$F7,$01,$03,$22,$F9,$00,$FA,$00,$F9,$01,$05,$1E,$FB
-    .byte $00,$FC,$00,$FB,$01,$FD,$00,$FD,$01,$05,$03,$33,$00,$34,$00,$33
-    .byte $01,$35,$00,$36,$00,$04,$2E,$15,$00,$0A,$00,$1C,$00,$1D,$00,$05
-    .byte $2E,$1C,$00,$1D,$00,$0A,$00,$10,$00,$0E,$00,$05,$2E,$1B,$00,$0E
-    .byte $00,$0A,$00,$0D,$00,$22,$00,$08,$2E,$19,$00,$15,$00,$0A,$00,$22
-    .byte $00,$0E,$00,$1B,$00,$FF,$00,$01,$00,$03,$2E,$FE,$00,$FE,$01,$1A
-    .byte $00,$08,$2E,$19,$00,$15,$00,$0A,$00,$22,$00,$0E,$00,$1B,$00,$FF
-    .byte $00,$02,$00,$02,$2D,$A5,$00,$AC,$00,$03,$2D,$AA,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$AA,$00,$AD,$00,$AE,$00,$03,$2D,$AB,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$AB,$00,$AD,$00,$AE,$00,$03,$2D,$A3,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$A3,$00,$AD,$00,$AE,$00,$03,$2D,$A4,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$A4,$00,$AD,$00,$AE,$00,$03,$2D,$A5,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$A5,$00,$AD,$00,$AE,$00,$03,$2D,$A6,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$A6,$00,$AD,$00,$AE,$00,$03,$2D,$A7,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$A7,$00,$AD,$00,$AE,$00,$03,$2D,$A8,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$A8,$00,$AD,$00,$AE,$00,$03,$2D,$A9,$00,$AC,$00,$AE
-    .byte $00,$03,$2D,$AA,$00,$AC,$00,$AC,$00,$03,$2D,$AB,$00,$AC,$00,$AC
-    .byte $00,$03,$2D,$A3,$00,$AC,$00,$AC,$00,$03,$2D,$A4,$00,$AC,$00,$AC
-    .byte $00,$03,$2D,$A5,$00,$AC,$00,$AC,$00,$63,$CC,$65,$CC,$69,$CC,$6D
-    .byte $CC,$77,$CC,$7D,$CC,$81,$CC,$87,$CC,$8D,$CC,$91,$CC,$97,$CC,$9D
-    .byte $CC,$A1,$CC,$A9,$CC,$B1,$CC,$B9,$CC,$C1,$CC,$D3,$CC,$E1,$CC,$EF
-    .byte $CC,$03,$CD,$17,$CD,$25,$CD,$33,$CD,$39,$CD,$3F,$CD,$45,$CD,$4F
-    .byte $CD,$59,$CD,$6D,$CD,$77,$CD,$81,$CD,$9F,$CD,$AD,$CD,$AD,$CD,$B3
-    .byte $CD,$B3,$CD,$B3,$CD,$B3,$CD,$B3,$CD,$CB,$CD,$CF,$CD,$DB,$CD,$EB
-    .byte $CD,$F1,$CD,$F1,$CD,$F7,$CD,$FC,$04,$F8,$04,$00,$04,$F8,$04,$01
-    .byte $04,$F4,$00,$FC,$00,$03,$00,$F8,$08,$00,$08,$F8,$08,$FF,$08,$FC
-    .byte $00,$F8,$04,$FF,$04,$F8,$00,$FF,$00,$FC,$08,$00,$01,$00,$08,$F8
-    .byte $04,$FC,$01,$FC,$08,$F8,$01,$F8,$08,$00,$04,$F8,$08,$00,$08,$FC
-    .byte $00,$FC,$00,$FC,$08,$F8,$00,$00,$00,$F8,$08,$00,$08,$F8,$04,$00
-    .byte $04,$E8,$04,$10,$04,$F8,$04,$01,$04,$E8,$04,$10,$04,$F8,$00,$FF
-    .byte $00,$F8,$08,$FF,$08,$F4,$FC,$FC,$FC,$04,$FC,$F4,$04,$FC,$04,$04
-    .byte $04,$F4,$0C,$FC,$0C,$04,$0C,$F4,$FC,$FC,$FC,$F4,$04,$FC,$04,$03
-    .byte $04,$F4,$0C,$FC,$0C,$F8,$FC,$00,$FC,$F4,$04,$FC,$04,$03,$04,$F8
-    .byte $0C,$00,$0C,$F8,$FC,$00,$FC,$F8,$04,$00,$04,$F8,$0C,$00,$0C,$F0
-    .byte $00,$07,$00,$F0,$08,$07,$08,$F4,$00,$F4,$08,$FC,$00,$FC,$08,$04
-    .byte $00,$04,$08,$F8,$F8,$F8,$0F,$00,$F8,$00,$0F,$02,$FE,$FC,$04,$F6
-    .byte $0A,$FA,$FC,$04,$06,$F4,$02,$FE,$0C,$F6,$FE,$FC,$04,$02,$0A,$FE
-    .byte $FC,$F4,$06,$04,$02,$FA,$0C,$00,$08,$00,$00,$F8,$04,$F8,$00,$F8
-    .byte $08,$00,$04,$F8,$00,$00,$00,$FC,$08,$F4,$02,$FC,$02,$03,$02,$FC
-    .byte $0A,$F4,$0A,$F4,$01,$FC,$FE,$F4,$06,$FC,$06,$03,$06,$F8,$FC,$00
-    .byte $FC,$F8,$04,$00,$04,$F4,$0C,$FC,$0C,$04,$0C,$F0,$01,$F0,$0A,$EC
-    .byte $0C,$F8,$FE,$FF,$FE,$F4,$06,$FC,$06,$03,$06,$F4,$02,$FC,$02,$03
-    .byte $02,$F8,$0A,$FF,$0A,$FC,$F4,$FC,$FC,$FC,$04,$FC,$0C,$F0,$16,$F8
-    .byte $14,$00,$14,$F4,$FA,$E4,$00,$EC,$00,$F4,$02,$13,$00,$0B,$00,$03
-    .byte $02,$04,$FA,$FC,$FC,$FC,$04,$FC,$0C,$EC,$00,$F4,$00,$04,$00,$0C
-    .byte $04,$F4,$04,$FC,$04,$03,$04,$F6,$F8,$FE,$F8,$F6,$00,$FE,$00,$FD
-    .byte $FF,$05,$FF,$FD,$07,$05,$07,$F3,$05,$FB,$05,$F3,$0D,$FB,$0D,$01
-    .byte $03,$F7,$09,$FA,$FC,$FD,$FF,$05,$FF,$FD,$07,$05,$07,$F7,$09,$FD
-    .byte $FF,$05,$FF,$FD,$07,$05,$07,$F3,$05,$FB,$05,$F3,$0D,$FB,$0D,$FA
-    .byte $FC,$FA,$04,$02,$04,$F4,$04,$FC,$04,$04,$04,$00,$00,$08,$00,$10
-    .byte $00,$18,$00,$20,$00,$28,$00,$30,$00,$38,$00,$11,$CE,$21,$CE,$31
-    .byte $CE,$41,$CE,$51,$CE,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
-    .byte $00,$00,$00,$00,$00,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01
-    .byte $01,$01,$01,$01,$01,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02
-    .byte $02,$02,$02,$02,$02,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03
-    .byte $03,$03,$03,$03,$03,$01,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02
-    .byte $02,$02,$02,$02,$02
 
-sub_CE61:                          ; 3E:CE61
+; Unused code, never referenced: two more 16-bit increment helpers
+; (inc $88/$89; rts and inc $86/$87; rts).
+UnusedIncPtr88:                    ; 3E:C34C
+    .byte $E6,$88,$F0,$01,$60,$E6,$89,$60,$E6,$86,$F0,$01,$60,$E6,$87,$60
+
+; Metasprite definition per frame number (ObjFrame), $00..$C6.
+; Frame summary (from the code that sets ObjFrame; partly inferred): $00
+; player plane, $01 side fighter, $02-$06 results screen words, $07 enemy
+; bullet, $08-$0F player shots, $10-$5F small enemy planes (direction and
+; turn frames), $60-$67 larger planes (types $20/$21), $68-$74 big planes
+; ($72 = 15-tile big plane), $75-$7F bonus items, $80-$8D explosions,
+; $8E/$8F blank, $90-$97 player explosion, $98-$9F enemy loop animation,
+; $A0 tiles $FE (carrier deck), $A1-$A8 player loop / take-off animation,
+; $AA-$AF READY screen words, $B0-$C6 score pop-ups.
+MetaspriteTable:                   ; 3E:C35C
+    .word Spr_00
+    .word Spr_01
+    .word Spr_02
+    .word Spr_03
+    .word Spr_04
+    .word Spr_05
+    .word Spr_06
+    .word Spr_07
+    .word Spr_08
+    .word Spr_09
+    .word Spr_0A
+    .word Spr_0B
+    .word Spr_0C
+    .word Spr_0D
+    .word Spr_0E
+    .word Spr_0F
+    .word Spr_10
+    .word Spr_11
+    .word Spr_12
+    .word Spr_13
+    .word Spr_14
+    .word Spr_15
+    .word Spr_16
+    .word Spr_17
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_18
+    .word Spr_21
+    .word Spr_22
+    .word Spr_23
+    .word Spr_24
+    .word Spr_25
+    .word Spr_26
+    .word Spr_27
+    .word Spr_28
+    .word Spr_29
+    .word Spr_2A
+    .word Spr_2B
+    .word Spr_2C
+    .word Spr_2D
+    .word Spr_2E
+    .word Spr_2F
+    .word Spr_30
+    .word Spr_31
+    .word Spr_32
+    .word Spr_33
+    .word Spr_34
+    .word Spr_35
+    .word Spr_36
+    .word Spr_37
+    .word Spr_38
+    .word Spr_39
+    .word Spr_3A
+    .word Spr_3B
+    .word Spr_3C
+    .word Spr_3D
+    .word Spr_3E
+    .word Spr_3F
+    .word Spr_40
+    .word Spr_41
+    .word Spr_42
+    .word Spr_43
+    .word Spr_44
+    .word Spr_45
+    .word Spr_46
+    .word Spr_47
+    .word Spr_48
+    .word Spr_49
+    .word Spr_4A
+    .word Spr_4B
+    .word Spr_4C
+    .word Spr_4D
+    .word Spr_4E
+    .word Spr_4F
+    .word Spr_50
+    .word Spr_51
+    .word Spr_52
+    .word Spr_53
+    .word Spr_54
+    .word Spr_55
+    .word Spr_56
+    .word Spr_57
+    .word Spr_58
+    .word Spr_59
+    .word Spr_5A
+    .word Spr_5B
+    .word Spr_5C
+    .word Spr_5D
+    .word Spr_5E
+    .word Spr_5F
+    .word Spr_60
+    .word Spr_61
+    .word Spr_62
+    .word Spr_63
+    .word Spr_64
+    .word Spr_65
+    .word Spr_66
+    .word Spr_67
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_68
+    .word Spr_71
+    .word Spr_72
+    .word Spr_73
+    .word Spr_74
+    .word Spr_75
+    .word Spr_75
+    .word Spr_75
+    .word Spr_75
+    .word Spr_75
+    .word Spr_7A
+    .word Spr_7B
+    .word Spr_7C
+    .word Spr_7D
+    .word Spr_7E
+    .word Spr_7F
+    .word Spr_80
+    .word Spr_81
+    .word Spr_82
+    .word Spr_83
+    .word Spr_84
+    .word Spr_85
+    .word Spr_86
+    .word Spr_87
+    .word Spr_88
+    .word Spr_89
+    .word Spr_8A
+    .word Spr_8B
+    .word Spr_8C
+    .word Spr_8D
+    .word Spr_8E
+    .word Spr_8F
+    .word Spr_90
+    .word Spr_91
+    .word Spr_92
+    .word Spr_93
+    .word Spr_94
+    .word Spr_95
+    .word Spr_96
+    .word Spr_97
+    .word Spr_98
+    .word Spr_99
+    .word Spr_9A
+    .word Spr_9B
+    .word Spr_9C
+    .word Spr_9D
+    .word Spr_9E
+    .word Spr_9F
+    .word Spr_A0
+    .word Spr_A1
+    .word Spr_A2
+    .word Spr_A3
+    .word Spr_A4
+    .word Spr_A5
+    .word Spr_A6
+    .word Spr_A7
+    .word Spr_A8
+    .word Spr_A9
+    .word Spr_AA
+    .word Spr_AB
+    .word Spr_AC
+    .word Spr_AD
+    .word Spr_AE
+    .word Spr_AF
+    .word Spr_B0
+    .word Spr_B1
+    .word Spr_B2
+    .word Spr_B3
+    .word Spr_B4
+    .word Spr_B5
+    .word Spr_B6
+    .word Spr_B7
+    .word Spr_B8
+    .word Spr_B9
+    .word Spr_BA
+    .word Spr_BB
+    .word Spr_BC
+    .word Spr_BD
+    .word Spr_BE
+    .word Spr_BF
+    .word Spr_C0
+    .word Spr_C1
+    .word Spr_C2
+    .word Spr_C3
+    .word Spr_C4
+    .word Spr_C5
+    .word Spr_C6
+
+; frame $00: 5 tiles, offset set $03
+Spr_00:                            ; 3E:C4EA
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $01: 3 tiles, offset set $06
+Spr_01:                            ; 3E:C4F6
+    .byte $03,$06,$40,$02,$41,$02,$42,$02
+
+; frame $02: 1 tiles, offset set $2E
+Spr_02:                            ; 3E:C4FE
+    .byte $01,$2E,$25,$00
+
+; frame $03: 5 tiles, offset set $2E, text "BONUS"
+Spr_03:                            ; 3E:C502
+    .byte $05,$2E,$0B,$00,$18,$00,$17,$00,$1E,$00,$1C,$00
+
+; frame $04: 3 tiles, offset set $2E, text "PTS"
+Spr_04:                            ; 3E:C50E
+    .byte $03,$2E,$19,$00,$1D,$00,$1C,$00
+
+; frame $05: 7 tiles, offset set $2E
+Spr_05:                            ; 3E:C516
+    .byte $07,$2E,$27,$00,$21,$00,$01,$00,$00,$00,$00,$00,$00,$00,$1A,$00
+
+; frame $06: 3 tiles, offset set $2E, text "PTS"
+Spr_06:                            ; 3E:C526
+    .byte $03,$2E,$19,$00,$1D,$00,$1C,$00
+
+; frame $07: 1 tiles, offset set $00
+Spr_07:                            ; 3E:C52E
+    .byte $01,$00,$30,$00
+
+; frame $08: 2 tiles, offset set $01
+Spr_08:                            ; 3E:C532
+    .byte $02,$01,$31,$00,$31,$00
+
+; frame $09: 2 tiles, offset set $02
+Spr_09:                            ; 3E:C538
+    .byte $02,$02,$32,$00,$32,$01
+
+; frame $0A: 4 tiles, offset set $0D
+Spr_0A:                            ; 3E:C53E
+    .byte $04,$0D,$31,$00,$31,$00,$31,$00,$31,$00
+
+; frame $0B: 3 tiles, offset set $0D
+Spr_0B:                            ; 3E:C548
+    .byte $03,$0D,$31,$00,$31,$00,$31,$00
+
+; frame $0C: 4 tiles, offset set $0D
+Spr_0C:                            ; 3E:C550
+    .byte $04,$0D,$31,$00,$31,$00,$FF,$00,$31,$00
+
+; frame $0D: 4 tiles, offset set $0E
+Spr_0D:                            ; 3E:C55A
+    .byte $04,$0E,$32,$00,$32,$01,$31,$00,$31,$00
+
+; frame $0E: 3 tiles, offset set $0E
+Spr_0E:                            ; 3E:C564
+    .byte $03,$0E,$32,$00,$32,$01,$31,$00
+
+; frame $0F: 4 tiles, offset set $0E (last byte shared with the next definition)
+Spr_0F:                            ; 3E:C56C
+    .byte $04,$0E,$32,$00,$32,$01,$FF,$00,$31
+
+; frame $10: 3 tiles, offset set $06
+Spr_10:                            ; 3E:C575
+    .byte $03,$06,$40,$02,$41,$02,$42,$02
+
+; frame $11: 4 tiles, offset set $0C
+Spr_11:                            ; 3E:C57D
+    .byte $04,$0C,$5C,$00,$5D,$00,$5E,$00,$5F,$00
+
+; frame $12: 3 tiles, offset set $07
+Spr_12:                            ; 3E:C587
+    .byte $03,$07,$59,$01,$5A,$01,$5B,$01
+
+; frame $13: 4 tiles, offset set $0C
+Spr_13:                            ; 3E:C58F
+    .byte $04,$0C,$5E,$02,$5F,$02,$5C,$02,$5D,$02
+
+; frame $14: 3 tiles, offset set $0A
+Spr_14:                            ; 3E:C599
+    .byte $03,$0A,$40,$00,$41,$00,$42,$00
+
+; frame $15: 4 tiles, offset set $0C
+Spr_15:                            ; 3E:C5A1
+    .byte $04,$0C,$5F,$03,$5E,$03,$5D,$03,$5C,$03
+
+; frame $16: 3 tiles, offset set $09
+Spr_16:                            ; 3E:C5AB
+    .byte $03,$09,$59,$00,$5A,$00,$5B,$00
+
+; frame $17: 4 tiles, offset set $0C
+Spr_17:                            ; 3E:C5B3
+    .byte $04,$0C,$5D,$01,$5C,$01,$5F,$01,$5E,$01
+
+; frame $18..$20: 3 tiles, offset set $04
+Spr_18:                            ; 3E:C5BD
+    .byte $03,$04,$43,$00,$43,$01,$44,$00
+
+; frame $21: 2 tiles, offset set $05
+Spr_21:                            ; 3E:C5C5
+    .byte $02,$05,$45,$00,$45,$01
+
+; frame $22: 3 tiles, offset set $06
+Spr_22:                            ; 3E:C5CB
+    .byte $03,$06,$46,$00,$46,$01,$47,$00
+
+; frame $23: 3 tiles, offset set $06
+Spr_23:                            ; 3E:C5D3
+    .byte $03,$06,$48,$00,$48,$01,$49,$00
+
+; frame $24: 3 tiles, offset set $06
+Spr_24:                            ; 3E:C5DB
+    .byte $03,$06,$46,$00,$46,$01,$47,$00
+
+; frame $25: 2 tiles, offset set $05
+Spr_25:                            ; 3E:C5E3
+    .byte $02,$05,$45,$00,$45,$01
+
+; frame $26: 3 tiles, offset set $04
+Spr_26:                            ; 3E:C5E9
+    .byte $03,$04,$43,$00,$43,$01,$44,$00
+
+; frame $27: 3 tiles, offset set $0A
+Spr_27:                            ; 3E:C5F1
+    .byte $03,$0A,$40,$00,$41,$00,$42,$00
+
+; frame $28: 3 tiles, offset set $0A
+Spr_28:                            ; 3E:C5F9
+    .byte $03,$0A,$40,$00,$41,$00,$42,$00
+
+; frame $29: 3 tiles, offset set $0A
+Spr_29:                            ; 3E:C601
+    .byte $03,$0A,$4A,$00,$4B,$00,$4C,$00
+
+; frame $2A: 2 tiles, offset set $0B
+Spr_2A:                            ; 3E:C609
+    .byte $02,$0B,$4E,$00,$4D,$00
+
+; frame $2B: 3 tiles, offset set $0A
+Spr_2B:                            ; 3E:C60F
+    .byte $03,$0A,$4F,$00,$50,$00,$51,$00
+
+; frame $2C: 3 tiles, offset set $0A
+Spr_2C:                            ; 3E:C617
+    .byte $03,$0A,$40,$00,$41,$00,$42,$00
+
+; frame $2D: 3 tiles, offset set $0A
+Spr_2D:                            ; 3E:C61F
+    .byte $03,$0A,$4B,$01,$4A,$01,$4C,$01
+
+; frame $2E: 2 tiles, offset set $0B
+Spr_2E:                            ; 3E:C627
+    .byte $02,$0B,$4E,$01,$4D,$01
+
+; frame $2F: 3 tiles, offset set $0A
+Spr_2F:                            ; 3E:C62D
+    .byte $03,$0A,$50,$01,$4F,$01,$51,$01
+
+; frame $30: 3 tiles, offset set $09
+Spr_30:                            ; 3E:C635
+    .byte $03,$09,$5A,$00,$5B,$00,$5B,$00
+
+; frame $31: 3 tiles, offset set $18
+Spr_31:                            ; 3E:C63D
+    .byte $03,$18,$60,$00,$61,$00,$62,$00
+
+; frame $32: 2 tiles, offset set $01
+Spr_32:                            ; 3E:C645
+    .byte $02,$01,$63,$00,$64,$00
+
+; frame $33: 3 tiles, offset set $18
+Spr_33:                            ; 3E:C64B
+    .byte $03,$18,$65,$00,$66,$00,$67,$00
+
+; frame $34: 3 tiles, offset set $09
+Spr_34:                            ; 3E:C653
+    .byte $03,$09,$57,$00,$57,$02,$58,$00
+
+; frame $35: 3 tiles, offset set $18
+Spr_35:                            ; 3E:C65B
+    .byte $03,$18,$66,$02,$65,$02,$67,$02
+
+; frame $36: 2 tiles, offset set $01
+Spr_36:                            ; 3E:C663
+    .byte $02,$01,$63,$02,$64,$02
+
+; frame $37: 3 tiles, offset set $18
+Spr_37:                            ; 3E:C669
+    .byte $03,$18,$61,$02,$60,$02,$62,$02
+
+; frame $38: 3 tiles, offset set $07
+Spr_38:                            ; 3E:C671
+    .byte $03,$07,$59,$01,$5A,$01,$5B,$01
+
+; frame $39: 3 tiles, offset set $17
+Spr_39:                            ; 3E:C679
+    .byte $03,$17,$60,$01,$61,$01,$62,$01
+
+; frame $3A: 2 tiles, offset set $01
+Spr_3A:                            ; 3E:C681
+    .byte $02,$01,$64,$01,$63,$01
+
+; frame $3B: 3 tiles, offset set $17
+Spr_3B:                            ; 3E:C687
+    .byte $03,$17,$65,$01,$66,$01,$67,$01
+
+; frame $3C: 3 tiles, offset set $07
+Spr_3C:                            ; 3E:C68F
+    .byte $03,$07,$57,$01,$57,$03,$58,$01
+
+; frame $3D: 3 tiles, offset set $17
+Spr_3D:                            ; 3E:C697
+    .byte $03,$17,$66,$03,$65,$03,$67,$03
+
+; frame $3E: 2 tiles, offset set $01
+Spr_3E:                            ; 3E:C69F
+    .byte $02,$01,$64,$03,$63,$03
+
+; frame $3F: 3 tiles, offset set $17
+Spr_3F:                            ; 3E:C6A5
+    .byte $03,$17,$61,$03,$60,$03,$62,$03
+
+; frame $40: 3 tiles, offset set $0A
+Spr_40:                            ; 3E:C6AD
+    .byte $03,$0A,$71,$00,$72,$00,$70,$00
+
+; frame $41: 4 tiles, offset set $0C
+Spr_41:                            ; 3E:C6B5
+    .byte $04,$0C,$73,$00,$74,$00,$75,$00,$76,$00
+
+; frame $42: 3 tiles, offset set $18
+Spr_42:                            ; 3E:C6BF
+    .byte $03,$18,$78,$00,$79,$00,$77,$00
+
+; frame $43: 4 tiles, offset set $0C
+Spr_43:                            ; 3E:C6C7
+    .byte $04,$0C,$75,$02,$76,$02,$73,$02,$74,$02
+
+; frame $44: 3 tiles, offset set $19
+Spr_44:                            ; 3E:C6D1
+    .byte $03,$19,$71,$02,$72,$02,$70,$02
+
+; frame $45: 4 tiles, offset set $0C
+Spr_45:                            ; 3E:C6D9
+    .byte $04,$0C,$76,$03,$75,$03,$74,$03,$73,$03
+
+; frame $46: 3 tiles, offset set $17
+Spr_46:                            ; 3E:C6E3
+    .byte $03,$17,$79,$01,$78,$01,$77,$01
+
+; frame $47: 4 tiles, offset set $0C
+Spr_47:                            ; 3E:C6EB
+    .byte $04,$0C,$74,$01,$73,$01,$76,$01,$75,$01
+
+; frame $48: 3 tiles, offset set $19
+Spr_48:                            ; 3E:C6F5
+    .byte $03,$19,$71,$02,$72,$02,$70,$02
+
+; frame $49: 3 tiles, offset set $19
+Spr_49:                            ; 3E:C6FD
+    .byte $03,$19,$7B,$00,$7C,$00,$7A,$00
+
+; frame $4A: 2 tiles, offset set $0B
+Spr_4A:                            ; 3E:C705
+    .byte $02,$0B,$7E,$00,$7D,$00
+
+; frame $4B: 3 tiles, offset set $19
+Spr_4B:                            ; 3E:C70B
+    .byte $03,$19,$80,$00,$81,$00,$7F,$00
+
+; frame $4C: 3 tiles, offset set $19
+Spr_4C:                            ; 3E:C713
+    .byte $03,$19,$83,$00,$84,$00,$82,$00
+
+; frame $4D: 3 tiles, offset set $19
+Spr_4D:                            ; 3E:C71B
+    .byte $03,$19,$81,$01,$80,$01,$7F,$01
+
+; frame $4E: 2 tiles, offset set $0B
+Spr_4E:                            ; 3E:C723
+    .byte $02,$0B,$7E,$01,$7D,$01
+
+; frame $4F: 3 tiles, offset set $19
+Spr_4F:                            ; 3E:C729
+    .byte $03,$19,$7C,$01,$7B,$01,$7A,$01
+
+; frame $50: 4 tiles, offset set $0C
+Spr_50:                            ; 3E:C731
+    .byte $04,$0C,$85,$00,$86,$00,$87,$00,$88,$00
+
+; frame $51: 4 tiles, offset set $0C
+Spr_51:                            ; 3E:C73B
+    .byte $04,$0C,$89,$00,$8A,$00,$8B,$00,$8C,$00
+
+; frame $52: 4 tiles, offset set $0C
+Spr_52:                            ; 3E:C745
+    .byte $04,$0C,$8D,$00,$8E,$00,$8F,$00,$AF,$00
+
+; frame $53: 4 tiles, offset set $0C
+Spr_53:                            ; 3E:C74F
+    .byte $04,$0C,$8B,$02,$8C,$02,$89,$02,$8A,$02
+
+; frame $54: 4 tiles, offset set $0C
+Spr_54:                            ; 3E:C759
+    .byte $04,$0C,$87,$02,$88,$02,$85,$02,$86,$02
+
+; frame $55: 4 tiles, offset set $0C
+Spr_55:                            ; 3E:C763
+    .byte $04,$0C,$8C,$03,$8B,$03,$8A,$03,$89,$03
+
+; frame $56: 4 tiles, offset set $0C
+Spr_56:                            ; 3E:C76D
+    .byte $04,$0C,$8E,$01,$8D,$01,$AF,$01,$8F,$01
+
+; frame $57: 4 tiles, offset set $0C
+Spr_57:                            ; 3E:C777
+    .byte $04,$0C,$8A,$01,$89,$01,$8C,$01,$8B,$01
+
+; frame $58: 5 tiles, offset set $03
+Spr_58:                            ; 3E:C781
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $59: 5 tiles, offset set $03
+Spr_59:                            ; 3E:C78D
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $5A: 5 tiles, offset set $03
+Spr_5A:                            ; 3E:C799
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $5B: 5 tiles, offset set $03
+Spr_5B:                            ; 3E:C7A5
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $5C: 5 tiles, offset set $03
+Spr_5C:                            ; 3E:C7B1
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $5D: 5 tiles, offset set $03
+Spr_5D:                            ; 3E:C7BD
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $5E: 5 tiles, offset set $03
+Spr_5E:                            ; 3E:C7C9
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $5F: 5 tiles, offset set $03
+Spr_5F:                            ; 3E:C7D5
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $60: 8 tiles, offset set $13
+Spr_60:                            ; 3E:C7E1
+    .byte $08,$13,$90,$00,$91,$00,$92,$00,$93,$00,$94,$00,$95,$00,$96,$00,$96,$01
+
+; frame $61: 5 tiles, offset set $15
+Spr_61:                            ; 3E:C7F3
+    .byte $05,$15,$A0,$00,$A1,$00,$A2,$00,$9E,$00,$9F,$00
+
+; frame $62: 10 tiles, offset set $14
+Spr_62:                            ; 3E:C7FF
+    .byte $0A,$14,$9B,$00,$9C,$00,$99,$00,$9A,$00,$97,$00,$98,$00,$FF,$00,$FF,$00,$9D,$00,$9D,$02
+
+; frame $63: 7 tiles, offset set $16
+Spr_63:                            ; 3E:C815
+    .byte $07,$16,$A2,$02,$A1,$02,$A0,$02,$FF,$00,$FF,$00,$9F,$02,$9E,$02
+
+; frame $64: 10 tiles, offset set $13
+Spr_64:                            ; 3E:C825
+    .byte $0A,$13,$94,$02,$95,$02,$92,$02,$93,$02,$90,$02,$91,$02,$FF,$00,$FF,$00,$96,$02,$96,$03
+
+; frame $65: 7 tiles, offset set $15
+Spr_65:                            ; 3E:C83B
+    .byte $07,$15,$A2,$03,$A1,$03,$A0,$03,$FF,$00,$FF,$00,$9F,$03,$9E,$03
+
+; frame $66: 8 tiles, offset set $14
+Spr_66:                            ; 3E:C84B
+    .byte $08,$14,$97,$01,$98,$01,$99,$01,$9A,$01,$9B,$01,$9C,$01,$9D,$01,$9D,$03
+
+; frame $67: 5 tiles, offset set $16
+Spr_67:                            ; 3E:C85D
+    .byte $05,$16,$A0,$01,$A1,$01,$A2,$01,$9E,$01,$9F,$01
+
+; frame $68..$70: 7 tiles, offset set $11
+Spr_68:                            ; 3E:C869
+    .byte $07,$11,$B0,$00,$B1,$00,$B2,$00,$B3,$00,$B2,$01,$B4,$00,$B5,$00
+
+; frame $71: 7 tiles, offset set $12
+Spr_71:                            ; 3E:C879
+    .byte $07,$12,$B6,$00,$B7,$00,$B8,$00,$B9,$00,$B8,$01,$BA,$00,$BB,$00
+
+; frame $72: 15 tiles, offset set $1F
+Spr_72:                            ; 3E:C889
+    .byte $0F,$1F,$C0,$00,$C1,$00,$C2,$00,$C3,$00,$B0,$00,$C4,$00,$C5,$00,$C6,$00,$C7,$00,$C8,$00,$C9,$00,$C7,$01,$C8,$01,$CA,$00,$C6,$00
+
+; frame $73: 7 tiles, offset set $20
+Spr_73:                            ; 3E:C8A9
+    .byte $07,$20,$CB,$00,$CC,$00,$CD,$00,$CE,$00,$CF,$00,$BC,$00,$B0,$01
+
+; frame $74: 4 tiles, offset set $1A
+Spr_74:                            ; 3E:C8B9
+    .byte $04,$1A,$BD,$00,$BE,$00,$BD,$01,$BF,$00
+
+; frame $75, $76, $77, $78, $79: 4 tiles, offset set $0C
+Spr_75:                            ; 3E:C8C3
+    .byte $04,$0C,$28,$00,$29,$00,$2A,$00,$2B,$00
+
+; frame $7A: 3 tiles, offset set $2B
+Spr_7A:                            ; 3E:C8CD
+    .byte $03,$2B,$2C,$00,$2D,$00,$2E,$00
+
+; frame $7B: 3 tiles, offset set $2B
+Spr_7B:                            ; 3E:C8D5
+    .byte $03,$2B,$2F,$00,$6F,$00,$EF,$00
+
+; frame $7C: 3 tiles, offset set $2B
+Spr_7C:                            ; 3E:C8DD
+    .byte $03,$2B,$6C,$00,$6D,$00,$6E,$00
+
+; frame $7D: 3 tiles, offset set $2B
+Spr_7D:                            ; 3E:C8E5
+    .byte $03,$2B,$6C,$00,$6D,$00,$6E,$00
+
+; frame $7E: 3 tiles, offset set $2B
+Spr_7E:                            ; 3E:C8ED
+    .byte $03,$2B,$2F,$00,$6F,$00,$EF,$00
+
+; frame $7F: 3 tiles, offset set $2B
+Spr_7F:                            ; 3E:C8F5
+    .byte $03,$2B,$2C,$00,$2D,$00,$2E,$00
+
+; frame $80: 4 tiles, offset set $0C
+Spr_80:                            ; 3E:C8FD
+    .byte $04,$0C,$E0,$00,$E1,$00,$E0,$02,$E1,$02
+
+; frame $81: 4 tiles, offset set $0C
+Spr_81:                            ; 3E:C907
+    .byte $04,$0C,$E2,$00,$E3,$00,$E3,$03,$E2,$03
+
+; frame $82: 4 tiles, offset set $0C
+Spr_82:                            ; 3E:C911
+    .byte $04,$0C,$E4,$00,$E5,$00,$E5,$03,$E4,$03
+
+; frame $83: 4 tiles, offset set $0C
+Spr_83:                            ; 3E:C91B
+    .byte $04,$0C,$E6,$00,$E7,$00,$E7,$03,$E6,$03
+
+; frame $84: 4 tiles, offset set $27
+Spr_84:                            ; 3E:C925
+    .byte $04,$27,$E8,$00,$E8,$01,$E8,$02,$E8,$03
+
+; frame $85: 8 tiles, offset set $2A
+Spr_85:                            ; 3E:C92F
+    .byte $08,$2A,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$E9,$00,$E9,$01,$E9,$02,$E9,$03
+
+; frame $86: 8 tiles, offset set $2A
+Spr_86:                            ; 3E:C941
+    .byte $08,$2A,$EA,$00,$EA,$01,$EA,$02,$EA,$03,$E8,$00,$E8,$01,$E8,$02,$E8,$03
+
+; frame $87: 12 tiles, offset set $27
+Spr_87:                            ; 3E:C953
+    .byte $0C,$27,$E9,$00,$E9,$01,$E9,$02,$E9,$03,$EB,$00,$EB,$01,$EB,$02,$EB,$03,$EA,$00,$EA,$01,$EA,$02,$EA,$03
+
+; frame $88: 4 tiles, offset set $27
+Spr_88:                            ; 3E:C96D
+    .byte $04,$27,$E8,$00,$E8,$01,$E8,$02,$E8,$03
+
+; frame $89: 8 tiles, offset set $2A
+Spr_89:                            ; 3E:C977
+    .byte $08,$2A,$E9,$00,$E9,$01,$E9,$02,$E9,$03,$E8,$00,$E8,$01,$E8,$02,$E8,$03
+
+; frame $8A: 12 tiles, offset set $27
+Spr_8A:                            ; 3E:C989
+    .byte $0C,$27,$EA,$00,$EA,$01,$EA,$02,$EA,$03,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$E9,$00,$E9,$01,$E9,$02,$E9,$03
+
+; frame $8B: 12 tiles, offset set $27
+Spr_8B:                            ; 3E:C9A3
+    .byte $0C,$27,$EB,$00,$EB,$01,$EB,$02,$EB,$03,$E9,$00,$E9,$01,$E9,$02,$E9,$03,$EA,$00,$EA,$01,$EA,$02,$EA,$03
+
+; frame $8C: 6 tiles, offset set $29
+Spr_8C:                            ; 3E:C9BD
+    .byte $06,$29,$ED,$00,$E8,$00,$E8,$01,$E8,$02,$E8,$03,$EC,$00
+
+; frame $8D: 2 tiles, offset set $28
+Spr_8D:                            ; 3E:C9CB
+    .byte $02,$28,$EC,$00,$ED,$00
+
+; frame $8E: 1 tiles, offset set $00
+Spr_8E:                            ; 3E:C9D1
+    .byte $01,$00,$FF,$00
+
+; frame $8F: 1 tiles, offset set $00
+Spr_8F:                            ; 3E:C9D5
+    .byte $01,$00,$FF,$00
+
+; frame $90: 4 tiles, offset set $0C
+Spr_90:                            ; 3E:C9D9
+    .byte $04,$0C,$DE,$00,$DF,$00,$DF,$03,$DE,$03
+
+; frame $91: 4 tiles, offset set $0F
+Spr_91:                            ; 3E:C9E3
+    .byte $04,$0F,$D0,$00,$D0,$01,$D1,$00,$D1,$01
+
+; frame $92: 4 tiles, offset set $0C
+Spr_92:                            ; 3E:C9ED
+    .byte $04,$0C,$D2,$00,$D3,$03,$D3,$00,$D2,$03
+
+; frame $93: 9 tiles, offset set $10
+Spr_93:                            ; 3E:C9F7
+    .byte $09,$10,$D4,$00,$D5,$00,$D4,$01,$D6,$00,$D7,$00,$D6,$01,$D8,$00,$D5,$02,$D8,$01
+
+; frame $94: 9 tiles, offset set $10
+Spr_94:                            ; 3E:CA0B
+    .byte $09,$10,$D9,$00,$DA,$00,$D9,$01,$DB,$00,$DC,$00,$DB,$01,$DD,$00,$DA,$02,$DD,$01
+
+; frame $95: 9 tiles, offset set $10
+Spr_95:                            ; 3E:CA1F
+    .byte $09,$10,$D4,$00,$D5,$00,$D4,$01,$D6,$00,$D7,$00,$D6,$01,$D8,$00,$D5,$02,$D8,$01
+
+; frame $96: 9 tiles, offset set $10
+Spr_96:                            ; 3E:CA33
+    .byte $09,$10,$D9,$00,$DA,$00,$D9,$01,$DB,$00,$DC,$00,$DB,$01,$DD,$00,$DA,$02,$DD,$01
+
+; frame $97: 4 tiles, offset set $0C
+Spr_97:                            ; 3E:CA47
+    .byte $04,$0C,$DE,$00,$DF,$00,$DF,$03,$DE,$03
+
+; frame $98: 3 tiles, offset set $07
+Spr_98:                            ; 3E:CA51
+    .byte $03,$07,$52,$00,$52,$02,$53,$00
+
+; frame $99: 2 tiles, offset set $08
+Spr_99:                            ; 3E:CA59
+    .byte $02,$08,$54,$00,$54,$02
+
+; frame $9A: 3 tiles, offset set $09
+Spr_9A:                            ; 3E:CA5F
+    .byte $03,$09,$55,$00,$55,$02,$56,$00
+
+; frame $9B: 3 tiles, offset set $09
+Spr_9B:                            ; 3E:CA67
+    .byte $03,$09,$57,$00,$57,$02,$58,$00
+
+; frame $9C: 3 tiles, offset set $09
+Spr_9C:                            ; 3E:CA6F
+    .byte $03,$09,$55,$00,$55,$02,$56,$00
+
+; frame $9D: 2 tiles, offset set $08
+Spr_9D:                            ; 3E:CA77
+    .byte $02,$08,$54,$00,$54,$02
+
+; frame $9E: 3 tiles, offset set $07
+Spr_9E:                            ; 3E:CA7D
+    .byte $03,$07,$52,$00,$52,$02,$53,$00
+
+; frame $9F: 3 tiles, offset set $09
+Spr_9F:                            ; 3E:CA85
+    .byte $03,$09,$59,$00,$5A,$00,$5B,$00
+
+; frame $A0: 2 tiles, offset set $05
+Spr_A0:                            ; 3E:CA8D
+    .byte $02,$05,$FE,$00,$FE,$01
+
+; frame $A1: 5 tiles, offset set $03
+Spr_A1:                            ; 3E:CA93
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $A2: 5 tiles, offset set $1A
+Spr_A2:                            ; 3E:CA9F
+    .byte $05,$1A,$37,$00,$38,$00,$37,$01,$39,$00,$B0,$00
+
+; frame $A3: 3 tiles, offset set $22
+Spr_A3:                            ; 3E:CAAB
+    .byte $03,$22,$3A,$00,$3B,$00,$3A,$01
+
+; frame $A4: 5 tiles, offset set $1B
+Spr_A4:                            ; 3E:CAB3
+    .byte $05,$1B,$B0,$00,$3C,$00,$3D,$00,$3E,$00,$3D,$01
+
+; frame $A5: 10 tiles, offset set $1C
+Spr_A5:                            ; 3E:CABF
+    .byte $0A,$1C,$3F,$00,$F0,$00,$F1,$00,$F2,$00,$F3,$00,$F4,$00,$F5,$00,$B0,$00,$B0,$00,$B0,$00
+
+; frame $A6: 5 tiles, offset set $1D
+Spr_A6:                            ; 3E:CAD5
+    .byte $05,$1D,$F6,$00,$F6,$01,$F7,$00,$F8,$00,$F7,$01
+
+; frame $A7: 3 tiles, offset set $22
+Spr_A7:                            ; 3E:CAE1
+    .byte $03,$22,$F9,$00,$FA,$00,$F9,$01
+
+; frame $A8: 5 tiles, offset set $1E
+Spr_A8:                            ; 3E:CAE9
+    .byte $05,$1E,$FB,$00,$FC,$00,$FB,$01,$FD,$00,$FD,$01
+
+; frame $A9: 5 tiles, offset set $03
+Spr_A9:                            ; 3E:CAF5
+    .byte $05,$03,$33,$00,$34,$00,$33,$01,$35,$00,$36,$00
+
+; frame $AA: 4 tiles, offset set $2E, text "LAST"
+Spr_AA:                            ; 3E:CB01
+    .byte $04,$2E,$15,$00,$0A,$00,$1C,$00,$1D,$00
+
+; frame $AB: 5 tiles, offset set $2E, text "STAGE"
+Spr_AB:                            ; 3E:CB0B
+    .byte $05,$2E,$1C,$00,$1D,$00,$0A,$00,$10,$00,$0E,$00
+
+; frame $AC: 5 tiles, offset set $2E, text "READY"
+Spr_AC:                            ; 3E:CB17
+    .byte $05,$2E,$1B,$00,$0E,$00,$0A,$00,$0D,$00,$22,$00
+
+; frame $AD: 8 tiles, offset set $2E, text "PLAYER 1"
+Spr_AD:                            ; 3E:CB23
+    .byte $08,$2E,$19,$00,$15,$00,$0A,$00,$22,$00,$0E,$00,$1B,$00,$FF,$00,$01,$00
+
+; frame $AE: 3 tiles, offset set $2E
+Spr_AE:                            ; 3E:CB35
+    .byte $03,$2E,$FE,$00,$FE,$01,$1A,$00
+
+; frame $AF: 8 tiles, offset set $2E, text "PLAYER 2"
+Spr_AF:                            ; 3E:CB3D
+    .byte $08,$2E,$19,$00,$15,$00,$0A,$00,$22,$00,$0E,$00,$1B,$00,$FF,$00,$02,$00
+
+; frame $B0: 2 tiles, offset set $2D
+Spr_B0:                            ; 3E:CB4F
+    .byte $02,$2D,$A5,$00,$AC,$00
+
+; frame $B1: 3 tiles, offset set $2D
+Spr_B1:                            ; 3E:CB55
+    .byte $03,$2D,$AA,$00,$AC,$00,$AE,$00
+
+; frame $B2: 3 tiles, offset set $2D
+Spr_B2:                            ; 3E:CB5D
+    .byte $03,$2D,$AA,$00,$AD,$00,$AE,$00
+
+; frame $B3: 3 tiles, offset set $2D
+Spr_B3:                            ; 3E:CB65
+    .byte $03,$2D,$AB,$00,$AC,$00,$AE,$00
+
+; frame $B4: 3 tiles, offset set $2D
+Spr_B4:                            ; 3E:CB6D
+    .byte $03,$2D,$AB,$00,$AD,$00,$AE,$00
+
+; frame $B5: 3 tiles, offset set $2D
+Spr_B5:                            ; 3E:CB75
+    .byte $03,$2D,$A3,$00,$AC,$00,$AE,$00
+
+; frame $B6: 3 tiles, offset set $2D
+Spr_B6:                            ; 3E:CB7D
+    .byte $03,$2D,$A3,$00,$AD,$00,$AE,$00
+
+; frame $B7: 3 tiles, offset set $2D
+Spr_B7:                            ; 3E:CB85
+    .byte $03,$2D,$A4,$00,$AC,$00,$AE,$00
+
+; frame $B8: 3 tiles, offset set $2D
+Spr_B8:                            ; 3E:CB8D
+    .byte $03,$2D,$A4,$00,$AD,$00,$AE,$00
+
+; frame $B9: 3 tiles, offset set $2D
+Spr_B9:                            ; 3E:CB95
+    .byte $03,$2D,$A5,$00,$AC,$00,$AE,$00
+
+; frame $BA: 3 tiles, offset set $2D
+Spr_BA:                            ; 3E:CB9D
+    .byte $03,$2D,$A5,$00,$AD,$00,$AE,$00
+
+; frame $BB: 3 tiles, offset set $2D
+Spr_BB:                            ; 3E:CBA5
+    .byte $03,$2D,$A6,$00,$AC,$00,$AE,$00
+
+; frame $BC: 3 tiles, offset set $2D
+Spr_BC:                            ; 3E:CBAD
+    .byte $03,$2D,$A6,$00,$AD,$00,$AE,$00
+
+; frame $BD: 3 tiles, offset set $2D
+Spr_BD:                            ; 3E:CBB5
+    .byte $03,$2D,$A7,$00,$AC,$00,$AE,$00
+
+; frame $BE: 3 tiles, offset set $2D
+Spr_BE:                            ; 3E:CBBD
+    .byte $03,$2D,$A7,$00,$AD,$00,$AE,$00
+
+; frame $BF: 3 tiles, offset set $2D
+Spr_BF:                            ; 3E:CBC5
+    .byte $03,$2D,$A8,$00,$AC,$00,$AE,$00
+
+; frame $C0: 3 tiles, offset set $2D
+Spr_C0:                            ; 3E:CBCD
+    .byte $03,$2D,$A8,$00,$AD,$00,$AE,$00
+
+; frame $C1: 3 tiles, offset set $2D
+Spr_C1:                            ; 3E:CBD5
+    .byte $03,$2D,$A9,$00,$AC,$00,$AE,$00
+
+; frame $C2: 3 tiles, offset set $2D
+Spr_C2:                            ; 3E:CBDD
+    .byte $03,$2D,$AA,$00,$AC,$00,$AC,$00
+
+; frame $C3: 3 tiles, offset set $2D
+Spr_C3:                            ; 3E:CBE5
+    .byte $03,$2D,$AB,$00,$AC,$00,$AC,$00
+
+; frame $C4: 3 tiles, offset set $2D
+Spr_C4:                            ; 3E:CBED
+    .byte $03,$2D,$A3,$00,$AC,$00,$AC,$00
+
+; frame $C5: 3 tiles, offset set $2D
+Spr_C5:                            ; 3E:CBF5
+    .byte $03,$2D,$A4,$00,$AC,$00,$AC,$00
+
+; frame $C6: 3 tiles, offset set $2D
+Spr_C6:                            ; 3E:CBFD
+    .byte $03,$2D,$A5,$00,$AC,$00,$AC,$00
+
+; Per offset set: list of (X, Y) signed tile offsets, one pair per tile of
+; a metasprite.
+SprOffsetTable:                    ; 3E:CC05
+    .word SprOffs_00
+    .word SprOffs_01
+    .word SprOffs_02
+    .word SprOffs_03
+    .word SprOffs_04
+    .word SprOffs_05
+    .word SprOffs_06
+    .word SprOffs_07
+    .word SprOffs_08
+    .word SprOffs_09
+    .word SprOffs_0A
+    .word SprOffs_0B
+    .word SprOffs_0C
+    .word SprOffs_0D
+    .word SprOffs_0E
+    .word SprOffs_0F
+    .word SprOffs_10
+    .word SprOffs_11
+    .word SprOffs_12
+    .word SprOffs_13
+    .word SprOffs_14
+    .word SprOffs_15
+    .word SprOffs_16
+    .word SprOffs_17
+    .word SprOffs_18
+    .word SprOffs_19
+    .word SprOffs_1A
+    .word SprOffs_1B
+    .word SprOffs_1C
+    .word SprOffs_1D
+    .word SprOffs_1E
+    .word SprOffs_1F
+    .word SprOffs_20
+    .word SprOffs_21
+    .word SprOffs_21
+    .word SprOffs_23
+    .word SprOffs_23
+    .word SprOffs_23
+    .word SprOffs_23
+    .word SprOffs_23
+    .word SprOffs_28
+    .word SprOffs_29
+    .word SprOffs_2A
+    .word SprOffs_2B
+    .word SprOffs_2C
+    .word SprOffs_2C
+    .word SprOffs_2E
+SprOffs_00:                        ; 3E:CC63
+    .byte $FC,$04
+SprOffs_01:                        ; 3E:CC65
+    .byte $F8,$04,$00,$04
+SprOffs_02:                        ; 3E:CC69
+    .byte $F8,$04,$01,$04
+SprOffs_03:                        ; 3E:CC6D
+    .byte $F4,$00,$FC,$00,$03,$00,$F8,$08,$00,$08
+SprOffs_04:                        ; 3E:CC77
+    .byte $F8,$08,$FF,$08,$FC,$00
+SprOffs_05:                        ; 3E:CC7D
+    .byte $F8,$04,$FF,$04
+SprOffs_06:                        ; 3E:CC81
+    .byte $F8,$00,$FF,$00,$FC,$08
+SprOffs_07:                        ; 3E:CC87
+    .byte $00,$01,$00,$08,$F8,$04
+SprOffs_08:                        ; 3E:CC8D
+    .byte $FC,$01,$FC,$08
+SprOffs_09:                        ; 3E:CC91
+    .byte $F8,$01,$F8,$08,$00,$04
+SprOffs_0A:                        ; 3E:CC97
+    .byte $F8,$08,$00,$08,$FC,$00
+SprOffs_0B:                        ; 3E:CC9D
+    .byte $FC,$00,$FC,$08
+SprOffs_0C:                        ; 3E:CCA1
+    .byte $F8,$00,$00,$00,$F8,$08,$00,$08
+SprOffs_0D:                        ; 3E:CCA9
+    .byte $F8,$04,$00,$04,$E8,$04,$10,$04
+SprOffs_0E:                        ; 3E:CCB1
+    .byte $F8,$04,$01,$04,$E8,$04,$10,$04
+SprOffs_0F:                        ; 3E:CCB9
+    .byte $F8,$00,$FF,$00,$F8,$08,$FF,$08
+SprOffs_10:                        ; 3E:CCC1
+    .byte $F4,$FC,$FC,$FC,$04,$FC,$F4,$04,$FC,$04,$04,$04,$F4,$0C,$FC,$0C
+    .byte $04,$0C
+SprOffs_11:                        ; 3E:CCD3
+    .byte $F4,$FC,$FC,$FC,$F4,$04,$FC,$04,$03,$04,$F4,$0C,$FC,$0C
+SprOffs_12:                        ; 3E:CCE1
+    .byte $F8,$FC,$00,$FC,$F4,$04,$FC,$04,$03,$04,$F8,$0C,$00,$0C
+SprOffs_13:                        ; 3E:CCEF
+    .byte $F8,$FC,$00,$FC,$F8,$04,$00,$04,$F8,$0C,$00,$0C,$F0,$00,$07,$00
+    .byte $F0,$08,$07,$08
+SprOffs_14:                        ; 3E:CD03
+    .byte $F4,$00,$F4,$08,$FC,$00,$FC,$08,$04,$00,$04,$08,$F8,$F8,$F8,$0F
+    .byte $00,$F8,$00,$0F
+SprOffs_15:                        ; 3E:CD17
+    .byte $02,$FE,$FC,$04,$F6,$0A,$FA,$FC,$04,$06,$F4,$02,$FE,$0C
+SprOffs_16:                        ; 3E:CD25
+    .byte $F6,$FE,$FC,$04,$02,$0A,$FE,$FC,$F4,$06,$04,$02,$FA,$0C
+SprOffs_17:                        ; 3E:CD33
+    .byte $00,$08,$00,$00,$F8,$04
+SprOffs_18:                        ; 3E:CD39
+    .byte $F8,$00,$F8,$08,$00,$04
+SprOffs_19:                        ; 3E:CD3F
+    .byte $F8,$00,$00,$00,$FC,$08
+SprOffs_1A:                        ; 3E:CD45
+    .byte $F4,$02,$FC,$02,$03,$02,$FC,$0A,$F4,$0A
+SprOffs_1B:                        ; 3E:CD4F
+    .byte $F4,$01,$FC,$FE,$F4,$06,$FC,$06,$03,$06
+SprOffs_1C:                        ; 3E:CD59
+    .byte $F8,$FC,$00,$FC,$F8,$04,$00,$04,$F4,$0C,$FC,$0C,$04,$0C,$F0,$01
+    .byte $F0,$0A,$EC,$0C
+SprOffs_1D:                        ; 3E:CD6D
+    .byte $F8,$FE,$FF,$FE,$F4,$06,$FC,$06,$03,$06
+SprOffs_1E:                        ; 3E:CD77
+    .byte $F4,$02,$FC,$02,$03,$02,$F8,$0A,$FF,$0A
+SprOffs_1F:                        ; 3E:CD81
+    .byte $FC,$F4,$FC,$FC,$FC,$04,$FC,$0C,$F0,$16,$F8,$14,$00,$14,$F4,$FA
+    .byte $E4,$00,$EC,$00,$F4,$02,$13,$00,$0B,$00,$03,$02,$04,$FA
+SprOffs_20:                        ; 3E:CD9F
+    .byte $FC,$FC,$FC,$04,$FC,$0C,$EC,$00,$F4,$00,$04,$00,$0C,$04
+SprOffs_21:                        ; 3E:CDAD
+    .byte $F4,$04,$FC,$04,$03,$04
+SprOffs_23:                        ; 3E:CDB3
+    .byte $F6,$F8,$FE,$F8,$F6,$00,$FE,$00,$FD,$FF,$05,$FF,$FD,$07,$05,$07
+    .byte $F3,$05,$FB,$05,$F3,$0D,$FB,$0D
+SprOffs_28:                        ; 3E:CDCB
+    .byte $01,$03,$F7,$09
+SprOffs_29:                        ; 3E:CDCF
+    .byte $FA,$FC,$FD,$FF,$05,$FF,$FD,$07,$05,$07,$F7,$09
+SprOffs_2A:                        ; 3E:CDDB
+    .byte $FD,$FF,$05,$FF,$FD,$07,$05,$07,$F3,$05,$FB,$05,$F3,$0D,$FB,$0D
+SprOffs_2B:                        ; 3E:CDEB
+    .byte $FA,$FC,$FA,$04,$02,$04
+SprOffs_2C:                        ; 3E:CDF1
+    .byte $F4,$04,$FC,$04,$04,$04
+SprOffs_2E:                        ; 3E:CDF7
+    .byte $00,$00,$08,$00,$10,$00,$18,$00,$20,$00,$28,$00,$30,$00,$38,$00
+
+; Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile.
+SprPaletteTable:                   ; 3E:CE07
+    .word SprPalette0
+    .word SprPalette1
+    .word SprPalette2
+    .word SprPalette3
+    .word SprPalette4
+SprPalette0:                       ; 3E:CE11
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+SprPalette1:                       ; 3E:CE21
+    .byte $01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01
+SprPalette2:                       ; 3E:CE31
+    .byte $02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02
+SprPalette3:                       ; 3E:CE41
+    .byte $03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03
+
+; First tile palette 1, the others palette 2.
+SprPalette4:                       ; 3E:CE51
+    .byte $01,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02
+
+; Task $08: the player's plane (object 0) and the side fighters (1, 2).
+; Puts the plane on the carrier (world X $0102, Y page 1 line $50) and, on a fresh
+; start (StageState = 0), plays the take-off: frames $A0..$A8 while moving
+; up with PlayerTakeoffStep, sounds $0A/$15, then the stage music ($0E/$16).
+; After a death (StageState != 0) it starts in the air.  Then runs
+; PlayerTask_Loop forever.
+PlayerTask:                        ; 3E:CE61
     ldx #$00
-    lda $048E
+    lda ObjFlags
     ora #$08
     ora #$80
-    sta $048E
+    sta ObjFlags
     lda #$01
-    sta $056F
-    sta $0524
+    sta ObjXHi
+    sta ObjYHi
     lda #$02
-    sta $0588
+    sta ObjXLo
     lda #$50
-    sta $053D
+    sta ObjYLo
     lda #$00
-    sta $05A1
-    sta $0556
+    sta ObjXFrac
+    sta ObjYFrac
     lda #$03
-    sta $04F2
+    sta ObjPalette
     lda $07BC
     beq loc_CE9C
-    lda $0437                       ; [static]
+    lda StageState                  ; [static]
     bne loc_CE99                    ; [static]
-    jmp loc_CF52                    ; [static]
+    jmp PlayerTask_StartMusic       ; [static]
 
 loc_CE99:                          ; 3E:CE99
-    jmp loc_CF5C                    ; [static]
+    jmp PlayerTask_InitFlight       ; [static]
 
 loc_CE9C:                          ; 3E:CE9C
-    lda $0437
+    lda StageState
     beq loc_CEA4
-    jmp loc_CF5C
+    jmp PlayerTask_InitFlight
 
 loc_CEA4:                          ; 3E:CEA4
     lda #$A0
-    sta $04D9
+    sta ObjFrame
     jsr TaskYield
 loc_CEAC:                          ; 3E:CEAC
     lda #$00
-    sta $050B
+    sta ObjDir
     lda #$08
-    sta $05BA
+    sta ObjSpeed
 loc_CEB6:                          ; 3E:CEB6
     lda #$0A
     jsr sub_A06B
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$28
     bcc loc_CEB6
     lda #$0A
     jsr sub_A094
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
     lda #$15
     jsr sub_A06B
 loc_CED4:                          ; 3E:CED4
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$08
     bcc loc_CED4
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_CEE3:                          ; 3E:CEE3
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$08
     bcc loc_CEE3
-    inc $04D9
+    inc ObjFrame
     jsr TaskYield
     jsr TaskYield
     jsr TaskYield
-    inc $04D9
+    inc ObjFrame
     lda #$08
-    sta $050B,x
+    sta ObjDir,x
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_CF03:                          ; 3E:CF03
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$0A
     bcc loc_CF03
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_CF12:                          ; 3E:CF12
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$14
     bcc loc_CF12
 loc_CF19:                          ; 3E:CF19
-    jsr sub_CF91
-    lda $04A7,x
+    jsr PlayerTakeoffStep
+    lda ObjScreenY,x
     cmp #$C0
     bcc loc_CF19
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_CF2B:                          ; 3E:CF2B
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$08
     bcc loc_CF2B
-    inc $04D9
+    inc ObjFrame
     jsr TaskYield
     jsr TaskYield
     jsr TaskYield
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $050B
+    sta ObjDir
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_CF4B:                          ; 3E:CF4B
-    jsr sub_CF91
+    jsr PlayerTakeoffStep
     cmp #$0A
     bcc loc_CF4B
-loc_CF52:                          ; 3E:CF52
+PlayerTask_StartMusic:             ; 3E:CF52
     lda #$0E
     jsr sub_A06B
     lda #$16
     jsr sub_A06B
-loc_CF5C:                          ; 3E:CF5C
+
+; Flying position (world X $0102, Y page 1 line $30), speed $14, frame 0; clears the
+; take-off (bit 6) and hit (bit 0) flags.
+PlayerTask_InitFlight:             ; 3E:CF5C
     lda #$01
-    sta $056F
-    sta $0524
+    sta ObjXHi
+    sta ObjYHi
     lda #$02
-    sta $0588
+    sta ObjXLo
     lda #$30
-    sta $053D
+    sta ObjYLo
     lda #$00
-    sta $05A1
-    sta $0556
+    sta ObjXFrac
+    sta ObjYFrac
     lda #$00
-    sta $04D9
+    sta ObjFrame
     lda #$14
-    sta $05BA
+    sta ObjSpeed
     jsr sub_B02D
-    lda $048E
+    lda ObjFlags
     and #$BE
-    sta $048E
+    sta ObjFlags
     jsr TaskYield
-    jmp loc_CFA3
+    jmp PlayerTask_Loop
 
 
-sub_CF91:                          ; 3E:CF91
+; Move object X by speed 8 in its direction, update the screen position,
+; yield, then return ++ObjTimer[0] in A.
+PlayerTakeoffStep:                 ; 3E:CF91
     lda #$08
     jsr sub_AE9E
     jsr sub_B02D
     jsr TaskYield
-    inc $069B
-    lda $069B
+    inc ObjTimer
+    lda ObjTimer
     rts
 
-loc_CFA3:                          ; 3E:CFA3
+
+; Once per pass, for X = 0..2 (objects in use only): exploding -> explosion
+; animation; hit and not landing -> PlayerHit; player (X = 0) -> joypad
+; control; side fighters -> leaving / entering / follow the player.
+PlayerTask_Loop:                   ; 3E:CFA3
     ldx #$00
 loc_CFA5:                          ; 3E:CFA5
-    lda $048E,x
+    lda ObjFlags,x
     and #$08
     bne loc_CFB7
-loc_CFAC:                          ; 3E:CFAC
+PlayerTask_Next:                   ; 3E:CFAC
     inx
     cpx #$03
     bne loc_CFA5
     jsr TaskYield
-    jmp loc_CFA3
+    jmp PlayerTask_Loop
 
 loc_CFB7:                          ; 3E:CFB7
-    lda $048E,x
+    lda ObjFlags,x
     and #$20
     beq loc_CFC1
-    jmp loc_D3B3
+    jmp PlayerExplode
 
 loc_CFC1:                          ; 3E:CFC1
-    jsr sub_D592
+    jsr IsStageClear
     beq loc_CFCE
     jsr sub_B225
     beq loc_CFCE
-    jmp loc_D39C
+    jmp PlayerHit
 
 loc_CFCE:                          ; 3E:CFCE
     cpx #$00
     bne loc_CFD5
-    jmp loc_D00B
+    jmp PlayerControl
 
 loc_CFD5:                          ; 3E:CFD5
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$10                        ; [static]
     beq loc_CFDF                    ; [static]
-    jmp loc_D40E                    ; [static]
+    jmp SideFighterLeave            ; [static]
 
 loc_CFDF:                          ; 3E:CFDF
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$02                        ; [static]
     beq loc_CFE9                    ; [static]
-    jmp loc_D48F                    ; [static]
+    jmp SideFighterEnter            ; [static]
 
 loc_CFE9:                          ; 3E:CFE9
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$04                        ; [static]
     beq loc_CFF3                    ; [static]
-    jmp loc_D4AE                    ; [static]
+    jmp SideFighterApproach         ; [static]
 
 loc_CFF3:                          ; 3E:CFF3
-    jsr sub_D052                    ; [static]
-    lda $053D                       ; [static]
-    sta $053D,x                     ; [static]
-    lda $0524                       ; [static]
-    .byte $9D,$24,$05,$20,$2D,$B0,$20,$D1,$B1,$4C,$AC,$CF
-loc_D00B:                          ; 3E:D00B
-    jsr sub_D592
+    jsr SideFighterFollow           ; [static]
+    lda ObjYLo                      ; [static]
+    sta ObjYLo,x                    ; [static]
+    lda ObjYHi                      ; [static]
+    .byte $9D,$24,$05
+
+; Tracing anchor: the sta at $CFFF is shown as bytes because the CDL marks
+; its operand as read.  Side fighter: copy the player's Y, update screen
+; position and visibility.
+SideFighter_UpdatePos:             ; 3E:D002
+    jsr sub_B02D                    ; [static]
+    jsr sub_B1D1                    ; [static]
+    jmp PlayerTask_Next             ; [static]
+
+
+; A ($80) newly pressed: PlayerLoopTheLoop.  B ($40) held: PlayerCheckFire.
+; D-pad: PlayerMoveJoypad.  Input comes from ControlInput.
+PlayerControl:                     ; 3E:D00B
+    jsr IsStageClear
     beq loc_D018
     jsr sub_B225
     beq loc_D018
-    jmp loc_D39C                    ; [static]
+    jmp PlayerHit                   ; [static]
 
 loc_D018:                          ; 3E:D018
-    lda $0785
+    lda ControlInput
     and #$80
     bne loc_D022
     jmp loc_D037
 
 loc_D022:                          ; 3E:D022
-    lda $0388
+    lda PlayerButtonLatch
     and #$01
     bne loc_D03F
-    lda $0388
+    lda PlayerButtonLatch
     ora #$01
-    sta $0388
-    jsr sub_D0FA
+    sta PlayerButtonLatch
+    jsr PlayerLoopTheLoop
     jmp loc_D03F
 
 loc_D037:                          ; 3E:D037
-    lda $0388
+    lda PlayerButtonLatch
     and #$FE
-    sta $0388
+    sta PlayerButtonLatch
 loc_D03F:                          ; 3E:D03F
-    jsr sub_D0A1
-    jsr sub_D269
-    lda $0437
+    jsr PlayerCheckFire
+    jsr PlayerMoveJoypad
+    lda StageState
     cmp #$FF
     bne loc_D04F
-    jmp loc_D435                    ; [static]
+    jmp PlayerLand                  ; [static]
 
 loc_D04F:                          ; 3E:D04F
-    jmp loc_CFAC
+    jmp PlayerTask_Next
 
 
-sub_D052:                          ; 3E:D052
-    lda $048E,x
+; If side fighter X is visible, put it $15 pixels left (X = 1) or right
+; (X = 2) of the player.
+SideFighterFollow:                 ; 3E:D052
+    lda ObjFlags,x
     and #$80
     beq loc_D0A0
     cpx #$01                        ; [static]
     bne loc_D080                    ; [static]
-    lda $0588                       ; [static]
+    lda ObjXLo                      ; [static]
     sec                             ; [static]
     sbc #$15                        ; [static]
     bcs loc_D074                    ; [static]
-    sta $0588,x                     ; [static]
-    lda $056F                       ; [static]
+    sta ObjXLo,x                    ; [static]
+    lda ObjXHi                      ; [static]
     sec                             ; [static]
     sbc #$01                        ; [static]
-    sta $056F,x                     ; [static]
+    sta ObjXHi,x                    ; [static]
     jmp loc_D0A0                    ; [static]
 
 loc_D074:                          ; 3E:D074
-    sta $0588,x                     ; [static]
-    lda $056F                       ; [static]
-    sta $056F,x                     ; [static]
+    sta ObjXLo,x                    ; [static]
+    lda ObjXHi                      ; [static]
+    sta ObjXHi,x                    ; [static]
     jmp loc_D0A0                    ; [static]
 
 loc_D080:                          ; 3E:D080
-    lda $0588                       ; [static]
+    lda ObjXLo                      ; [static]
     clc                             ; [static]
     adc #$15                        ; [static]
     bcc loc_D097                    ; [static]
-    sta $0588,x                     ; [static]
-    lda $056F                       ; [static]
+    sta ObjXLo,x                    ; [static]
+    lda ObjXHi                      ; [static]
     clc                             ; [static]
     adc #$01                        ; [static]
-    sta $056F,x                     ; [static]
+    sta ObjXHi,x                    ; [static]
     jmp loc_D0A0                    ; [static]
 
 loc_D097:                          ; 3E:D097
-    sta $0588,x                     ; [static]
-    lda $056F                       ; [static]
-    sta $056F,x                     ; [static]
+    sta ObjXLo,x                    ; [static]
+    lda ObjXHi                      ; [static]
+    sta ObjXHi,x                    ; [static]
 loc_D0A0:                          ; 3E:D0A0
     rts
 
 
-sub_D0A1:                          ; 3E:D0A1
-    lda $0785
+; B button: fire at once when newly pressed, then every 10 passes while held
+; (AutoFireTimer).  Uses bit 4 of PlayerButtonLatch as the held flag.
+PlayerCheckFire:                   ; 3E:D0A1
+    lda ControlInput
     and #$40
     beq loc_D0CC
-    lda $0388
+    lda PlayerButtonLatch
     and #$10
     bne loc_D0BA
-    lda $0388
+    lda PlayerButtonLatch
     ora #$10
-    sta $0388
+    sta PlayerButtonLatch
     jmp loc_D0C2
 
 loc_D0BA:                          ; 3E:D0BA
-    inc $DB
-    lda $DB
+    inc AutoFireTimer
+    lda AutoFireTimer
     cmp #$0A
     bcc loc_D0D4
 loc_D0C2:                          ; 3E:D0C2
     lda #$00
-    sta $DB
-    jsr sub_D1B0
+    sta AutoFireTimer
+    jsr PlayerFireShot
     jmp loc_D0D4
 
 loc_D0CC:                          ; 3E:D0CC
-    lda $0388
+    lda PlayerButtonLatch
     and #$EF
-    sta $0388
+    sta PlayerButtonLatch
 loc_D0D4:                          ; 3E:D0D4
     rts
 
 
-sub_D0D5:                          ; 3E:D0D5
+; During a loop: keep the side fighters beside the player, then joypad
+; movement for the player.
+PlayerLoopUpdate:                  ; 3E:D0D5
     ldx #$01
-    jsr sub_D052
+    jsr SideFighterFollow
     jsr sub_B02D
     ldx #$02
-    jsr sub_D052
+    jsr SideFighterFollow
     jsr sub_B02D
     ldx #$00
-    jmp sub_D269
+    jmp PlayerMoveJoypad
 
 
-sub_D0EA:                          ; 3E:D0EA
+PlayerLoopStepUp:                  ; 3E:D0EA
     lda #$00
-    sta $050B
-    jmp sub_CF91
+    sta ObjDir
+    jmp PlayerTakeoffStep
 
 
-sub_D0F2:                          ; 3E:D0F2
+PlayerLoopStepDown:                ; 3E:D0F2
     lda #$08
-    sta $050B
-    jmp sub_CF91
+    sta ObjDir
+    jmp PlayerTakeoffStep
 
 
-sub_D0FA:                          ; 3E:D0FA
-    lda $0436
+; Loop-the-loop (A button) if Loops > 0: decrements Loops, sets the player's
+; bit 4 (not hit-tested while set), sound $15, frames $A1..$A7 moving up then
+; down, then frame 0 again.  Returns when the loop is over.
+PlayerLoopTheLoop:                 ; 3E:D0FA
+    lda Loops
     bne loc_D100
     rts
 
 loc_D100:                          ; 3E:D100
-    dec $0436
-    lda $048E
+    dec Loops
+    lda ObjFlags
     ora #$10
-    sta $048E
+    sta ObjFlags
     lda #$00
-    sta $069B
+    sta ObjTimer
     lda #$15
     jsr sub_A06B
 loc_D115:                          ; 3E:D115
-    jsr sub_D0D5
-    jsr sub_D0EA
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepUp
     cmp #$08
     bcc loc_D115
     lda #$A1
-    sta $04D9
+    sta ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D129:                          ; 3E:D129
-    jsr sub_D0D5
-    jsr sub_D0EA
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepUp
     cmp #$04
     bcc loc_D129
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D13B:                          ; 3E:D13B
-    jsr sub_D0D5
-    jsr sub_D0F2
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepDown
     cmp #$04
     bcc loc_D13B
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D14D:                          ; 3E:D14D
-    jsr sub_D0D5
-    jsr sub_D0F2
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepDown
     cmp #$08
     bcc loc_D14D
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D15F:                          ; 3E:D15F
-    jsr sub_D0D5
-    jsr sub_D0F2
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepDown
     cmp #$08
     bcc loc_D15F
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D171:                          ; 3E:D171
-    jsr sub_D0D5
-    jsr sub_D0F2
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepDown
     cmp #$04
     bcc loc_D171
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D183:                          ; 3E:D183
-    jsr sub_D0D5
-    jsr sub_D0EA
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepUp
     cmp #$04
     bcc loc_D183
-    inc $04D9
+    inc ObjFrame
     lda #$00
-    sta $069B
+    sta ObjTimer
 loc_D195:                          ; 3E:D195
-    jsr sub_D0A1
-    jsr sub_D0D5
-    jsr sub_D0EA
+    jsr PlayerCheckFire
+    jsr PlayerLoopUpdate
+    jsr PlayerLoopStepUp
     cmp #$08
     bcc loc_D195
     lda #$00
-    sta $04D9
-    lda $048E
+    sta ObjFrame
+    lda ObjFlags
     and #$EF
-    sta $048E
+    sta ObjFlags
     rts
 
 
-sub_D1B0:                          ; 3E:D1B0
+; Start one player shot in the first free object of $0B..$0D: position from
+; PlayerShotSetPos, frame 8 (9 with the power shot, player bit 1; wide shots
+; $0A..$0F while side fighters are in use, never seen), palette 1, sound $14.
+PlayerFireShot:                    ; 3E:D1B0
     lda #$0B
-    sta $071A
+    sta ShotSlot
     lda #$01
-    sta $0719
+    sta ShotsToFire
 loc_D1BA:                          ; 3E:D1BA
-    ldy $071A
-    lda $048E,y
+    ldy ShotSlot
+    lda ObjFlags,y
     bmi loc_D1C5
     jmp loc_D1C8
 
@@ -1143,75 +2141,75 @@ loc_D1C5:                          ; 3E:D1C5
 
 loc_D1C8:                          ; 3E:D1C8
     lda #$88
-    sta $048E,y
-    jsr sub_D560
-    lda $048F
+    sta ObjFlags,y
+    jsr PlayerShotSetPos
+    lda ObjFlags+1
     and #$10
     bne loc_D1EC
-    lda $048F
+    lda ObjFlags+1
     and #$04
     bne loc_D1EC
-    lda $048F
+    lda ObjFlags+1
     and #$08
     bne loc_D21A
-    lda $0490
+    lda ObjFlags+2
     and #$08
     bne loc_D203
 loc_D1EC:                          ; 3E:D1EC
-    lda $048E
+    lda ObjFlags
     and #$02
     bne loc_D1FB
     lda #$08
-    sta $04D9,y
+    sta ObjFrame,y
     jmp loc_D24C
 
 loc_D1FB:                          ; 3E:D1FB
     lda #$09                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     jmp loc_D24C                    ; [static]
 
 loc_D203:                          ; 3E:D203
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     and #$02                        ; [static]
     .byte $D0,$08,$A9,$0C,$99,$D9,$04,$4C,$4C,$D2,$A9,$0F,$99,$D9,$04,$4C
     .byte $4C,$D2
 loc_D21A:                          ; 3E:D21A
-    lda $0490                       ; [static]
+    lda ObjFlags+2                  ; [static]
     and #$08                        ; [static]
     bne loc_D238                    ; [static]
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     and #$02                        ; [static]
     bne loc_D230                    ; [static]
     lda #$0B                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     jmp loc_D24C                    ; [static]
 
 loc_D230:                          ; 3E:D230
     lda #$0E                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     jmp loc_D24C                    ; [static]
 
 loc_D238:                          ; 3E:D238
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     and #$02                        ; [static]
     bne loc_D247                    ; [static]
     lda #$0A                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     jmp loc_D24C                    ; [static]
 
 loc_D247:                          ; 3E:D247
     lda #$0D                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
 loc_D24C:                          ; 3E:D24C
     lda #$01
-    sta $04F2,y
+    sta ObjPalette,y
     lda #$14
     jsr sub_A06B
-    dec $0719
+    dec ShotsToFire
     beq loc_D268
 loc_D25B:                          ; 3E:D25B
-    inc $071A
-    ldy $071A
+    inc ShotSlot
+    ldy ShotSlot
     cpy #$0E
     beq loc_D268
     jmp loc_D1BA
@@ -1220,8 +2218,11 @@ loc_D268:                          ; 3E:D268
     rts
 
 
-sub_D269:                          ; 3E:D269
-    lda $0785
+; Turn the D-pad bits of ControlInput into a direction (PlayerSetDirection)
+; and move object X with PlayerMoveStep, keeping the plane inside screen
+; X $1C..$E4 and Y $30..$C0 (no move while looping / out of bounds).
+PlayerMoveJoypad:                  ; 3E:D269
+    lda ControlInput
     and #$0F
     bne loc_D273
     jmp loc_D389
@@ -1263,67 +2264,67 @@ loc_D29D:                          ; 3E:D29D
 
 loc_D2A4:                          ; 3E:D2A4
     lda #$0E
-    jsr sub_D38A
-    lda $04C0,x
+    jsr PlayerSetDirection
+    lda ObjScreenX,x
     cmp #$1C
     bcs loc_D2B3
     jmp loc_D2E5
 
 loc_D2B3:                          ; 3E:D2B3
-    lda $04A7,x
+    lda ObjScreenY,x
     cmp #$30
     beq loc_D309
     bcc loc_D309
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D2BF:                          ; 3E:D2BF
-    lda $04A7,x
+    lda ObjScreenY,x
     cmp #$30
     bcc loc_D2C9
-    jsr loc_D380
+    jsr PlayerMoveStep
 loc_D2C9:                          ; 3E:D2C9
     jmp loc_D389
 
 loc_D2CC:                          ; 3E:D2CC
     lda #$02
-    jsr sub_D38A
-    lda $04C0,x
+    jsr PlayerSetDirection
+    lda ObjScreenX,x
     cmp #$E4
     bcc loc_D2DB
     jmp loc_D2E5
 
 loc_D2DB:                          ; 3E:D2DB
-    lda $04A7,x
+    lda ObjScreenY,x
     cmp #$31
     bcc loc_D2F7
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D2E5:                          ; 3E:D2E5
-    lda $048E
+    lda ObjFlags
     and #$10
     beq loc_D2EF
     jmp loc_D389
 
 loc_D2EF:                          ; 3E:D2EF
     lda #$00
-    jsr sub_D38A
+    jsr PlayerSetDirection
     jmp loc_D2BF
 
 loc_D2F7:                          ; 3E:D2F7
     lda #$04
-    jsr sub_D38A
-    lda $04C0,x
+    jsr PlayerSetDirection
+    lda ObjScreenX,x
     cmp #$E4
     bcc loc_D306
     jmp loc_D389
 
 loc_D306:                          ; 3E:D306
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D309:                          ; 3E:D309
     lda #$0C
-    jsr sub_D38A
-    lda $04C0,x
+    jsr PlayerSetDirection
+    lda ObjScreenX,x
     cmp #$1C
     bcc loc_D318
     jmp loc_D31B
@@ -1332,15 +2333,15 @@ loc_D318:                          ; 3E:D318
     jmp loc_D389
 
 loc_D31B:                          ; 3E:D31B
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D31E:                          ; 3E:D31E
     lda #$0A
-    jsr sub_D38A
-    lda $04A7,x
+    jsr PlayerSetDirection
+    lda ObjScreenY,x
     cmp #$C0
     bcc loc_D337
-    lda $04C0,x
+    lda ObjScreenX,x
     cmp #$1C
     bcc loc_D334
     jmp loc_D309
@@ -1349,24 +2350,24 @@ loc_D334:                          ; 3E:D334
     jmp loc_D389
 
 loc_D337:                          ; 3E:D337
-    lda $04C0,x
+    lda ObjScreenX,x
     cmp #$1C
     bcc loc_D36E
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D341:                          ; 3E:D341
-    lda $04A7,x
+    lda ObjScreenY,x
     cmp #$C0
     bcs loc_D389
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D34B:                          ; 3E:D34B
     lda #$06
-    jsr sub_D38A
-    lda $04A7,x
+    jsr PlayerSetDirection
+    lda ObjScreenY,x
     cmp #$C0
     bcc loc_D364
-    lda $04C0,x
+    lda ObjScreenX,x
     cmp #$E4
     bcs loc_D361
     jmp loc_D2F7
@@ -1375,56 +2376,65 @@ loc_D361:                          ; 3E:D361
     jmp loc_D389
 
 loc_D364:                          ; 3E:D364
-    lda $04C0,x
+    lda ObjScreenX,x
     cmp #$E4
     bcs loc_D36E
-    jmp loc_D380
+    jmp PlayerMoveStep
 
 loc_D36E:                          ; 3E:D36E
-    lda $048E
+    lda ObjFlags
     and #$10
     beq loc_D378
     jmp loc_D389
 
 loc_D378:                          ; 3E:D378
     lda #$08
-    jsr sub_D38A
+    jsr PlayerSetDirection
     jmp loc_D341
 
-loc_D380:                          ; 3E:D380
-    lda $05BA,x
+
+; Move object X by ObjSpeed in ObjDir and update its screen position.
+PlayerMoveStep:                    ; 3E:D380
+    lda ObjSpeed,x
     jsr sub_AE9E
     jsr sub_B02D
 loc_D389:                          ; 3E:D389
     rts
 
 
-sub_D38A:                          ; 3E:D38A
-    cmp $050B,x
+; ObjDir[X] = A; the old direction goes to PlayerPrevDir when it changes.
+PlayerSetDirection:                ; 3E:D38A
+    cmp ObjDir,x
     bne loc_D390
     rts
 
 loc_D390:                          ; 3E:D390
     pha
-    lda $050B,x
-    sta $048D
+    lda ObjDir,x
+    sta PlayerPrevDir
     pla
-    sta $050B,x
+    sta ObjDir,x
     rts
 
-loc_D39C:                          ; 3E:D39C
-    lda $048E,x
+
+; Object X was hit: set the exploding flag, sound $12.
+PlayerHit:                         ; 3E:D39C
+    lda ObjFlags,x
     ora #$20
-    sta $048E,x
+    sta ObjFlags,x
     lda #$FF
-    sta $069B,x
+    sta ObjTimer,x
     lda #$01
-    sta $04F2,x
+    sta ObjPalette,x
     lda #$12
     jsr sub_A06B
-loc_D3B3:                          ; 3E:D3B3
-    inc $069B,x
-    lda $069B,x
+
+; Explosion animation: frames $90..$97 for the player ($80..$83 for a side
+; fighter).  When the player's animation ends: blank frame, sleep $5A frames,
+; PlayerDead = $FF, clear objects 0..2 and end the task.
+PlayerExplode:                     ; 3E:D3B3
+    inc ObjTimer,x
+    lda ObjTimer,x
     cpx #$00
     beq loc_D3C9
     and #$0F                        ; [static]
@@ -1442,14 +2452,14 @@ loc_D3C9:                          ; 3E:D3C9
     clc
     adc #$90
 loc_D3D3:                          ; 3E:D3D3
-    sta $04D9,x
-    jmp loc_CFAC
+    sta ObjFrame,x
+    jmp PlayerTask_Next
 
 loc_D3D9:                          ; 3E:D3D9
     cpx #$00
     bne loc_D406
     lda #$8F
-    sta $04D9
+    sta ObjFrame
     jsr TaskYield
     lda #$5A
     sta SleepFrames
@@ -1457,59 +2467,65 @@ loc_D3D9:                          ; 3E:D3D9
     sta SleepFrames+1
     jsr TaskSleep
     lda #$FF
-    sta $048C
+    sta PlayerDead
     lda #$00
-    sta $048E
-    sta $048F
-    sta $0490
-    sta $05EC
+    sta ObjFlags
+    sta ObjFlags+1
+    sta ObjFlags+2
+    sta ObjVar
     jsr TaskExit
 
 loc_D406:                          ; 3E:D406
     lda #$00                        ; [static]
-    sta $048E,x                     ; [static]
-    jmp loc_CFAC                    ; [static]
+    sta ObjFlags,x                  ; [static]
+    jmp PlayerTask_Next             ; [static]
 
-loc_D40E:                          ; 3E:D40E
+
+; Side fighter with bit 4: flies down off the screen (never seen).
+SideFighterLeave:                  ; 3E:D40E
     jsr sub_B1D1                    ; [static]
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$80                        ; [static]
     beq loc_D42D                    ; [static]
     lda #$08                        ; [static]
-    sta $050B,x                     ; [static]
+    sta ObjDir,x                    ; [static]
     lda #$1E                        ; [static]
-    sta $05BA,x                     ; [static]
+    sta ObjSpeed,x                  ; [static]
     lda #$14                        ; [static]
-    sta $04D9,x                     ; [static]
-    jsr loc_D380                    ; [static]
+    sta ObjFrame,x                  ; [static]
+    jsr PlayerMoveStep              ; [static]
 loc_D42A:                          ; 3E:D42A
-    jmp loc_CFAC                    ; [static]
+    jmp PlayerTask_Next             ; [static]
 
 loc_D42D:                          ; 3E:D42D
     lda #$8E                        ; [static]
-    sta $04D9,x                     ; [static]
+    sta ObjFrame,x                  ; [static]
     jmp loc_D42A                    ; [static]
 
-loc_D435:                          ; 3E:D435
+
+; Stage clear (StageState = $FF): fly the plane back to the carrier at world
+; X $0102, Y page 0 line $D0 and wait until StageState changes; then the take-off is
+; played again from PlayerTask.  Never seen in recorded play.
+PlayerLand:                        ; 3E:D435
     lda #$A0                        ; [static]
-    sta $04D9,x                     ; [static]
+    sta ObjFrame,x                  ; [static]
     jsr TaskYield                   ; [static]
 loc_D43D:                          ; 3E:D43D
     lda #$01                        ; [static]
     sta $0396                       ; [static]
-    sta $0605,x                     ; [static]
+    sta ObjTargetXHi,x              ; [static]
     lda #$00                        ; [static]
     sta $0399                       ; [static]
-    sta $0637,x                     ; [static]
+    sta ObjTargetYHi,x              ; [static]
     lda #$02                        ; [static]
     sta $0397                       ; [static]
-    sta $061E,x                     ; [static]
+    sta ObjTargetXLo,x              ; [static]
     lda #$D0                        ; [static]
     sta $039A                       ; [static]
-    sta $0650,x                     ; [static]
+    sta ObjTargetYLo,x              ; [static]
     jsr sub_AF12                    ; [static]
     jsr sub_AC1F                    ; [static]
-    sta $050B,x                     ; [static]
+    sta ObjDir,x                    ; [static]
     lda #$08                        ; [static]
     jsr sub_AE9E                    ; [static]
     jsr sub_B02D                    ; [static]
@@ -1520,75 +2536,79 @@ loc_D43D:                          ; 3E:D43D
     bcc loc_D43D                    ; [static]
 loc_D47C:                          ; 3E:D47C
     jsr TaskYield                   ; [static]
-    lda $0437                       ; [static]
+    lda StageState                  ; [static]
     bne loc_D47C                    ; [static]
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     ora #$40                        ; [static]
-    sta $048E                       ; [static]
+    sta ObjFlags                    ; [static]
     jmp loc_CEAC                    ; [static]
 
-loc_D48F:                          ; 3E:D48F
+
+; Side fighter with bit 1 (new or kept from the last stage): wait until it
+; is on screen, then (bit 2) fly towards its place beside the player.
+SideFighterEnter:                  ; 3E:D48F
     lda #$FF                        ; [static]
-    sta $069B,x                     ; [static]
+    sta ObjTimer,x                  ; [static]
     jsr sub_B1D1                    ; [static]
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$80                        ; [static]
     bne loc_D4A4                    ; [static]
-    jsr loc_D380                    ; [static]
-    jmp loc_CFAC                    ; [static]
+    jsr PlayerMoveStep              ; [static]
+    jmp PlayerTask_Next             ; [static]
 
 loc_D4A4:                          ; 3E:D4A4
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$FD                        ; [static]
     ora #$04                        ; [static]
-    sta $048E,x                     ; [static]
-loc_D4AE:                          ; 3E:D4AE
+    sta ObjFlags,x                  ; [static]
+SideFighterApproach:               ; 3E:D4AE
     cpx #$01                        ; [static]
     bne loc_D4B8                    ; [static]
-    jsr sub_D505                    ; [static]
+    jsr SideFighterTargetLeft       ; [static]
     jmp loc_D4BB                    ; [static]
 
 loc_D4B8:                          ; 3E:D4B8
-    jsr sub_D526                    ; [static]
+    jsr SideFighterTargetRight      ; [static]
 loc_D4BB:                          ; 3E:D4BB
-    lda $053D                       ; [static]
+    lda ObjYLo                      ; [static]
     sta $039A                       ; [static]
-    lda $0524                       ; [static]
+    lda ObjYHi                      ; [static]
     sta $0399                       ; [static]
     jsr sub_AF12                    ; [static]
     jsr sub_AC1F                    ; [static]
-    sta $050B,x                     ; [static]
-    jsr loc_D380                    ; [static]
-    jsr sub_D545                    ; [static]
+    sta ObjDir,x                    ; [static]
+    jsr PlayerMoveStep              ; [static]
+    jsr SideFighterAtTarget         ; [static]
     bcs loc_D4E9                    ; [static]
-    inc $069B,x                     ; [static]
-    lda $069B,x                     ; [static]
+    inc ObjTimer,x                  ; [static]
+    lda ObjTimer,x                  ; [static]
     and #$07                        ; [static]
     clc                             ; [static]
     adc #$10                        ; [static]
-    sta $04D9,x                     ; [static]
-    jmp loc_CFAC                    ; [static]
+    sta ObjFrame,x                  ; [static]
+    jmp PlayerTask_Next             ; [static]
 
 loc_D4E9:                          ; 3E:D4E9
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$FB                        ; [static]
-    sta $048E,x                     ; [static]
-    lda $050B                       ; [static]
-    sta $050B,x                     ; [static]
-    lda $05BA                       ; [static]
-    sta $05BA,x                     ; [static]
+    sta ObjFlags,x                  ; [static]
+    lda ObjDir                      ; [static]
+    sta ObjDir,x                    ; [static]
+    lda ObjSpeed                    ; [static]
+    sta ObjSpeed,x                  ; [static]
     lda #$01                        ; [static]
-    sta $04D9,x                     ; [static]
+    sta ObjFrame,x                  ; [static]
     jmp loc_CFF3                    ; [static]
 
 
-sub_D505:                          ; 3E:D505
-    lda $0588                       ; [static]
+; Target = player X - $15 into $0396/$0397.
+SideFighterTargetLeft:             ; 3E:D505
+    lda ObjXLo                      ; [static]
     sec                             ; [static]
     sbc #$15                        ; [static]
     bcs loc_D51C                    ; [static]
     sta $0397                       ; [static]
-    lda $056F                       ; [static]
+    lda ObjXHi                      ; [static]
     sec                             ; [static]
     sbc #$01                        ; [static]
     and #$01                        ; [static]
@@ -1597,18 +2617,19 @@ sub_D505:                          ; 3E:D505
 
 loc_D51C:                          ; 3E:D51C
     sta $0397                       ; [static]
-    lda $056F                       ; [static]
+    lda ObjXHi                      ; [static]
     sta $0396                       ; [static]
     rts                             ; [static]
 
 
-sub_D526:                          ; 3E:D526
-    lda $0588                       ; [static]
+; Target = player X + $15 into $0396/$0397.
+SideFighterTargetRight:            ; 3E:D526
+    lda ObjXLo                      ; [static]
     clc                             ; [static]
     adc #$15                        ; [static]
     bcc loc_D53B                    ; [static]
     sta $0397                       ; [static]
-    lda $056F                       ; [static]
+    lda ObjXHi                      ; [static]
     clc                             ; [static]
     adc #$01                        ; [static]
     sta $0396                       ; [static]
@@ -1616,12 +2637,14 @@ sub_D526:                          ; 3E:D526
 
 loc_D53B:                          ; 3E:D53B
     sta $0397                       ; [static]
-    lda $056F                       ; [static]
+    lda ObjXHi                      ; [static]
     sta $0396                       ; [static]
     rts                             ; [static]
 
 
-sub_D545:                          ; 3E:D545
+; Carry set when side fighter X is within the box around its target
+; (3D:A856).
+SideFighterAtTarget:               ; 3E:D545
     ldy #$00                        ; [static]
     jsr sub_AF3B                    ; [static]
     jsr sub_AF12                    ; [static]
@@ -1636,59 +2659,70 @@ sub_D545:                          ; 3E:D545
     jmp sub_A856                    ; [static]
 
 
-sub_D560:                          ; 3E:D560
-    lda $053D
+; Object Y = the player's world position, 32 lines higher (wrapping the
+; 240-line Y page).
+PlayerShotSetPos:                  ; 3E:D560
+    lda ObjYLo
     sec
     sbc #$10
     bcs loc_D57C
     sec
     sbc #$10
-    sta $053D,y
+    sta ObjYLo,y
     sec
-    lda $0524,y
+    lda ObjYHi,y
     sbc #$01
     and #$01
-    sta $0524,y
+    sta ObjYHi,y
     jmp loc_D585
 
 loc_D57C:                          ; 3E:D57C
-    sta $053D,y
-    lda $0524
-    sta $0524,y
+    sta ObjYLo,y
+    lda ObjYHi
+    sta ObjYHi,y
 loc_D585:                          ; 3E:D585
-    lda $0588
-    sta $0588,y
-    lda $056F
-    sta $056F,y
+    lda ObjXLo
+    sta ObjXLo,y
+    lda ObjXHi
+    sta ObjXHi,y
     rts
 
 
-sub_D592:                          ; 3E:D592
-    lda $0437
+; Z set when StageState = $FF.
+IsStageClear:                      ; 3E:D592
+    lda StageState
     cmp #$FF
     rts
 
 
-sub_D598:                          ; 3E:D598
+; Play one life (called by the game task 3D:B62B; returns when the player
+; has died).  Clears all objects, starts the stage graphics (3C:8000,
+; 3D:A594), resumes from CheckpointPos after a death, starts PlayerTask,
+; computes StagesCleared / StagesLeftTens/Ones, puts the side fighters back
+; (entering) if any, sets Loops = 3, starts the shot tasks $1A/$1C, then
+; shows the READY screen: tasks $0A..$12 display the words "LAST", "STAGE",
+; "READY", "PLAYER 1" or "PLAYER 2" and the lives icon (frames $AA..$AF) with the stage and lives digits
+; (sprites at $0230) for 60 passes while scrolling.  Then StageLoop.
+RunStage:                          ; 3E:D598
     lda #$FF
     sta $07C5
-    sta $0718
+    sta PowerUpPending
     lda #$00
-    sta $0439
-    sta $043A
-    sta $043B
-    sta $043C
+    sta EnemiesSpawned
+    sta EnemiesSpawned+1
+    sta EnemiesKilled
+    sta EnemiesKilled+1
     lda PpuMaskShadow
     and #$E7
     sta PpuMaskShadow
     jsr TaskYield
-    jsr sub_E039
+    jsr ClearObjectFlags
     lda $07BC
     bne loc_D5C4
-    lda $0437
+    lda StageState
     beq loc_D5CA
 loc_D5C4:                          ; 3E:D5C4
-    lda $0435
+    lda CheckpointPos
     sta ScrollScreen
 loc_D5CA:                          ; 3E:D5CA
     jsr Map_ScrollInScreen
@@ -1703,50 +2737,53 @@ loc_D5CA:                          ; 3E:D5CA
     jsr TaskYield
     lda #$08
     jsr TaskStart
+
+; Entry for the next stage after StageClear.
+RunStage_Start:                    ; 3E:D5E7
     lda #$00
-    sta $0433
+    sta StagesLeftTens
     sec
     sbc ScrollScreen
     lsr a
     lsr a
     lsr a
-    sta $0438
+    sta StagesCleared
     lda #$20
     sec
-    sbc $0438
-    sta $0434
+    sbc StagesCleared
+    sta StagesLeftOnes
 loc_D5FF:                          ; 3E:D5FF
     sec
     sbc #$0A
     bcc loc_D60D
-    sta $0434
-    inc $0433
+    sta StagesLeftOnes
+    inc StagesLeftTens
     jmp loc_D5FF
 
 loc_D60D:                          ; 3E:D60D
     lda $07BC
     bne loc_D61A
-    lda $048E
+    lda ObjFlags
     ora #$40
-    sta $048E
+    sta ObjFlags
 loc_D61A:                          ; 3E:D61A
     ldy #$01
 loc_D61C:                          ; 3E:D61C
-    lda $048E,y
+    lda ObjFlags,y
     and #$08
     beq loc_D642
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     and #$EF                        ; [static]
     ora #$02                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
     lda #$00                        ; [static]
-    sta $050B,y                     ; [static]
+    sta ObjDir,y                    ; [static]
     iny                             ; [static]
     cpy #$03                        ; [static]
     bcc loc_D61C                    ; [static]
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     ora #$04                        ; [static]
-    sta $048E                       ; [static]
+    sta ObjFlags                    ; [static]
     jmp loc_D647                    ; [static]
 
 loc_D642:                          ; 3E:D642
@@ -1755,11 +2792,11 @@ loc_D642:                          ; 3E:D642
     bcc loc_D61C
 loc_D647:                          ; 3E:D647
     lda #$03
-    sta $0436
+    sta Loops
     ldx #$0B
     lda #$00
 loc_D650:                          ; 3E:D650
-    sta $048E,x
+    sta ObjFlags,x
     inx
     cpx #$0E
     bcc loc_D650
@@ -1770,7 +2807,7 @@ loc_D650:                          ; 3E:D650
     jsr sub_BA52
     lda $0384
     bne loc_D682
-    lda $0437
+    lda StageState
     beq loc_D682
     lda #$04
     jsr sub_A06B
@@ -1779,16 +2816,16 @@ loc_D650:                          ; 3E:D650
     lda #$06
     jsr sub_A06B
     lda #$00
-    sta $C9
+    sta BgmResumed
 loc_D682:                          ; 3E:D682
     ldy #$0E
-    sty $071D
+    sty TmpSlot
     lda #$AA
-    sta $071E
+    sta TmpIndex
 loc_D68C:                          ; 3E:D68C
-    ldy $071D
-    lda $071E
-    sta $04D9,y
+    ldy TmpSlot
+    lda TmpIndex
+    sta ObjFrame,y
     tya
     sec
     sbc #$0D
@@ -1796,15 +2833,15 @@ loc_D68C:                          ; 3E:D68C
     clc
     adc #$08
     jsr TaskStart
-    inc $071E
-    inc $071D
-    lda $071D
+    inc TmpIndex
+    inc TmpSlot
+    lda TmpSlot
     cmp #$13
     bne loc_D68C
     ldx #$00
     ldy #$00
 loc_D6B1:                          ; 3E:D6B1
-    lda dat_E058,y
+    lda StageDigitSprites,y
     sta $0230,x
     inx
     iny
@@ -1813,7 +2850,7 @@ loc_D6B1:                          ; 3E:D6B1
     ldx #$01
     ldy #$00
 loc_D6C1:                          ; 3E:D6C1
-    lda $0433,y
+    lda StagesLeftTens,y
     sta $0230,x
     iny
     inx
@@ -1825,7 +2862,7 @@ loc_D6C1:                          ; 3E:D6C1
     ldx #$08
     ldy #$00
 loc_D6D4:                          ; 3E:D6D4
-    lda dat_E060,y
+    lda LivesDigitSprites,y
     sta $0230,x
     inx
     iny
@@ -1834,7 +2871,7 @@ loc_D6D4:                          ; 3E:D6D4
     ldx #$09
     ldy #$00
 loc_D6E4:                          ; 3E:D6E4
-    lda $0431,y
+    lda LivesTens,y
     sta $0230,x
     iny
     inx
@@ -1844,13 +2881,13 @@ loc_D6E4:                          ; 3E:D6E4
     cpy #$02
     bcc loc_D6E4
     lda #$FF
-    sta $078C
+    sta ScreenMode
     lda #$3C
-    sta $070A
-loc_D6FD:                          ; 3E:D6FD
-    dec $070A
+    sta StageTimer
+RunStage_Ready:                    ; 3E:D6FD
+    dec StageTimer
     beq loc_D71B
-    jsr sub_DC7B
+    jsr ReadControlInput
     lda #$40
     sta ScrollDY
     lda #$FF
@@ -1858,15 +2895,15 @@ loc_D6FD:                          ; 3E:D6FD
     sta ScrollDY+2
     jsr Scroll_Update
     jsr TaskYield
-    jmp loc_D6FD
+    jmp RunStage_Ready
 
 loc_D71B:                          ; 3E:D71B
-    lda $0437
-    bne loc_D73D
+    lda StageState
+    bne RunStage_EndReady
 loc_D720:                          ; 3E:D720
-    lda $048E
+    lda ObjFlags
     and #$40
-    beq loc_D73D
+    beq RunStage_EndReady
     lda #$40
     sta ScrollDY
     lda #$FF
@@ -1876,13 +2913,17 @@ loc_D720:                          ; 3E:D720
     jsr TaskYield
     jmp loc_D720
 
-loc_D73D:                          ; 3E:D73D
+
+; Remove the READY words, point StageScriptPtr at the stage's spawn script
+; (StageScriptTable[ScrollScreen >> 3]) and skip the entries already behind the
+; current screen.
+RunStage_EndReady:                 ; 3E:D73D
     ldy #$0E
-    sty $071D
+    sty TmpSlot
 loc_D742:                          ; 3E:D742
-    ldy $071D
+    ldy TmpSlot
     lda #$00
-    sta $048E,y
+    sta ObjFlags,y
     tya
     sec
     sbc #$0D
@@ -1890,28 +2931,28 @@ loc_D742:                          ; 3E:D742
     clc
     adc #$08
     jsr TaskKill
-    inc $071D
-    lda $071D
+    inc TmpSlot
+    lda TmpSlot
     cmp #$13
     bne loc_D742
     jsr TaskYield
     lda #$00
-    sta $078C
+    sta ScreenMode
     lda ScrollScreen
     lsr a
     lsr a
     and #$3E
     tay
-    lda dat_E068,y
-    sta $D4
+    lda StageScriptTable,y
+    sta StageScriptPtr
     iny
-    lda dat_E068,y
-    sta $D5
+    lda StageScriptTable,y
+    sta StageScriptPtr+1
     lda ScrollScreen
     beq loc_D7A6
 loc_D77F:                          ; 3E:D77F
     ldy #$00
-    lda ($D4),y
+    lda (StageScriptPtr),y
     and #$07
     sta $B0
     lda ScrollScreen
@@ -1921,20 +2962,32 @@ loc_D77F:                          ; 3E:D77F
     cmp $B1
     beq loc_D7A6
     bcc loc_D7A6
-    lda $D4
+    lda StageScriptPtr
     clc
     adc #$03
-    sta $D4
-    lda $D5
+    sta StageScriptPtr
+    lda StageScriptPtr+1
     adc #$00
-    sta $D5
+    sta StageScriptPtr+1
     jmp loc_D77F
 
 loc_D7A6:                          ; 3E:D7A6
-    jsr sub_DC8B
-loc_D7A9:                          ; 3E:D7A9
+    jsr ClearSpawnQueue
+
+; Main stage loop, once per scheduler pass:
+; 1. Spawn script: while the next entry's screen (bits 0-2 of byte 0) and line
+;    (byte 1) have been reached by ScrollScreen/ScrollYPixel, queue formation
+;    byte 2 (FormationTable) in a free SpawnQueue entry.  Formations listed in
+;    BigFormationIds first empty the queue.  Values < $10 also select the
+;    StageTimer reload.
+; 2. SpawnQueue: each entry counts down; on 0 it starts up to 'count' enemies
+;    of its type in free objects $0E..$15 (one enemy task each).
+; 3. StageTimer, pending power-up, bonus item after 200/150 kills, demo input,
+;    stage end, pause (disabled), music after a respawn, boss.
+; 4. Scroll one step (3C:804C) and yield.
+StageLoop:                         ; 3E:D7A9
     ldy #$00
-    lda ($D4),y
+    lda (StageScriptPtr),y
     and #$07
     sta $B0
     lda ScrollScreen
@@ -1944,22 +2997,22 @@ loc_D7A9:                          ; 3E:D7A9
     cmp $B1
     beq loc_D7C6
     bcs loc_D7C3
-    jmp loc_D878
+    jmp StageLoop_Queue
 
 loc_D7C3:                          ; 3E:D7C3
     jmp loc_D868                    ; [static]
 
 loc_D7C6:                          ; 3E:D7C6
     iny
-    lda ($D4),y
+    lda (StageScriptPtr),y
     cmp ScrollYPixel
     bcs loc_D7D1
-    jmp loc_D878
+    jmp StageLoop_Queue
 
 loc_D7D1:                          ; 3E:D7D1
     ldy #$00
 loc_D7D3:                          ; 3E:D7D3
-    lda $06CD,y
+    lda SpawnQueue,y
     cmp #$FF
     beq loc_D7E9
     tya
@@ -1967,16 +3020,16 @@ loc_D7D3:                          ; 3E:D7D3
     adc #$05
     cmp #$3C
     bcc loc_D7E5
-    jmp loc_D878                    ; [static]
+    jmp StageLoop_Queue             ; [static]
 
 loc_D7E5:                          ; 3E:D7E5
     tay
     jmp loc_D7D3
 
 loc_D7E9:                          ; 3E:D7E9
-    sty $071E
+    sty TmpIndex
     ldy #$02
-    lda ($D4),y
+    lda (StageScriptPtr),y
     cmp #$10
     bcc loc_D815
     cmp #$27
@@ -1984,7 +3037,7 @@ loc_D7E9:                          ; 3E:D7E9
     sta $B0
     ldx #$00
 loc_D7FC:                          ; 3E:D7FC
-    lda dat_E9EE,x
+    lda BigFormationIds,x
     cmp $B0
     beq loc_D80B
     inx                             ; [static]
@@ -1994,100 +3047,100 @@ loc_D7FC:                          ; 3E:D7FC
 
 loc_D80B:                          ; 3E:D80B
     lda #$00
-    sta $0717
-    jsr sub_DC8B
+    sta FormationLeft
+    jsr ClearSpawnQueue
 loc_D813:                          ; 3E:D813
     lda $B0
 loc_D815:                          ; 3E:D815
     asl a
     asl a
     tay
-    lda dat_E912,y
+    lda FormationTable,y
     sta $B1
     iny
-    lda dat_E912,y
+    lda FormationTable,y
     sta $B2
     iny
-    lda dat_E912,y
+    lda FormationTable,y
     sta $B3
     iny
-    lda dat_E912,y
+    lda FormationTable,y
     sta $B4
-    ldy $071E
+    ldy TmpIndex
     lda $B1
-    sta $06CD,y
+    sta SpawnQueue,y
     iny
     lda $B2
-    sta $06CD,y
+    sta SpawnQueue,y
     iny
-    sta $06CD,y
+    sta SpawnQueue,y
     iny
     lda $B3
-    sta $06CD,y
+    sta SpawnQueue,y
     iny
     lda $B4
-    sta $06CD,y
+    sta SpawnQueue,y
     ldy #$02
-    lda ($D4),y
+    lda (StageScriptPtr),y
     cmp #$10
     bcs loc_D868
-    sta $0709
+    sta StageTimerSel
     asl a
     asl a
     tay
-    lda dat_E9D6,y
-    sta $070A
+    lda StageTimerTable,y
+    sta StageTimer
     iny
-    lda dat_E9D6,y
-    sta $070B
+    lda StageTimerTable,y
+    sta StageTimer+1
 loc_D868:                          ; 3E:D868
-    lda $D4
+    lda StageScriptPtr
     clc
     adc #$03
-    sta $D4
-    lda $D5
+    sta StageScriptPtr
+    lda StageScriptPtr+1
     adc #$00
-    sta $D5
-    jmp loc_D7A9
+    sta StageScriptPtr+1
+    jmp StageLoop
 
-loc_D878:                          ; 3E:D878
+StageLoop_Queue:                   ; 3E:D878
     lda #$00
-    sta $071E
+    sta TmpIndex
 loc_D87D:                          ; 3E:D87D
-    ldy $071E
-    lda $06CD,y
+    ldy TmpIndex
+    lda SpawnQueue,y
     cmp #$FF
     beq loc_D893
     iny
-    lda $06CD,y
+    lda SpawnQueue,y
     sec
     sbc #$01
     beq loc_D8A3
-    sta $06CD,y
+    sta SpawnQueue,y
 loc_D893:                          ; 3E:D893
-    lda $071E
+    lda TmpIndex
     clc
     adc #$05
-    sta $071E
+    sta TmpIndex
     cmp #$3C
     bcc loc_D87D
-    jmp loc_D939
+    jmp StageLoop_Timer
 
 loc_D8A3:                          ; 3E:D8A3
     iny
-    lda $06CD,y
+    lda SpawnQueue,y
     dey
-    sta $06CD,y
-    ldy $071E
+    sta SpawnQueue,y
+    ldy TmpIndex
     tya
     clc
     adc #$03
     tay
-    lda $06CD,y
-    sta $071B
+    lda SpawnQueue,y
+    sta WaveCount
     ldy #$0E
 loc_D8BB:                          ; 3E:D8BB
-    lda $048E,y
+    lda ObjFlags,y
     and #$08
     beq loc_D8CA
 loc_D8C2:                          ; 3E:D8C2
@@ -2097,14 +3150,14 @@ loc_D8C2:                          ; 3E:D8C2
     jmp loc_D91A
 
 loc_D8CA:                          ; 3E:D8CA
-    sty $071D
-    ldy $071E
-    lda $06CD,y
-    ldy $071D
-    sta $05D3,y
-    lda $048E,y
+    sty TmpSlot
+    ldy TmpIndex
+    lda SpawnQueue,y
+    ldy TmpSlot
+    sta ObjType,y
+    lda ObjFlags,y
     ora #$08
-    sta $048E,y
+    sta ObjFlags,y
     tya
     sec
     sbc #$0D
@@ -2112,75 +3165,83 @@ loc_D8CA:                          ; 3E:D8CA
     clc
     adc #$08
     jsr TaskStart
-    ldy $071D
-    dec $071B
+    ldy TmpSlot
+    dec WaveCount
     bne loc_D8C2
-    ldy $071E
+    ldy TmpIndex
     tya
     clc
     adc #$04
     tay
-    lda $06CD,y
+    lda SpawnQueue,y
     dey
     sec
-    sbc $06CD,y
+    sbc SpawnQueue,y
     bcc loc_D90F
     beq loc_D90F
     iny
-    sta $06CD,y
+    sta SpawnQueue,y
     jmp loc_D893
 
 loc_D90F:                          ; 3E:D90F
-    ldy $071E
+    ldy TmpIndex
     lda #$FF
-    sta $06CD,y
+    sta SpawnQueue,y
     jmp loc_D893
 
 loc_D91A:                          ; 3E:D91A
-    ldy $071E
+    ldy TmpIndex
     tya
     clc
     adc #$03
     tay
-    lda $06CD,y
+    lda SpawnQueue,y
     sec
-    sbc $071B
+    sbc WaveCount
     sta $B0
     iny
-    lda $06CD,y
+    lda SpawnQueue,y
     sec
     sbc $B0
     bcc loc_D90F
     beq loc_D90F
-    sta $06CD,y
-loc_D939:                          ; 3E:D939
-    lda $070A
-    ora $070B
+    sta SpawnQueue,y
+
+; Count StageTimer down; at 0 set StageTimerDone and reload it from
+; StageTimerTable[StageTimerSel].  StageTimerDone is never read.
+StageLoop_Timer:                   ; 3E:D939
+    lda StageTimer
+    ora StageTimer+1
     beq loc_D951
-    dec $070A
-    lda $070A
+    dec StageTimer
+    lda StageTimer
     cmp #$FF
-    bne loc_D969
-    dec $070B
-    jmp loc_D969
+    bne StageLoop_PowerUp
+    dec StageTimer+1
+    jmp StageLoop_PowerUp
 
 loc_D951:                          ; 3E:D951
     lda #$01
-    sta $070C
-    lda $0709
+    sta StageTimerDone
+    lda StageTimerSel
     asl a
     asl a
     tay
-    lda dat_E9D6,y
-    sta $070A
+    lda StageTimerTable,y
+    sta StageTimer
     iny
-    lda dat_E9D6,y
-    sta $070B
-loc_D969:                          ; 3E:D969
-    lda $0718
+    lda StageTimerTable,y
+    sta StageTimer+1
+
+; Apply PowerUpPending (set when a POW is collected): 0 power shot (player
+; bit 1), 1 destroy every enemy on screen, 2 side fighters, 3 one more loop
+; (AddLoop), other 3D:AB64.  Then PowerUpPending = $FF.  Never seen in
+; recorded play.
+StageLoop_PowerUp:                 ; 3E:D969
+    lda PowerUpPending
     cmp #$FF
     bne loc_D973
-    jmp loc_D9F8
+    jmp StageLoop_BonusItem
 
 loc_D973:                          ; 3E:D973
     cmp #$00                        ; [static]
@@ -2192,161 +3253,183 @@ loc_D973:                          ; 3E:D973
     cmp #$03                        ; [static]
     beq loc_D994                    ; [static]
     jsr sub_AB64                    ; [static]
-    jmp loc_D9F8                    ; [static]
+    jmp StageLoop_BonusItem         ; [static]
 
 loc_D989:                          ; 3E:D989
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     ora #$02                        ; [static]
-    sta $048E                       ; [static]
-    jmp loc_D9F8                    ; [static]
+    sta ObjFlags                    ; [static]
+    jmp StageLoop_BonusItem         ; [static]
 
 loc_D994:                          ; 3E:D994
-    jsr sub_E022                    ; [static]
-    jmp loc_D9F8                    ; [static]
+    jsr AddLoop                     ; [static]
+    jmp StageLoop_BonusItem         ; [static]
 
 loc_D99A:                          ; 3E:D99A
     ldy #$0E                        ; [static]
 loc_D99C:                          ; 3E:D99C
     cpy #$16                        ; [static]
-    beq loc_D9F8                    ; [static]
-    lda $048E,y                     ; [static]
+    beq StageLoop_BonusItem         ; [static]
+    lda ObjFlags,y                  ; [static]
     and #$08                        ; [static]
     beq loc_D9AF                    ; [static]
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     ora #$01                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
 loc_D9AF:                          ; 3E:D9AF
     iny                             ; [static]
     jmp loc_D99C                    ; [static]
 
 loc_D9B3:                          ; 3E:D9B3
-    lda $048F                       ; [static]
-    bmi loc_D9F8                    ; [static]
-    lda $0490                       ; [static]
-    bmi loc_D9F8                    ; [static]
+    lda ObjFlags+1                  ; [static]
+    bmi StageLoop_BonusItem         ; [static]
+    lda ObjFlags+2                  ; [static]
+    bmi StageLoop_BonusItem         ; [static]
     ldy #$01                        ; [static]
     lda #$00                        ; [static]
-    sta $056F,y                     ; [static]
+    sta ObjXHi,y                    ; [static]
     lda #$E0                        ; [static]
-    sta $0588,y                     ; [static]
+    sta ObjXLo,y                    ; [static]
     iny                             ; [static]
     lda #$01                        ; [static]
-    sta $056F,y                     ; [static]
+    sta ObjXHi,y                    ; [static]
     lda #$20                        ; [static]
-    sta $0588,y                     ; [static]
+    sta ObjXLo,y                    ; [static]
     dey                             ; [static]
 loc_D9D5:                          ; 3E:D9D5
     lda #$0A                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
     lda #$50                        ; [static]
-    sta $053D,y                     ; [static]
+    sta ObjYLo,y                    ; [static]
     lda #$00                        ; [static]
-    sta $0524,y                     ; [static]
+    sta ObjYHi,y                    ; [static]
     lda #$08                        ; [static]
-    sta $050B,y                     ; [static]
+    sta ObjDir,y                    ; [static]
     lda #$1E                        ; [static]
-    sta $05BA,y                     ; [static]
+    sta ObjSpeed,y                  ; [static]
     lda #$03                        ; [static]
-    sta $04F2,y                     ; [static]
+    sta ObjPalette,y                ; [static]
     iny                             ; [static]
     cpy #$03                        ; [static]
     bcc loc_D9D5                    ; [static]
-loc_D9F8:                          ; 3E:D9F8
+
+; Start the bonus-item task $1E after 200 kills (KillsSinceItem), then every
+; 150 kills.
+StageLoop_BonusItem:               ; 3E:D9F8
     lda #$FF
-    sta $0718
-    lda $0446
+    sta PowerUpPending
+    lda BonusItemCount
     bne loc_DA14
-    lda $0447
+    lda KillsSinceItem
     cmp #$C8
-    bcc loc_DA25
+    bcc StageLoop_Demo
     lda #$1E                        ; [static]
     jsr TaskStart                   ; [static]
-    inc $0446                       ; [static]
+    inc BonusItemCount              ; [static]
     jmp loc_DA20                    ; [static]
 
 loc_DA14:                          ; 3E:DA14
-    lda $0447                       ; [static]
+    lda KillsSinceItem              ; [static]
     cmp #$96                        ; [static]
-    bcc loc_DA25                    ; [static]
+    bcc StageLoop_Demo              ; [static]
     lda #$1E                        ; [static]
     jsr TaskStart                   ; [static]
 loc_DA20:                          ; 3E:DA20
     lda #$00                        ; [static]
-    sta $0447                       ; [static]
-loc_DA25:                          ; 3E:DA25
+    sta KillsSinceItem              ; [static]
+
+; Demo mode ($0384): replay (duration, buttons) pairs into ControlInput.  The
+; replay reads from StageScriptTable+1 (an address that looks wrong for demo
+; data); the recorder that wrote such data follows as unreachable code.
+StageLoop_Demo:                    ; 3E:DA25
     lda $0384
-    beq loc_DA69
-    lda $0783                       ; [static]
+    beq StageLoop_Main
+    lda DemoInputTimer              ; [static]
     bne loc_DA3D                    ; [static]
-    ldy $0784                       ; [static]
+    ldy DemoInputIndex              ; [static]
     iny                             ; [static]
-    lda dat_E068,y                  ; [static]
-    sta $0783                       ; [static]
+    lda StageScriptTable,y          ; [static]
+    sta DemoInputTimer              ; [static]
     iny                             ; [static]
-    sty $0784                       ; [static]
+    sty DemoInputIndex              ; [static]
 loc_DA3D:                          ; 3E:DA3D
-    dec $0783                       ; [static]
-    ldy $0784                       ; [static]
-    lda dat_E068,y                  ; [static]
+    dec DemoInputTimer              ; [static]
+    ldy DemoInputIndex              ; [static]
+    lda StageScriptTable,y          ; [static]
     jmp loc_DC87                    ; [static]
 
+
+; Unreachable code (after a jmp): records JoyHeld changes as (duration,
+; buttons) pairs at $6FFE/$7000+DemoInputIndex.  A leftover debug recorder.
+DemoRecord:                        ; 3E:DA49
     .byte $A5,$98,$CD,$85,$07,$F0,$16,$AC,$84,$07,$C8,$99,$00,$70,$AD,$83
     .byte $07,$99,$FD,$6F,$C8,$A9,$00,$8D,$83,$07,$8C,$84,$07,$EE,$83,$07
-loc_DA69:                          ; 3E:DA69
-    jsr sub_DC7B
-    lda $048C
+
+; Read the controls, PlayerDead -> PlayerLost, end of the stage scroll
+; (ScrollScreen screen 0): clear enemy shots and enemies, side fighters leave,
+; then StageClear.
+StageLoop_Main:                    ; 3E:DA69
+    jsr ReadControlInput
+    lda PlayerDead
     cmp #$FF
     bne loc_DA76
-    jmp loc_DFD9
+    jmp PlayerLost
 
 loc_DA76:                          ; 3E:DA76
     lda ScrollScreen
     and #$07
-    bne loc_DAB4
+    bne StageLoop_CheckPause
     lda ScrollYPixel                ; [static]
     cmp #$81                        ; [static]
-    bcs loc_DAB4                    ; [static]
+    bcs StageLoop_CheckPause        ; [static]
     cmp #$71                        ; [static]
     bcc loc_DAA7                    ; [static]
     ldy #$03                        ; [static]
     lda #$00                        ; [static]
 loc_DA8C:                          ; 3E:DA8C
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
     iny                             ; [static]
     cpy #$0B                        ; [static]
     bcc loc_DA8C                    ; [static]
     ldy #$0E                        ; [static]
 loc_DA96:                          ; 3E:DA96
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     beq loc_DAA0                    ; [static]
     ora #$01                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
 loc_DAA0:                          ; 3E:DAA0
     iny                             ; [static]
     cpy #$16                        ; [static]
     bcc loc_DA96                    ; [static]
-    bcs loc_DAB4                    ; [static]
+    bcs StageLoop_CheckPause        ; [static]
 loc_DAA7:                          ; 3E:DAA7
-    jsr sub_DC55                    ; [static]
+    jsr SideFightersLeave           ; [static]
     lda ScrollYPixel                ; [static]
     cmp #$61                        ; [static]
-    bcs loc_DAB4                    ; [static]
-    jmp loc_DC96                    ; [static]
+    bcs StageLoop_CheckPause        ; [static]
+    jmp StageClear                  ; [static]
 
-loc_DAB4:                          ; 3E:DAB4
+
+; Pause is disabled: JoyHeld is loaded and then replaced by lda #$00, so
+; the Start test below never succeeds and StageLoop_Pause is dead code.
+StageLoop_CheckPause:              ; 3E:DAB4
     lda $0384
     bne loc_DAC1
     lda JoyHeld
     lda #$00
     and #$10
-    bne loc_DAC4
+    bne StageLoop_Pause
 loc_DAC1:                          ; 3E:DAC1
-    jmp loc_DB3E
+    jmp StageLoop_Music
 
-loc_DAC4:                          ; 3E:DAC4
+
+; Dead code (see StageLoop_CheckPause): shows "PAUSE" (PauseSprites),
+; suspends tasks 6..$1E, plays sound 3 then waits for Start to be pressed
+; and released, and resumes the tasks.
+StageLoop_Pause:                   ; 3E:DAC4
     ldy #$00                        ; [static]
 loc_DAC6:                          ; 3E:DAC6
-    lda dat_E044,y                  ; [static]
+    lda PauseSprites,y              ; [static]
     sta $0230,y                     ; [static]
     iny                             ; [static]
     cpy #$14                        ; [static]
@@ -2359,7 +3442,7 @@ loc_DAD3:                          ; 3E:DAD3
     bne loc_DAD3                    ; [static]
     lda #$06                        ; [static]
 loc_DADD:                          ; 3E:DADD
-    jsr sub_C09B                    ; [static]
+    jsr TaskSuspend                 ; [static]
     clc                             ; [static]
     adc #$02                        ; [static]
     cmp #$20                        ; [static]
@@ -2408,25 +3491,33 @@ loc_DB2F:                          ; 3E:DB2F
     bne loc_DB2F                    ; [static]
     lda #$00                        ; [static]
     sta $038D                       ; [static]
-loc_DB3E:                          ; 3E:DB3E
-    lda $0437
-    beq loc_DB5C
-    lda $C9
-    bne loc_DB5C
+
+; After a respawn, start the stage music ($0E, $16) once the respawn jingle
+; (sound 6) has finished (BgmResumed).
+StageLoop_Music:                   ; 3E:DB3E
+    lda StageState
+    beq StageLoop_Boss
+    lda BgmResumed
+    bne StageLoop_Boss
     lda #$06
     jsr sub_A05B
-    bcs loc_DB5C
+    bcs StageLoop_Boss
     lda #$FF
-    sta $C9
+    sta BgmResumed
     lda #$0E
     jsr sub_A06B
     lda #$16
     jsr sub_A06B
-loc_DB5C:                          ; 3E:DB5C
-    lda $078D
+
+; Boss sequence (BossState): at the ScrollScreen values in BossStagePositions
+; all enemies are destroyed (1), then the boss (type $FF) is started in
+; object $0E (2) and the screen scrolls back and forth (BossScrollPhase)
+; until the boss task sets BossState = $FF.  Never seen in recorded play.
+StageLoop_Boss:                    ; 3E:DB5C
+    lda BossState
     cmp #$FF
     bne loc_DB66
-    jmp loc_DC3B                    ; [static]
+    jmp StageLoop_Scroll            ; [static]
 
 loc_DB66:                          ; 3E:DB66
     cmp #$01
@@ -2439,59 +3530,59 @@ loc_DB71:                          ; 3E:DB71
     ldy #$00
 loc_DB73:                          ; 3E:DB73
     lda ScrollScreen
-    cmp dat_DC51,y
+    cmp BossStagePositions,y
     beq loc_DB83
     iny
     cpy #$04
     bcc loc_DB73
-    jmp loc_DC3B
+    jmp StageLoop_Scroll
 
 loc_DB83:                          ; 3E:DB83
     lda #$01                        ; [static]
-    sta $078D                       ; [static]
+    sta BossState                   ; [static]
     ldy #$0E                        ; [static]
 loc_DB8A:                          ; 3E:DB8A
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     ora #$01                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
     iny                             ; [static]
     cpy #$16                        ; [static]
     bcc loc_DB8A                    ; [static]
-    jsr sub_DC8B                    ; [static]
+    jsr ClearSpawnQueue             ; [static]
 loc_DB9A:                          ; 3E:DB9A
-    jsr sub_DC55                    ; [static]
+    jsr SideFightersLeave           ; [static]
     lda ScrollYPixel                ; [static]
     cmp #$90                        ; [static]
     bcc loc_DBA7                    ; [static]
-    jmp loc_DC3B                    ; [static]
+    jmp StageLoop_Scroll            ; [static]
 
 loc_DBA7:                          ; 3E:DBA7
     jsr TaskYield                   ; [static]
     ldy #$0E                        ; [static]
     lda #$08                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
     lda #$FF                        ; [static]
-    sta $05D3,y                     ; [static]
+    sta ObjType,y                   ; [static]
     lda #$8E                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     lda #$04                        ; [static]
-    sta $05BA,y                     ; [static]
+    sta ObjSpeed,y                  ; [static]
     lda #$00                        ; [static]
-    sta $056F,y                     ; [static]
-    sta $0524,y                     ; [static]
-    sta $05EC,y                     ; [static]
+    sta ObjXHi,y                    ; [static]
+    sta ObjYHi,y                    ; [static]
+    sta ObjVar,y                    ; [static]
     lda #$F8                        ; [static]
-    sta $0588,y                     ; [static]
+    sta ObjXLo,y                    ; [static]
     lda #$40                        ; [static]
-    sta $053D,y                     ; [static]
+    sta ObjYLo,y                    ; [static]
     lda #$0A                        ; [static]
     jsr TaskStart                   ; [static]
     lda #$02                        ; [static]
-    sta $078D                       ; [static]
+    sta BossState                   ; [static]
     lda #$00                        ; [static]
-    sta $078E                       ; [static]
+    sta BossScrollPhase             ; [static]
 loc_DBE4:                          ; 3E:DBE4
-    lda $078E                       ; [static]
+    lda BossScrollPhase             ; [static]
     and #$01                        ; [static]
     bne loc_DC05                    ; [static]
     lda #$FF                        ; [static]
@@ -2521,16 +3612,18 @@ loc_DC05:                          ; 3E:DC05
     jmp loc_DC28                    ; [static]
 
 loc_DC25:                          ; 3E:DC25
-    inc $078E                       ; [static]
+    inc BossScrollPhase             ; [static]
 loc_DC28:                          ; 3E:DC28
     lda $049C                       ; [static]
     ora #$08                        ; [static]
     sta $049C                       ; [static]
     jsr TaskYield                   ; [static]
-    jmp loc_DA69                    ; [static]
+    jmp StageLoop_Main              ; [static]
 
+
+; Unreachable: lda #$FF / sta BossState after the jmp (leftover).
     .byte $A9,$FF,$8D,$8D,$07
-loc_DC3B:                          ; 3E:DC3B
+StageLoop_Scroll:                  ; 3E:DC3B
     lda #$40
     sta ScrollDY
     lda #$FF
@@ -2538,35 +3631,42 @@ loc_DC3B:                          ; 3E:DC3B
     sta ScrollDY+2
     jsr Scroll_Update
     jsr TaskYield
-    jmp loc_D7A9
+    jmp StageLoop
 
-dat_DC51:                          ; 3E:DC51
+
+; ScrollScreen values that trigger a boss (stage index $19, $11, $09, $01,
+; screen 2).
+BossStagePositions:                ; 3E:DC51
     .byte $CA,$8A,$4A,$0A
 
-sub_DC55:                          ; 3E:DC55
+; Set bit 4 (leaving) on the side fighters in use and clear the player's
+; bit 2.
+SideFightersLeave:                 ; 3E:DC55
     ldy #$01                        ; [static]
 loc_DC57:                          ; 3E:DC57
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     and #$10                        ; [static]
     bne loc_DC7A                    ; [static]
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     and #$08                        ; [static]
     beq loc_DC6D                    ; [static]
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     ora #$10                        ; [static]
-    sta $048E,y                     ; [static]
+    sta ObjFlags,y                  ; [static]
 loc_DC6D:                          ; 3E:DC6D
     iny                             ; [static]
     cpy #$03                        ; [static]
     bcc loc_DC57                    ; [static]
-    lda $048E                       ; [static]
+    lda ObjFlags                    ; [static]
     and #$FB                        ; [static]
-    sta $048E                       ; [static]
+    sta ObjFlags                    ; [static]
 loc_DC7A:                          ; 3E:DC7A
     rts                             ; [static]
 
 
-sub_DC7B:                          ; 3E:DC7B
+; ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playing
+; ($0386).
+ReadControlInput:                  ; 3E:DC7B
     lda $0386
     bne loc_DC85
     lda JoyHeld
@@ -2575,59 +3675,342 @@ sub_DC7B:                          ; 3E:DC7B
 loc_DC85:                          ; 3E:DC85
     lda $9A
 loc_DC87:                          ; 3E:DC87
-    sta $0785
+    sta ControlInput
     rts
 
 
-sub_DC8B:                          ; 3E:DC8B
+ClearSpawnQueue:                   ; 3E:DC8B
     ldx #$3C
     lda #$FF
 loc_DC8F:                          ; 3E:DC8F
-    sta $06CD,x
+    sta SpawnQueue,x
     dex
     bpl loc_DC8F
     rts
 
-loc_DC96:                          ; 3E:DC96
-    .byte $A9,$FF,$8D,$37,$04,$20,$6C,$C0,$20,$FD,$C0,$A2,$0B,$A9,$00,$9D
-    .byte $8E,$04,$E8,$E0,$0E,$90,$F8,$20,$6C,$C0,$AD,$8C,$04,$F0,$08,$A9
-    .byte $00,$8D,$37,$04,$4C,$D9,$DF,$AD,$D9,$04,$C9,$A0,$D0,$E9,$20,$04
-    .byte $A7,$AD,$8B,$03,$D0,$02,$A9,$FF,$8D,$20,$07,$A5,$8B,$8D,$21,$07
-    .byte $A5,$8A,$8D,$22,$07,$A0,$00,$B9,$A5,$DF,$99,$30,$02,$C8,$C0,$0C
-    .byte $90,$F5,$A2,$01,$A0,$00,$B9,$20,$07,$9D,$30,$02,$C8,$E8,$E8,$E8
-    .byte $E8,$C0,$03,$90,$F1,$AD,$20,$07,$C9,$FF,$F0,$07,$C9,$01,$90,$03
-    .byte $4C,$F6,$DD,$AD,$22,$07,$C9,$05,$B0,$69,$AD,$21,$07,$38,$E9,$05
-    .byte $B0,$03,$4C,$DF,$DD,$0A,$0A,$0A,$A8,$B9,$51,$DD,$85,$89,$C8,$B9
-    .byte $51,$DD,$85,$88,$C8,$B9,$51,$DD,$85,$8B,$C8,$B9,$51,$DD,$85,$8A
-    .byte $C8,$B9,$51,$DD,$85,$E0,$C8,$B9,$51,$DD,$85,$DF,$C8,$B9,$51,$DD
-    .byte $85,$DE,$C8,$B9,$51,$DD,$85,$DD,$4C,$0C,$DE,$00,$00,$05,$00,$FF
-    .byte $FF,$FF,$05,$00,$01,$05,$00,$FF,$FF,$01,$05,$00,$02,$05,$00,$FF
-    .byte $FF,$02,$05,$00,$05,$00,$00,$FF,$FF,$05,$00,$01,$00,$00,$00,$FF
-    .byte $01,$00,$00,$AD,$21,$07,$38,$E9,$05,$90,$5E,$0A,$0A,$0A,$A8,$B9
-    .byte $B7,$DD,$85,$89,$C8,$B9,$B7,$DD,$85,$88,$C8,$B9,$B7,$DD,$85,$8B
-    .byte $C8,$B9,$B7,$DD,$85,$8A,$C8,$B9,$B7,$DD,$85,$E0,$C8,$B9,$B7,$DD
-    .byte $85,$DF,$C8,$B9,$B7,$DD,$85,$DE,$C8,$B9,$B7,$DD,$85,$DD,$4C,$0C
-    .byte $DE,$00,$01,$00,$00,$FF,$FF,$01,$00,$00,$02,$00,$00,$FF,$FF,$02
-    .byte $00,$00,$03,$00,$00,$FF,$FF,$03,$00,$00,$08,$00,$00,$FF,$FF,$08
-    .byte $00,$02,$00,$00,$00,$FF,$02,$00,$00,$A9,$00,$85,$89,$85,$88,$85
-    .byte $8B,$85,$8A,$A9,$FF,$85,$E0,$85,$DF,$85,$DE,$85,$DD,$4C,$0C,$DE
-    .byte $A9,$0A,$85,$89,$A9,$01,$85,$E0,$A9,$00,$85,$8A,$85,$8B,$85,$88
-    .byte $85,$DD,$85,$DE,$85,$DF,$A5,$E0,$85,$D6,$A5,$DF,$85,$D7,$A5,$DE
-    .byte $85,$D8,$A5,$DD,$85,$D9,$A0,$00,$A2,$0C,$B9,$B1,$DF,$9D,$30,$02
-    .byte $E8,$C8,$C0,$18,$90,$F4,$A0,$00,$A2,$0D,$B9,$D6,$00,$9D,$30,$02
-    .byte $C8,$E8,$E8,$E8,$E8,$C0,$04,$90,$F1,$20,$70,$AA,$A9,$00,$85,$8B
-    .byte $85,$8A,$AD,$36,$04,$F0,$09,$85,$87,$20,$6C,$A6,$C6,$87,$D0,$F9
-    .byte $A5,$8B,$85,$89,$85,$D6,$A5,$8A,$85,$88,$85,$D7,$A9,$00,$85,$8B
-    .byte $85,$D8,$85,$8A,$85,$D9,$A0,$00,$A2,$24,$B9,$C9,$DF,$9D,$30,$02
-    .byte $E8,$C8,$C0,$10,$90,$F4,$A0,$01,$A2,$25,$B9,$D6,$00,$9D,$30,$02
-    .byte $C8,$E8,$E8,$E8,$E8,$C0,$05,$90,$F1,$20,$70,$AA,$A0,$0E,$8C,$1D
-    .byte $07,$A9,$02,$8D,$1E,$07,$AC,$1D,$07,$AD,$1E,$07,$99,$D9,$04,$98
-    .byte $38,$E9,$0D,$0A,$18,$69,$08,$20,$EC,$BF,$EE,$1E,$07,$EE,$1D,$07
-    .byte $AD,$1D,$07,$C9,$13,$D0,$DF,$A9,$80,$8D,$8C,$07,$A9,$3C,$8D,$0A
-    .byte $07,$CE,$0A,$07,$F0,$16,$A9,$40,$8D,$A7,$03,$A9,$FF,$8D,$A8,$03
-    .byte $8D,$A9,$03,$20,$4C,$80,$20,$6C,$C0,$4C,$C7,$DE,$A0,$0E,$8C,$1D
-    .byte $07,$AC,$1D,$07,$A9,$00,$99,$8E,$04,$98,$38,$E9,$0D,$0A,$18,$69
-    .byte $08,$20,$37,$C0,$EE,$1D,$07,$AD,$1D,$07,$C9,$13,$D0,$E3,$A9,$00
+
+; End of a stage (never reached in recorded play).  StageState = $FF (enemies
+; explode, PlayerTask lands the plane), wait for the landing (frame $A0) or a
+; death, then the results screen: hit rate (3D:A704) as ResultPercent with the
+; percentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop
+; left (3D:A66C), words "%", "BONUS", "PTS"... (frames 2..6 in enemy objects),
+; ScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or,
+; after the last one, "CONGRATULATION" (TextCongratulation) and PlayerLost.
+; Note: the first instruction (lda #$FF) is shown as bytes because the code/
+; data log marks $DC96 as read (dummy read of the RTS just before it), which
+; stops the tracer; StageClear_Body is only a tracing anchor.
+StageClear:                        ; 3E:DC96
+    lda #$FF                        ; [static]
+StageClear_Body:                   ; 3E:DC98
+    sta StageState                  ; [static]
+    jsr TaskYield                   ; [static]
+    jsr KillObjectTasks             ; [static]
+    ldx #$0B                        ; [static]
+    lda #$00                        ; [static]
+loc_DCA5:                          ; 3E:DCA5
+    sta ObjFlags,x                  ; [static]
+    inx                             ; [static]
+    cpx #$0E                        ; [static]
+    bcc loc_DCA5                    ; [static]
+loc_DCAD:                          ; 3E:DCAD
+    jsr TaskYield                   ; [static]
+    lda PlayerDead                  ; [static]
+    beq loc_DCBD                    ; [static]
+    lda #$00                        ; [static]
+    sta StageState                  ; [static]
+    jmp PlayerLost                  ; [static]
+
+loc_DCBD:                          ; 3E:DCBD
+    lda ObjFrame                    ; [static]
+    cmp #$A0                        ; [static]
+    bne loc_DCAD                    ; [static]
+    jsr sub_A704                    ; [static]
+    lda $038B                       ; [static]
+    bne loc_DCCE                    ; [static]
+    lda #$FF                        ; [static]
+loc_DCCE:                          ; 3E:DCCE
+    sta ResultPercent               ; [static]
+    lda ClearPtr+1                  ; [static]
+    sta ResultPercent+1             ; [static]
+    lda ClearPtr                    ; [static]
+    sta ResultPercent+2             ; [static]
+    ldy #$00                        ; [static]
+loc_DCDD:                          ; 3E:DCDD
+    lda ResultPercentSprites,y      ; [static]
+    sta $0230,y                     ; [static]
+    iny                             ; [static]
+    cpy #$0C                        ; [static]
+    bcc loc_DCDD                    ; [static]
+    ldx #$01                        ; [static]
+    ldy #$00                        ; [static]
+loc_DCEC:                          ; 3E:DCEC
+    lda ResultPercent,y             ; [static]
+    sta $0230,x                     ; [static]
+    iny                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    cpy #$03                        ; [static]
+    bcc loc_DCEC                    ; [static]
+    lda ResultPercent               ; [static]
+    cmp #$FF                        ; [static]
+    beq loc_DD09                    ; [static]
+    cmp #$01                        ; [static]
+    bcc loc_DD09                    ; [static]
+    jmp loc_DDF6                    ; [static]
+
+loc_DD09:                          ; 3E:DD09
+    lda ResultPercent+2             ; [static]
+    cmp #$05                        ; [static]
+    bcs loc_DD79                    ; [static]
+    lda ResultPercent+1             ; [static]
+    sec                             ; [static]
+    sbc #$05                        ; [static]
+    bcs loc_DD1B                    ; [static]
+    jmp loc_DDDF                    ; [static]
+
+loc_DD1B:                          ; 3E:DD1B
+    asl a                           ; [static]
+    asl a                           ; [static]
+    asl a                           ; [static]
+    tay                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta $89                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta $88                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta ClearPtr+1                  ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta ClearPtr                    ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta $E0                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta $DF                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta $DE                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusLow,y           ; [static]
+    sta $DD                         ; [static]
+    jmp loc_DE0C                    ; [static]
+
+
+; Bonus digits (thousands, hundreds, tens, ones of the score, then 4 digits
+; shown) for hit rate tens digit 5..9 when the ones digit is < 5.
+HitRateBonusLow:                   ; 3E:DD51
+    .byte $00,$00,$05,$00,$FF,$FF,$FF,$05
+    .byte $00,$01,$05,$00,$FF,$FF,$01,$05
+    .byte $00,$02,$05,$00,$FF,$FF,$02,$05
+    .byte $00,$05,$00,$00,$FF,$FF,$05,$00
+    .byte $01,$00,$00,$00,$FF,$01,$00,$00
+loc_DD79:                          ; 3E:DD79
+    lda ResultPercent+1             ; [static]
+    sec                             ; [static]
+    sbc #$05                        ; [static]
+    bcc loc_DDDF                    ; [static]
+    asl a                           ; [static]
+    asl a                           ; [static]
+    asl a                           ; [static]
+    tay                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta $89                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta $88                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta ClearPtr+1                  ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta ClearPtr                    ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta $E0                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta $DF                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta $DE                         ; [static]
+    iny                             ; [static]
+    lda HitRateBonusHigh,y          ; [static]
+    sta $DD                         ; [static]
+    jmp loc_DE0C                    ; [static]
+
+
+; Same, when the hit rate ones digit is >= 5.
+HitRateBonusHigh:                  ; 3E:DDB7
+    .byte $00,$01,$00,$00,$FF,$FF,$01,$00
+    .byte $00,$02,$00,$00,$FF,$FF,$02,$00
+    .byte $00,$03,$00,$00,$FF,$FF,$03,$00
+    .byte $00,$08,$00,$00,$FF,$FF,$08,$00
+    .byte $02,$00,$00,$00,$FF,$02,$00,$00
+loc_DDDF:                          ; 3E:DDDF
+    lda #$00                        ; [static]
+    sta $89                         ; [static]
+    sta $88                         ; [static]
+    sta ClearPtr+1                  ; [static]
+    sta ClearPtr                    ; [static]
+    lda #$FF                        ; [static]
+    sta $E0                         ; [static]
+    sta $DF                         ; [static]
+    sta $DE                         ; [static]
+    sta $DD                         ; [static]
+    jmp loc_DE0C                    ; [static]
+
+loc_DDF6:                          ; 3E:DDF6
+    lda #$0A                        ; [static]
+    sta $89                         ; [static]
+    lda #$01                        ; [static]
+    sta $E0                         ; [static]
+    lda #$00                        ; [static]
+    sta ClearPtr                    ; [static]
+    sta ClearPtr+1                  ; [static]
+    sta $88                         ; [static]
+    sta $DD                         ; [static]
+    sta $DE                         ; [static]
+    sta $DF                         ; [static]
+loc_DE0C:                          ; 3E:DE0C
+    lda $E0                         ; [static]
+    sta ResultDigits                ; [static]
+    lda $DF                         ; [static]
+    sta ResultDigits+1              ; [static]
+    lda $DE                         ; [static]
+    sta ResultDigits+2              ; [static]
+    lda $DD                         ; [static]
+    sta ResultDigits+3              ; [static]
+    ldy #$00                        ; [static]
+    ldx #$0C                        ; [static]
+loc_DE20:                          ; 3E:DE20
+    lda ResultBonusSprites,y        ; [static]
+    sta $0230,x                     ; [static]
+    inx                             ; [static]
+    iny                             ; [static]
+    cpy #$18                        ; [static]
+    bcc loc_DE20                    ; [static]
+    ldy #$00                        ; [static]
+    ldx #$0D                        ; [static]
+loc_DE30:                          ; 3E:DE30
+    lda a:ResultDigits,y            ; [static]
+    sta $0230,x                     ; [static]
+    iny                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    cpy #$04                        ; [static]
+    bcc loc_DE30                    ; [static]
+    jsr sub_AA70                    ; [static]
+    lda #$00                        ; [static]
+    sta ClearPtr+1                  ; [static]
+    sta ClearPtr                    ; [static]
+    lda Loops                       ; [static]
+    beq loc_DE56                    ; [static]
+    sta SleepFrames+1               ; [static]
+loc_DE4F:                          ; 3E:DE4F
+    jsr sub_A66C                    ; [static]
+    dec SleepFrames+1               ; [static]
+    bne loc_DE4F                    ; [static]
+loc_DE56:                          ; 3E:DE56
+    lda ClearPtr+1                  ; [static]
+    sta $89                         ; [static]
+    sta ResultDigits                ; [static]
+    lda ClearPtr                    ; [static]
+    sta $88                         ; [static]
+    sta ResultDigits+1              ; [static]
+    lda #$00                        ; [static]
+    sta ClearPtr+1                  ; [static]
+    sta ResultDigits+2              ; [static]
+    sta ClearPtr                    ; [static]
+    sta ResultDigits+3              ; [static]
+    ldy #$00                        ; [static]
+    ldx #$24                        ; [static]
+loc_DE70:                          ; 3E:DE70
+    lda ResultLoopSprites,y         ; [static]
+    sta $0230,x                     ; [static]
+    inx                             ; [static]
+    iny                             ; [static]
+    cpy #$10                        ; [static]
+    bcc loc_DE70                    ; [static]
+    ldy #$01                        ; [static]
+    ldx #$25                        ; [static]
+loc_DE80:                          ; 3E:DE80
+    lda a:ResultDigits,y            ; [static]
+    sta $0230,x                     ; [static]
+    iny                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    inx                             ; [static]
+    cpy #$05                        ; [static]
+    bcc loc_DE80                    ; [static]
+    jsr sub_AA70                    ; [static]
+    ldy #$0E                        ; [static]
+    sty TmpSlot                     ; [static]
+    lda #$02                        ; [static]
+    sta TmpIndex                    ; [static]
+loc_DE9C:                          ; 3E:DE9C
+    ldy TmpSlot                     ; [static]
+    lda TmpIndex                    ; [static]
+    sta ObjFrame,y                  ; [static]
+    tya                             ; [static]
+    sec                             ; [static]
+    sbc #$0D                        ; [static]
+    asl a                           ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    jsr TaskStart                   ; [static]
+    inc TmpIndex                    ; [static]
+    inc TmpSlot                     ; [static]
+    lda TmpSlot                     ; [static]
+    cmp #$13                        ; [static]
+    bne loc_DE9C                    ; [static]
+    lda #$80                        ; [static]
+    sta ScreenMode                  ; [static]
+    lda #$3C                        ; [static]
+    sta StageTimer                  ; [static]
+loc_DEC7:                          ; 3E:DEC7
+    dec StageTimer                  ; [static]
+    beq loc_DEE2                    ; [static]
+    lda #$40                        ; [static]
+    sta ScrollDY                    ; [static]
+    lda #$FF                        ; [static]
+    sta ScrollDY+1                  ; [static]
+    sta ScrollDY+2                  ; [static]
+    jsr Scroll_Update               ; [static]
+    jsr TaskYield                   ; [static]
+    jmp loc_DEC7                    ; [static]
+
+loc_DEE2:                          ; 3E:DEE2
+    ldy #$0E                        ; [static]
+    sty TmpSlot                     ; [static]
+loc_DEE7:                          ; 3E:DEE7
+    ldy TmpSlot                     ; [static]
+    lda #$00                        ; [static]
+    sta ObjFlags,y                  ; [static]
+    tya                             ; [static]
+    sec                             ; [static]
+    sbc #$0D                        ; [static]
+    asl a                           ; [static]
+    clc                             ; [static]
+    adc #$08                        ; [static]
+    jsr TaskKill                    ; [static]
+    inc TmpSlot                     ; [static]
+    lda TmpSlot                     ; [static]
+    cmp #$13                        ; [static]
+    bne loc_DEE7                    ; [static]
+    .byte $A9,$00
+
+; Tracing anchor (the lda #$00 before it has its operand marked as read
+; in the CDL).  Results screen over: ScreenMode = 0, clear the stage enemy
+; counters, wait for the music, next stage or the ending.
+StageClear_ResultsDone:            ; 3E:DF06
     .byte $8D,$8C,$07,$8D,$39,$04,$8D,$3A,$04,$8D,$3B,$04,$8D,$3C,$04,$A9
     .byte $10,$20,$5B,$A0,$B0,$F9,$20,$DB,$9F,$20,$6C,$C0,$A9,$0B,$20,$6B
     .byte $A0,$A9,$0C,$20,$6B,$A0,$A9,$0D,$20,$6B,$A0,$A9,$0D,$20,$5B,$A0
@@ -2637,15 +4020,43 @@ loc_DC96:                          ; 3E:DC96
     .byte $20,$BD,$BA,$A9,$97,$85,$DD,$A9,$DF,$85,$DE,$A9,$C9,$85,$DF,$A9
     .byte $21,$85,$E0,$A9,$0E,$85,$E2,$20,$8B,$BA,$A9,$1E,$85,$86,$A9,$00
     .byte $85,$87,$8D,$31,$04,$8D,$32,$04,$8D,$C5,$07,$20,$48,$C0,$4C,$D9
-    .byte $DF,$0C,$18,$17,$10,$1B,$0A,$1D,$1E,$15,$0A,$1D,$12,$18,$17,$48
-    .byte $FF,$01,$68,$48,$FF,$01,$70,$48,$FF,$01,$78,$88,$FF,$01,$50,$88
-    .byte $FF,$01,$58,$88,$FF,$01,$60,$88,$FF,$01,$68,$88,$00,$01,$70,$88
-    .byte $00,$01,$78,$B8,$FF,$01,$78,$B8,$FF,$01,$80,$B8,$FF,$01,$88,$B8
-    .byte $FF,$01,$90
-loc_DFD9:                          ; 3E:DFD9
-    inc $0437
+    .byte $DF
+
+; "CONGRATULATION" (font: 0-9 = $00-$09, A-Z = $0A-$23, $FF = space).
+TextCongratulation:                ; 3E:DF97
+    .byte $0C,$18,$17,$10,$1B,$0A,$1D,$1E,$15,$0A,$1D,$12,$18,$17
+
+; Results screen sprite templates (Y, tile, attr, X): 3 hit-rate digits.
+ResultPercentSprites:              ; 3E:DFA5
+    .byte $48,$FF,$01,$68
+    .byte $48,$FF,$01,$70
+    .byte $48,$FF,$01,$78
+
+; 6 digits of the hit-rate bonus (last two fixed 0).
+ResultBonusSprites:                ; 3E:DFB1
+    .byte $88,$FF,$01,$50
+    .byte $88,$FF,$01,$58
+    .byte $88,$FF,$01,$60
+    .byte $88,$FF,$01,$68
+    .byte $88,$00,$01,$70
+    .byte $88,$00,$01,$78
+
+; 4 digits of the loops bonus.
+ResultLoopSprites:                 ; 3E:DFC9
+    .byte $B8,$FF,$01,$78
+    .byte $B8,$FF,$01,$80
+    .byte $B8,$FF,$01,$88
+    .byte $B8,$FF,$01,$90
+
+; End of a life (also after the results screen).  Increments StageState,
+; stops the sounds (3C:9FDB), rounds the stage position back to the last
+; checkpoint screen into ScrollScreen and CheckpointPos, ScrollYPixel = 0, clears
+; the objects and returns from RunStage.  The code continues in bank $3F (an
+; instruction straddles $DFFF/$E000).
+PlayerLost:                        ; 3E:DFD9
+    inc StageState
     lda #$00
-    sta $078D
+    sta BossState
     jsr Sound_Init
     jsr TaskYield
     lda #$00

@@ -20,6 +20,8 @@ Instruction runs reached only by static flow analysis.
 | `3D:A22A` | `3D:A22A` | 1 |  |
 | `3D:A23A` | `3D:A23A` | 1 |  |
 | `3D:A5A8` | `3D:A5AE` | 4 | `loc_A5A8` |
+| `3D:A66C` | `3D:A689` | 16 | `sub_A66C` |
+| `3D:A704` | `3D:A719` | 8 | `sub_A704` |
 | `3D:A76B` | `3D:A770` | 3 |  |
 | `3D:A972` | `3D:A972` | 1 | `loc_A972` |
 | `3D:A98F` | `3D:A991` | 2 |  |
@@ -65,9 +67,11 @@ Instruction runs reached only by static flow analysis.
 | `3E:C07F` | `3E:C0B4` | 32 | `TaskResume` |
 | `3E:C226` | `3E:C22C` | 4 | `loc_C226` |
 | `3E:C308` | `3E:C308` | 1 |  |
+| `3E:C32F` | `3E:C335` | 4 | `IncSprListPtr` |
 | `3E:C33A` | `3E:C33A` | 1 |  |
 | `3E:CE91` | `3E:CE99` | 4 |  |
 | `3E:CFD5` | `3E:CFFC` | 16 | `loc_CFD5` |
+| `3E:D002` | `3E:D008` | 3 | `SideFighter_UpdatePos` |
 | `3E:D015` | `3E:D015` | 1 |  |
 | `3E:D04C` | `3E:D04C` | 1 |  |
 | `3E:D059` | `3E:D09D` | 29 |  |
@@ -83,11 +87,15 @@ Instruction runs reached only by static flow analysis.
 | `3E:DA09` | `3E:DA22` | 11 |  |
 | `3E:DA2A` | `3E:DA46` | 12 |  |
 | `3E:DA7D` | `3E:DAB1` | 25 |  |
-| `3E:DAC4` | `3E:DB3B` | 55 | `loc_DAC4` |
+| `3E:DAC4` | `3E:DB3B` | 55 | `StageLoop_Pause` |
 | `3E:DB63` | `3E:DB63` | 1 |  |
 | `3E:DB6E` | `3E:DB6E` | 1 |  |
 | `3E:DB83` | `3E:DC33` | 71 | `loc_DB83` |
-| `3E:DC55` | `3E:DC7A` | 17 | `sub_DC55` |
+| `3E:DC55` | `3E:DC7A` | 17 | `SideFightersLeave` |
+| `3E:DC96` | `3E:DD4E` | 87 | `StageClear` |
+| `3E:DD79` | `3E:DDB4` | 32 | `loc_DD79` |
+| `3E:DDDF` | `3E:DF02` | 139 | `loc_DDDF` |
+| `3F:E022` | `3F:E038` | 11 | `AddLoop` |
 | `3F:EA1C` | `3F:EA21` | 3 | `loc_EA1C` |
 | `3F:EA31` | `3F:EA38` | 4 | `loc_EA31` |
 | `3F:EA55` | `3F:EA55` | 1 | `loc_EA55` |
@@ -99,17 +107,22 @@ Instruction runs reached only by static flow analysis.
 | `3F:EB01` | `3F:EB01` | 1 | `loc_EB01` |
 | `3F:EB16` | `3F:EB1D` | 4 | `loc_EB16` |
 | `3F:EB4D` | `3F:EB4D` | 1 | `loc_EB4D` |
-| `3F:EB60` | `3F:EC20` | 80 | `loc_EB60` |
-| `3F:EC2F` | `3F:EC55` | 17 | `loc_EC2F` |
+| `3F:EB60` | `3F:EC20` | 80 | `BossTask` |
+| `3F:EC2F` | `3F:EC55` | 17 | `EnemyCancel` |
 | `3F:EC5D` | `3F:EC5D` | 1 |  |
 | `3F:EC65` | `3F:EC65` | 1 |  |
-| `3F:ED09` | `3F:ED09` | 1 |  |
-| `3F:ED61` | `3F:ED61` | 1 |  |
-| `3F:ED84` | `3F:ED84` | 1 |  |
+| `3F:ECAD` | `3F:ECCD` | 13 | `EnemyType01` |
+| `3F:ECE3` | `3F:ECF6` | 8 | `EnemyType04` |
+| `3F:ED09` | `3F:ED29` | 13 |  |
+| `3F:ED2E` | `3F:ED3F` | 7 | `EnemyType08_Body` |
+| `3F:ED61` | `3F:ED64` | 2 |  |
+| `3F:ED84` | `3F:EDD0` | 30 |  |
 | `3F:EDE8` | `3F:EDE8` | 1 |  |
 | `3F:EEAC` | `3F:EEAC` | 1 |  |
+| `3F:EEC7` | `3F:EEF3` | 18 | `EnemyFlyTurnAtTop` |
 | `3F:F02C` | `3F:F034` | 4 | `loc_F02C` |
 | `3F:F077` | `3F:F07E` | 4 |  |
+| `3F:F145` | `3F:F17C` | 25 | `EnemyMoveCurve4` |
 | `3F:F1C3` | `3F:F1E4` | 15 | `loc_F1C3` |
 | `3F:F282` | `3F:F282` | 1 |  |
 | `3F:F30E` | `3F:F310` | 2 |  |
@@ -120,7 +133,7 @@ Instruction runs reached only by static flow analysis.
 | `3F:F602` | `3F:F607` | 3 |  |
 | `3F:F63D` | `3F:F63D` | 1 |  |
 | `3F:F645` | `3F:F645` | 1 |  |
-| `3F:F6D4` | `3F:F6F4` | 19 |  |
+| `3F:F6D4` | `3F:F735` | 45 | `FormationBonus` |
 | `3F:F787` | `3F:F787` | 1 | `loc_F787` |
 | `3F:F799` | `3F:F799` | 1 |  |
 | `3F:F8C6` | `3F:F8C6` | 1 |  |
@@ -130,11 +143,11 @@ Instruction runs reached only by static flow analysis.
 | `3F:FA2F` | `3F:FA31` | 2 |  |
 | `3F:FF6E` | `3F:FF73` | 3 | `loc_FF6E` |
 
-1238 instructions in 120 blocks.
+1677 instructions in 133 blocks.
 
 ## 2. Code-bank bytes never executed or read
 
-Non-zero runs of at least 4 bytes (11301 bytes in all; 15782 more are `$00` fill).
+Non-zero runs of at least 4 bytes (10336 bytes in all; 15759 more are `$00` fill).
 
 | Start | End | Bytes | First bytes |
 |---|---|---:|---|
@@ -237,10 +250,7 @@ Non-zero runs of at least 4 bytes (11301 bytes in all; 15782 more are `$00` fill
 | `3D:A51C` | `3D:A524` | 9 | `23 03 93 03 23 03 93 03` |
 | `3D:A5E6` | `3D:A5F3` | 14 | `02 12 1A 0F 02 37 1A 0A` |
 | `3D:A5F5` | `3D:A645` | 81 | `0F 02 16 10 0F 02 20 28` |
-| `3D:A647` | `3D:A675` | 47 | `8D 8B 03 A5 8A 18 65 88` |
-| `3D:A677` | `3D:A682` | 12 | `85 8A E6 8B A5 8B C9 0A` |
-| `3D:A684` | `3D:A689` | 6 | `85 8B EE 8B 03 60` |
-| `3D:A704` | `3D:A71B` | 24 | `AD 3B 04 8D 97 03 AD 3C` |
+| `3D:A647` | `3D:A66B` | 37 | `8D 8B 03 A5 8A 18 65 88` |
 | `3D:A775` | `3D:A784` | 16 | `8D 29 E7 85 8D 4C 6C C0` |
 | `3D:A786` | `3D:A828` | 163 | `D0 03 4C 0B A8 C9 01 D0` |
 | `3D:A844` | `3D:A849` | 6 | `20 12 AF 20 3B AF` |
@@ -261,7 +271,6 @@ Non-zero runs of at least 4 bytes (11301 bytes in all; 15782 more are `$00` fill
 | `3D:B60D` | `3D:B618` | 12 | `1A 0F 02 37 1A 0A 02 1A` |
 | `3D:B61A` | `3D:B629` | 16 | `0F 02 16 10 0F 02 20 28` |
 | `3D:BD1A` | `3D:BD23` | 10 | `1D 18 0D 22 26 1C FF 1D` |
-| `3E:C32F` | `3E:C335` | 7 | `E6 9C D0 02 E6 9D 60` |
 | `3E:C34D` | `3E:C35B` | 15 | `88 F0 01 60 E6 89 60 E6` |
 | `3E:C360` | `3E:C369` | 10 | `FE C4 02 C5 0E C5 16 C5` |
 | `3E:C36E` | `3E:C37B` | 14 | `38 C5 3E C5 48 C5 50 C5` |
@@ -293,39 +302,20 @@ Non-zero runs of at least 4 bytes (11301 bytes in all; 15782 more are `$00` fill
 | `3E:CDEB` | `3E:CDF0` | 6 | `FA FC FA 04 02 04` |
 | `3E:CE2D` | `3E:CE30` | 4 | `01 01 01 01` |
 | `3E:CE4B` | `3E:CE5F` | 21 | `03 03 03 03 03 03 01 02` |
-| `3E:D001` | `3E:D00A` | 10 | `05 20 2D B0 20 D1 B1 4C` |
 | `3E:D20A` | `3E:D219` | 16 | `A9 0C 99 D9 04 4C 4C D2` |
 | `3E:DA49` | `3E:DA54` | 12 | `A5 98 CD 85 07 F0 16 AC` |
 | `3E:DA56` | `3E:DA5E` | 9 | `70 AD 83 07 99 FD 6F C8` |
 | `3E:DA60` | `3E:DA68` | 9 | `8D 83 07 8C 84 07 EE 83` |
 | `3E:DC36` | `3E:DC3A` | 5 | `A9 FF 8D 8D 07` |
-| `3E:DC97` | `3E:DCA3` | 13 | `FF 8D 37 04 20 6C C0 20` |
-| `3E:DCA5` | `3E:DCB5` | 17 | `9D 8E 04 E8 E0 0E 90 F8` |
-| `3E:DCB7` | `3E:DCDB` | 37 | `8D 37 04 4C D9 DF AD D9` |
-| `3E:DCDD` | `3E:DCEA` | 14 | `B9 A5 DF 99 30 02 C8 C0` |
-| `3E:DCEC` | `3E:DD50` | 101 | `B9 20 07 9D 30 02 C8 E8` |
 | `3E:DD55` | `3E:DD58` | 4 | `FF FF FF 05` |
 | `3E:DD5D` | `3E:DD60` | 4 | `FF FF 01 05` |
 | `3E:DD65` | `3E:DD68` | 4 | `FF FF 02 05` |
-| `3E:DD79` | `3E:DDB6` | 62 | `AD 21 07 38 E9 05 90 5E` |
-| `3E:DDE1` | `3E:DDFE` | 30 | `85 89 85 88 85 8B 85 8A` |
-| `3E:DE00` | `3E:DE1C` | 29 | `85 8A 85 8B 85 88 85 DD` |
-| `3E:DE1E` | `3E:DE2C` | 15 | `A2 0C B9 B1 DF 9D 30 02` |
-| `3E:DE2E` | `3E:DE31` | 4 | `A2 0D B9 D6` |
-| `3E:DE33` | `3E:DE42` | 16 | `9D 30 02 C8 E8 E8 E8 E8` |
-| `3E:DE44` | `3E:DE62` | 31 | `85 8B 85 8A AD 36 04 F0` |
-| `3E:DE64` | `3E:DE6C` | 9 | `85 8B 85 D8 85 8A 85 D9` |
-| `3E:DE6E` | `3E:DE81` | 20 | `A2 24 B9 C9 DF 9D 30 02` |
-| `3E:DE83` | `3E:DEEA` | 104 | `9D 30 02 C8 E8 E8 E8 E8` |
-| `3E:DEEC` | `3E:DF04` | 25 | `99 8E 04 98 38 E9 0D 0A` |
 | `3E:DF08` | `3E:DF38` | 49 | `07 8D 39 04 8D 3A 04 8D` |
 | `3E:DF3A` | `3E:DF48` | 15 | `85 87 A9 78 85 86 20 48` |
 | `3E:DF4A` | `3E:DF56` | 13 | `8D 37 04 8D 8D 07 20 94` |
 | `3E:DF58` | `3E:DF84` | 45 | `8D 85 03 A9 08 20 37 C0` |
 | `3E:DF86` | `3E:DFC1` | 60 | `85 87 8D 31 04 8D 32 04` |
 | `3E:DFC7` | `3E:DFD8` | 18 | `01 78 B8 FF 01 78 B8 FF` |
-| `3F:E023` | `3F:E030` | 14 | `36 04 18 69 01 C9 0A F0` |
-| `3F:E032` | `3F:E038` | 7 | `8D 36 04 EE 37 04 60` |
 | `3F:E045` | `3F:E057` | 19 | `19 03 68 68 0A 03 70 68` |
 | `3F:E068` | `3F:E0A5` | 62 | `65 E1 A0 E8 5B E8 10 E8` |
 | `3F:E0DE` | `3F:E0FC` | 31 | `07 A0 05 07 90 04 06 B0` |
@@ -396,29 +386,16 @@ Non-zero runs of at least 4 bytes (11301 bytes in all; 15782 more are `$00` fill
 | `3F:E956` | `3F:E9AD` | 88 | `0B 05 01 05 0C 05 01 01` |
 | `3F:E9B2` | `3F:E9D1` | 32 | `21 01 01 01 22 01 01 01` |
 | `3F:E9EF` | `3F:EA01` | 19 | `11 12 17 1C 21 FF FF FF` |
-| `3F:ECAD` | `3F:ECCF` | 35 | `A9 13 9D BA 05 A9 02 9D` |
-| `3F:ECE3` | `3F:ECE8` | 6 | `A9 12 9D BA 05 A9` |
-| `3F:ECEA` | `3F:ECF8` | 15 | `9D F2 04 20 4D EE 20 C7` |
-| `3F:ED0C` | `3F:ED29` | 30 | `A9 12 9D BA 05 A9 02 9D` |
-| `3F:ED2D` | `3F:ED41` | 21 | `04 A9 35 9D B4 06 20 4D` |
-| `3F:ED87` | `3F:ED99` | 19 | `4C 67 ED A9 71 4C 91 ED` |
-| `3F:ED9B` | `3F:EDAE` | 20 | `9D F2 04 A9 60 9D D9 04` |
-| `3F:EDB0` | `3F:EDB6` | 7 | `9D F2 04 4C 8A ED A9` |
-| `3F:EDB8` | `3F:EDD2` | 27 | `9D F2 04 4C 8F ED A9 02` |
 | `3F:EDED` | `3F:EDF0` | 4 | `AD EC 85 EC` |
 | `3F:EDF3` | `3F:EDF6` | 4 | `E3 EC F9 EC` |
 | `3F:EDF9` | `3F:EDFE` | 6 | `0C ED 24 ED 42 ED` |
 | `3F:EE01` | `3F:EE2A` | 42 | `64 ED 64 ED 64 ED 64 ED` |
 | `3F:EE2D` | `3F:EE4A` | 30 | `87 ED 99 ED A6 ED AE ED` |
-| `3F:EEC7` | `3F:EEF5` | 47 | `20 C6 F5 D0 03 4C 43 F7` |
 | `3F:EF4F` | `3F:EF52` | 4 | `05 0B 0A 09` |
-| `3F:F146` | `3F:F17E` | 57 | `1F 07 29 03 0A 0A A8 EE` |
 | `3F:F1B1` | `3F:F1C2` | 18 | `8E 04 29 80 F0 07 BD 0B` |
 | `3F:F332` | `3F:F341` | 16 | `0B 05 29 0F B0 05 A9 4C` |
 | `3F:F343` | `3F:F348` | 6 | `9D F2 04 4C AA F5` |
 | `3F:F5AA` | `3F:F5BB` | 18 | `EE 9B 06 AD 9B 06 4A 29` |
-| `3F:F6F8` | `3F:F715` | 30 | `9D D9 04 C8 B9 7C FA 9D` |
-| `3F:F717` | `3F:F737` | 33 | `20 B7 A8 B0 06 20 6C C0` |
 | `3F:FADA` | `3F:FADD` | 4 | `E3 FA EA FA` |
 | `3F:FAE3` | `3F:FAE6` | 4 | `05 02 FE FF` |
 | `3F:FAE8` | `3F:FAEC` | 5 | `01 02 07 01 FF` |

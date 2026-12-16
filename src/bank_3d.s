@@ -242,7 +242,7 @@ loc_A154:                          ; 3D:A154
     adc $74
     tay
     pha
-    jsr sub_FF74
+    jsr PlaySoundSample
     pla
     tay
     lda dat_A419,y
@@ -670,9 +670,30 @@ sub_A5B0:                          ; 3D:A5B0
     .byte $88,$B0,$02,$C6,$8B,$85,$8A,$A5,$8B,$38,$E5,$89,$85,$8B,$60,$A9
     .byte $00,$8D,$8B,$03,$A5,$8A,$18,$65,$88,$C9,$0A,$90,$05,$38,$E9,$0A
     .byte $E6,$8B,$85,$8A,$A5,$8B,$18,$65,$89,$C9,$0A,$90,$06,$38,$E9,$0A
-    .byte $EE,$8B,$03,$85,$8B,$60,$E6,$8A,$A5,$8A,$C9,$0A,$F0,$01,$60,$A9
-    .byte $00,$85,$8A,$E6,$8B,$A5,$8B,$C9,$0A,$F0,$01,$60,$A9,$00,$85,$8B
-    .byte $EE,$8B,$03,$60
+    .byte $EE,$8B,$03,$85,$8B,$60
+
+sub_A66C:                          ; 3D:A66C
+    inc ClearPtr                    ; [static]
+    lda ClearPtr                    ; [static]
+    cmp #$0A                        ; [static]
+    beq loc_A675                    ; [static]
+    rts                             ; [static]
+
+loc_A675:                          ; 3D:A675
+    lda #$00                        ; [static]
+    sta ClearPtr                    ; [static]
+    inc ClearPtr+1                  ; [static]
+    lda ClearPtr+1                  ; [static]
+    cmp #$0A                        ; [static]
+    beq loc_A682                    ; [static]
+    rts                             ; [static]
+
+loc_A682:                          ; 3D:A682
+    lda #$00                        ; [static]
+    sta ClearPtr+1                  ; [static]
+    inc $038B                       ; [static]
+    rts                             ; [static]
+
 
 sub_A68A:                          ; 3D:A68A
     lda #$00
@@ -732,18 +753,26 @@ loc_A6E4:                          ; 3D:A6E4
 
 
 sub_A6E9:                          ; 3D:A6E9
-    lda $043F
+    lda EnemiesKilledTotal
     sta $0397
-    lda $0440
+    lda EnemiesKilledTotal+1
     sta $0396
-    lda $043D
+    lda EnemiesSpawnedTotal
     sta $0391
-    lda $043E
+    lda EnemiesSpawnedTotal+1
     sta $0390
     jmp loc_A71C
 
-    .byte $AD,$3B,$04,$8D,$97,$03,$AD,$3C,$04,$8D,$96,$03,$AD,$39,$04,$8D
-    .byte $91,$03,$AD,$3A,$04,$8D,$90,$03
+
+sub_A704:                          ; 3D:A704
+    lda EnemiesKilled               ; [static]
+    sta $0397                       ; [static]
+    lda EnemiesKilled+1             ; [static]
+    sta $0396                       ; [static]
+    lda EnemiesSpawned              ; [static]
+    sta $0391                       ; [static]
+    lda EnemiesSpawned+1            ; [static]
+    sta $0390                       ; [static]
 loc_A71C:                          ; 3D:A71C
     lda #$00
     sta $038B
@@ -879,16 +908,16 @@ loc_A8B5:                          ; 3D:A8B5
 
 
 sub_A8B7:                          ; 3D:A8B7
-    sty $071D
-    lda $04C0,x
+    sty TmpSlot
+    lda ObjScreenX,x
     sta $0391
-    lda $04A7,x
+    lda ObjScreenY,x
     sta $0394
-    lda $04C0,y
+    lda ObjScreenX,y
     sta $0397
-    lda $04A7,y
+    lda ObjScreenY,y
     sta $039A
-    lda $04D9,x
+    lda ObjFrame,x
     jsr sub_A982
     ldy #$00
 loc_A8DA:                          ; 3D:A8DA
@@ -897,8 +926,8 @@ loc_A8DA:                          ; 3D:A8DA
     iny
     cpy #$04
     bcc loc_A8DA
-    ldy $071D
-    lda $04D9,y
+    ldy TmpSlot
+    lda ObjFrame,y
     jsr sub_A982
     ldy #$00
 loc_A8EF:                          ; 3D:A8EF
@@ -987,12 +1016,12 @@ loc_A974:                          ; 3D:A974
     cmp SleepFrames+1
     bcs loc_A97D
 loc_A978:                          ; 3D:A978
-    ldy $071D
+    ldy TmpSlot
     clc
     rts
 
 loc_A97D:                          ; 3D:A97D
-    ldy $071D
+    ldy TmpSlot
     sec
     rts
 
@@ -1254,21 +1283,21 @@ loc_AB58:                          ; 3D:AB58
 
 
 sub_AB64:                          ; 3D:AB64
-    inc $0432
-    lda $0432
+    inc LivesOnes
+    lda LivesOnes
     cmp #$0A
     bcc loc_AB85
     lda #$00                        ; [static]
-    sta $0432                       ; [static]
-    lda $0431                       ; [static]
+    sta LivesOnes                   ; [static]
+    lda LivesTens                   ; [static]
     cmp #$09                        ; [static]
     beq loc_AB80                    ; [static]
-    inc $0431                       ; [static]
+    inc LivesTens                   ; [static]
     jmp loc_AB85                    ; [static]
 
 loc_AB80:                          ; 3D:AB80
     lda #$09                        ; [static]
-    sta $0431                       ; [static]
+    sta LivesTens                   ; [static]
 loc_AB85:                          ; 3D:AB85
     lda #$10
     jsr sub_A06B
@@ -1572,7 +1601,7 @@ sub_ADD0:                          ; 3D:ADD0
     ldy #$51
     sta ClearPtr+1
     sty ClearPtr
-    lda $050B,x
+    lda ObjDir,x
     asl a
     asl a
     tay
@@ -1649,58 +1678,58 @@ sub_AE9E:                          ; 3D:AE9E
     jsr sub_ADD0
     clc
     lda $039B
-    adc $0556,x
-    sta $0556,x
+    adc ObjYFrac,x
+    sta ObjYFrac,x
     lda $039A
-    adc $053D,x
-    sta $053D,x
+    adc ObjYLo,x
+    sta ObjYLo,x
     lda $0399
-    adc $0524,x
+    adc ObjYHi,x
     sta $0399
-    cmp $0524,x
+    cmp ObjYHi,x
     beq loc_AECE
     sec
-    lda $053D,x
+    lda ObjYLo,x
     sbc #$10
-    sta $053D,x
+    sta ObjYLo,x
     jmp loc_AEDD
 
 loc_AECE:                          ; 3D:AECE
-    lda $053D,x
+    lda ObjYLo,x
     cmp #$F0
     bcc loc_AEDD
     adc #$10
-    sta $053D,x
+    sta ObjYLo,x
     inc $0399
 loc_AEDD:                          ; 3D:AEDD
     lda $0399
     and #$01
-    sta $0524,x
+    sta ObjYHi,x
     lda $0398
     clc
-    adc $05A1,x
-    sta $05A1,x
+    adc ObjXFrac,x
+    sta ObjXFrac,x
     lda $0397
-    adc $0588,x
-    sta $0588,x
+    adc ObjXLo,x
+    sta ObjXLo,x
     lda $0396
-    adc $056F,x
+    adc ObjXHi,x
     and #$01
-    sta $056F,x
+    sta ObjXHi,x
     ldy SleepFrames+1
     rts
 
     .byte $BD,$A1,$05,$8D,$92,$03,$BD,$56,$05,$8D,$95,$03
 
 sub_AF12:                          ; 3D:AF12
-    lda $0588,x
+    lda ObjXLo,x
     sta $0391
-    lda $056F,x
+    lda ObjXHi,x
     and #$01
     sta $0390
-    lda $053D,x
+    lda ObjYLo,x
     sta $0394
-    lda $0524,x
+    lda ObjYHi,x
     and #$01
     sta $0393
     rts
@@ -1708,28 +1737,28 @@ sub_AF12:                          ; 3D:AF12
     .byte $B9,$56,$05,$8D,$9B,$03,$B9,$A1,$05,$8D,$98,$03
 
 sub_AF3B:                          ; 3D:AF3B
-    lda $0588,y
+    lda ObjXLo,y
     sta $0397
-    lda $056F,y
+    lda ObjXHi,y
     and #$01
     sta $0396
-    lda $053D,y
+    lda ObjYLo,y
     sta $039A
-    lda $0524,y
+    lda ObjYHi,y
     and #$01
     sta $0399
     rts
 
 
 sub_AF58:                          ; 3D:AF58
-    lda $061E,x
+    lda ObjTargetXLo,x
     sta $0397
-    lda $0605,x
+    lda ObjTargetXHi,x
     and #$01
     sta $0396
-    lda $0650,x
+    lda ObjTargetYLo,x
     sta $039A
-    lda $0637,x
+    lda ObjTargetYHi,x
     and #$01
     sta $0399
     rts
@@ -1796,7 +1825,7 @@ sub_B02D:                          ; 3D:B02D
     jsr sub_AF12
     jsr sub_AFC5
     jsr sub_AF75
-    lda $0524,x
+    lda ObjYHi,x
     beq loc_B044
     lda $039A
     sec
@@ -1804,9 +1833,9 @@ sub_B02D:                          ; 3D:B02D
     sta $039A
 loc_B044:                          ; 3D:B044
     lda $039A
-    sta $04A7,x
+    sta ObjScreenY,x
     lda $0397
-    sta $04C0,x
+    sta ObjScreenX,x
     rts
 
 dat_B051:                          ; 3D:B051
@@ -1837,9 +1866,9 @@ dat_B191:                          ; 3D:B191
     .byte $00,$FF,$00,$00,$14,$FF,$9F,$FF,$4B,$FF,$4B,$FF,$9F,$FF,$14,$FF
 
 sub_B1D1:                          ; 3D:B1D1
-    lda $056F,x
+    lda ObjXHi,x
     beq loc_B1E4
-    lda $0588,x
+    lda ObjXLo,x
     cmp #$C1
     bcs loc_B21F
     cmp #$81
@@ -1847,15 +1876,15 @@ sub_B1D1:                          ; 3D:B1D1
     jmp loc_B1EF
 
 loc_B1E4:                          ; 3D:B1E4
-    lda $0588,x
+    lda ObjXLo,x
     cmp #$40
     bcc loc_B21F
     cmp #$80
     bcc loc_B216
 loc_B1EF:                          ; 3D:B1EF
-    lda $0524,x
+    lda ObjYHi,x
     beq loc_B202
-    lda $053D,x
+    lda ObjYLo,x
     cmp #$B1
     bcs loc_B21F
     cmp #$71
@@ -1863,31 +1892,31 @@ loc_B1EF:                          ; 3D:B1EF
     jmp loc_B20D
 
 loc_B202:                          ; 3D:B202
-    lda $053D,x
+    lda ObjYLo,x
     cmp #$30
     bcc loc_B21F
     cmp #$70
     bcc loc_B216
 loc_B20D:                          ; 3D:B20D
-    lda $048E,x
+    lda ObjFlags,x
     ora #$80
-    sta $048E,x
+    sta ObjFlags,x
     rts
 
 loc_B216:                          ; 3D:B216
-    lda $048E,x
+    lda ObjFlags,x
     and #$7F
-    sta $048E,x
+    sta ObjFlags,x
     rts
 
 loc_B21F:                          ; 3D:B21F
     lda #$00
-    sta $048E,x
+    sta ObjFlags,x
     rts
 
 
 sub_B225:                          ; 3D:B225
-    lda $048E,x
+    lda ObjFlags,x
     and #$01
     rts
 
@@ -1902,7 +1931,7 @@ sub_B22B:                          ; 3D:B22B
 loc_B237:                          ; 3D:B237
     ldx #$0B
 loc_B239:                          ; 3D:B239
-    lda $048E,x
+    lda ObjFlags,x
     bmi loc_B249
 loc_B23E:                          ; 3D:B23E
     inx
@@ -1923,7 +1952,7 @@ loc_B250:                          ; 3D:B250
 
 loc_B258:                          ; 3D:B258
     lda #$00
-    sta $048E,x
+    sta ObjFlags,x
     jmp loc_B23E
 
 
@@ -1932,17 +1961,17 @@ sub_B260:                          ; 3D:B260
     jsr sub_AE9E
     jsr sub_B02D
     jsr sub_B1D1
-    lda $048E,x
+    lda ObjFlags,x
     and #$08
     beq loc_B2AD
-    lda $048E,x
+    lda ObjFlags,x
     and #$80
     beq loc_B2AD
-    lda $078C
+    lda ScreenMode
     bne loc_B2AB
     ldy #$0E
 loc_B280:                          ; 3D:B280
-    lda $048E,y
+    lda ObjFlags,y
     bmi loc_B288
     jmp loc_B2A6
 
@@ -1951,11 +1980,11 @@ loc_B288:                          ; 3D:B288
     bne loc_B2A6
     cpy #$18
     bne loc_B297
-    lda $04D9,y                     ; [static]
+    lda ObjFrame,y                  ; [static]
     cmp #$79                        ; [static]
     beq loc_B2A6                    ; [static]
 loc_B297:                          ; 3D:B297
-    lda $05D3,y
+    lda ObjType,y
     cmp #$FF
     bcc loc_B2A1
     jmp loc_B31B                    ; [static]
@@ -1976,38 +2005,38 @@ loc_B2AD:                          ; 3D:B2AD
     rts
 
 loc_B2AF:                          ; 3D:B2AF
-    lda $05D3,y
+    lda ObjType,y
     cmp #$20
     bcs loc_B2C1
 loc_B2B6:                          ; 3D:B2B6
-    lda $048E,y
+    lda ObjFlags,y
     ora #$01
-    sta $048E,y
+    sta ObjFlags,y
     jmp loc_B2AD
 
 loc_B2C1:                          ; 3D:B2C1
-    lda $05EC,y
+    lda ObjVar,y
     clc
     adc #$01
-    sta $05EC,y
-    lda $05D3,y
+    sta ObjVar,y
+    lda ObjType,y
     cmp #$FF
     bcs loc_B2E9
     cmp #$30
     bcs loc_B2DF
-    lda $05EC,y
+    lda ObjVar,y
     cmp #$05
     bcs loc_B2B6
     jmp loc_B306
 
 loc_B2DF:                          ; 3D:B2DF
-    lda $05EC,y
+    lda ObjVar,y
     cmp #$0A
     bcs loc_B2B6
     jmp loc_B306
 
 loc_B2E9:                          ; 3D:B2E9
-    lda $05EC,y                     ; [static]
+    lda ObjVar,y                    ; [static]
     sta SleepFrames                 ; [static]
     sty SleepFrames+1               ; [static]
     lda #$00                        ; [static]
@@ -2025,22 +2054,22 @@ loc_B2E9:                          ; 3D:B2E9
     cmp SleepFrames                 ; [static]
     bcc loc_B2B6                    ; [static]
 loc_B306:                          ; 3D:B306
-    lda $048E,x
+    lda ObjFlags,x
     ora #$20
-    sta $048E,x
+    sta ObjFlags,x
     lda #$FF
-    sta $069B,x
+    sta ObjTimer,x
     lda #$01
-    sta $04F2,x
+    sta ObjPalette,x
     jmp loc_B2AB
 
 loc_B31B:                          ; 3D:B31B
     lda #$8E                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     jsr sub_A8B7                    ; [static]
     bcs loc_B2AF                    ; [static]
     lda #$8F                        ; [static]
-    sta $04D9,y                     ; [static]
+    sta ObjFrame,y                  ; [static]
     jsr sub_A8B7                    ; [static]
     bcs loc_B2AF                    ; [static]
     jmp loc_B2AB                    ; [static]
@@ -2048,15 +2077,15 @@ loc_B31B:                          ; 3D:B31B
 dat_B332:                          ; 3D:B332
     .byte $22,$27,$2C,$31
 loc_B336:                          ; 3D:B336
-    inc $069B,x
-    lda $069B,x
+    inc ObjTimer,x
+    lda ObjTimer,x
     lsr a
     and #$0F
     cmp #$02
     bcs loc_B34C
     clc
     adc #$80
-    sta $04D9,x
+    sta ObjFrame,x
     jmp loc_B23E
 
 loc_B34C:                          ; 3D:B34C
@@ -2064,9 +2093,9 @@ loc_B34C:                          ; 3D:B34C
 
 loc_B34F:                          ; 3D:B34F
     lda #$88
-    sta $048E,x
+    sta ObjFlags,x
     lda #$01
-    sta $04D9,x
+    sta ObjFrame,x
 loc_B359:                          ; 3D:B359
     jsr TaskYield
     jmp loc_B359
@@ -2075,7 +2104,7 @@ loc_B359:                          ; 3D:B359
 sub_B35F:                          ; 3D:B35F
     ldx #$03
 loc_B361:                          ; 3D:B361
-    lda $048E,x
+    lda ObjFlags,x
     bmi loc_B371
 loc_B366:                          ; 3D:B366
     inx
@@ -2086,14 +2115,14 @@ loc_B366:                          ; 3D:B366
 
 loc_B371:                          ; 3D:B371
     lda #$07
-    sta $04D9,x
+    sta ObjFrame,x
     jsr sub_B389
     bcs loc_B37E
     jmp loc_B366
 
 loc_B37E:                          ; 3D:B37E
     lda #$00
-    sta $048E,x
+    sta ObjFlags,x
     jmp loc_B366
 
     .byte $4C,$7E,$B3
@@ -2103,29 +2132,29 @@ sub_B389:                          ; 3D:B389
     jsr sub_AE9E
     jsr sub_B02D
     jsr sub_B1D1
-    lda $048E,x
+    lda ObjFlags,x
     and #$08
     beq loc_B3D1
-    lda $048E,x
+    lda ObjFlags,x
     and #$80
     beq loc_B3D1
     ldy #$00
 loc_B3A4:                          ; 3D:B3A4
-    lda $048E,y
+    lda ObjFlags,y
     bmi loc_B3AC
     jmp loc_B3CA
 
 loc_B3AC:                          ; 3D:B3AC
     cpy #$00
     beq loc_B3BE
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     and #$08                        ; [static]
     beq loc_B3CA                    ; [static]
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     and #$04                        ; [static]
     bne loc_B3CA                    ; [static]
 loc_B3BE:                          ; 3D:B3BE
-    lda $048E,y
+    lda ObjFlags,y
     and #$10
     bne loc_B3CF
     jsr sub_A8B7
@@ -2143,57 +2172,57 @@ loc_B3D1:                          ; 3D:B3D1
     rts
 
 loc_B3D3:                          ; 3D:B3D3
-    lda $048E,y
+    lda ObjFlags,y
     ora #$01
-    sta $048E,y
+    sta ObjFlags,y
     jmp loc_B3D1
 
 
 sub_B3DE:                          ; 3D:B3DE
     ldx #$18                        ; [static]
     lda #$0A                        ; [static]
-    sta $048E,x                     ; [static]
-    lda $071F                       ; [static]
+    sta ObjFlags,x                  ; [static]
+    lda SpawnVariant                ; [static]
     and #$01                        ; [static]
     asl a                           ; [static]
     asl a                           ; [static]
     tay                             ; [static]
     lda dat_B4AD,y                  ; [static]
-    sta $056F,x                     ; [static]
+    sta ObjXHi,x                    ; [static]
     iny                             ; [static]
     lda dat_B4AD,y                  ; [static]
-    sta $0588,x                     ; [static]
+    sta ObjXLo,x                    ; [static]
     iny                             ; [static]
     lda dat_B4AD,y                  ; [static]
-    sta $0524,x                     ; [static]
+    sta ObjYHi,x                    ; [static]
     iny                             ; [static]
     lda dat_B4AD,y                  ; [static]
-    sta $053D,x                     ; [static]
+    sta ObjYLo,x                    ; [static]
     lda #$02                        ; [static]
-    sta $04F2,x                     ; [static]
+    sta ObjPalette,x                ; [static]
     lda #$01                        ; [static]
-    sta $05BA,x                     ; [static]
+    sta ObjSpeed,x                  ; [static]
     lda #$00                        ; [static]
-    sta $050B,x                     ; [static]
+    sta ObjDir,x                    ; [static]
     lda #$10                        ; [static]
-    sta $04D9,x                     ; [static]
+    sta ObjFrame,x                  ; [static]
     lda #$FF                        ; [static]
-    sta $069B,x                     ; [static]
+    sta ObjTimer,x                  ; [static]
 loc_B421:                          ; 3D:B421
     jsr TaskYield                   ; [static]
-    jsr sub_F5C6                    ; [static]
+    jsr EnemyUpdate                 ; [static]
     beq loc_B421                    ; [static]
 loc_B429:                          ; 3D:B429
-    lda $048E,x                     ; [static]
+    lda ObjFlags,x                  ; [static]
     and #$01                        ; [static]
     bne loc_B468                    ; [static]
-    inc $069B,x                     ; [static]
-    lda $069B,x                     ; [static]
+    inc ObjTimer,x                  ; [static]
+    lda ObjTimer,x                  ; [static]
     and #$03                        ; [static]
     bne loc_B43D                    ; [static]
-    inc $05BA,x                     ; [static]
+    inc ObjSpeed,x                  ; [static]
 loc_B43D:                          ; 3D:B43D
-    jsr sub_F5C6                    ; [static]
+    jsr EnemyUpdate                 ; [static]
     beq loc_B4AA                    ; [static]
     ldy #$00                        ; [static]
     jsr sub_A8B7                    ; [static]
@@ -2205,10 +2234,10 @@ loc_B43D:                          ; 3D:B43D
     jsr sub_A8B7                    ; [static]
     bcc loc_B462                    ; [static]
 loc_B457:                          ; 3D:B457
-    lda $048E,y                     ; [static]
+    lda ObjFlags,y                  ; [static]
     ora #$01                        ; [static]
-    sta $048E,y                     ; [static]
-    jmp loc_F635                    ; [static]
+    sta ObjFlags,y                  ; [static]
+    jmp EnemyDestroyed              ; [static]
 
 loc_B462:                          ; 3D:B462
     jsr TaskYield                   ; [static]
@@ -2216,20 +2245,20 @@ loc_B462:                          ; 3D:B462
 
 loc_B468:                          ; 3D:B468
     lda #$20                        ; [static]
-    sta $06B4,x                     ; [static]
+    sta ObjCurveParam,x             ; [static]
     lda #$02                        ; [static]
-    sta $05D3,x                     ; [static]
-    jsr sub_EF95                    ; [static]
+    sta ObjType,x                   ; [static]
+    jsr EnemyCurve                  ; [static]
     lda #$79                        ; [static]
-    sta $04D9,x                     ; [static]
+    sta ObjFrame,x                  ; [static]
     lda #$01                        ; [static]
-    sta $04F2,x                     ; [static]
+    sta ObjPalette,x                ; [static]
     lda #$04                        ; [static]
-    sta $05BA,x                     ; [static]
+    sta ObjSpeed,x                  ; [static]
     lda #$08                        ; [static]
-    sta $050B,x                     ; [static]
+    sta ObjDir,x                    ; [static]
 loc_B489:                          ; 3D:B489
-    jsr sub_F5C6                    ; [static]
+    jsr EnemyUpdate                 ; [static]
     beq loc_B4AA                    ; [static]
     ldy #$00                        ; [static]
     jsr sub_A8B7                    ; [static]
@@ -2241,9 +2270,9 @@ loc_B49B:                          ; 3D:B49B
     lda #$0F                        ; [static]
     jsr sub_A06B                    ; [static]
     lda #$09                        ; [static]
-    jsr sub_F7DA                    ; [static]
+    jsr EnemyAwardPoints            ; [static]
     lda #$00                        ; [static]
-    sta $048E,x                     ; [static]
+    sta ObjFlags,x                  ; [static]
 loc_B4AA:                          ; 3D:B4AA
     jsr TaskExit                    ; [static]
 
@@ -2254,7 +2283,7 @@ sub_B4B5:                          ; 3D:B4B5
     lda #$00
     sta $0382
     sta $07BC
-    jsr sub_E039
+    jsr ClearObjectFlags
     lda #$FF
     sta $0723
     lda #$00
@@ -2284,15 +2313,15 @@ sub_B4B5:                          ; 3D:B4B5
     sta $0380
     ldy #$0B
     lda #$48
-    sta $04C0,y
+    sta ObjScreenX,y
     lda #$7F
-    sta $04A7,y
+    sta ObjScreenY,y
     lda #$20
-    sta $04D9,y
+    sta ObjFrame,y
     lda #$1A
     jsr TaskStart
     lda #$FF
-    sta $070B
+    sta StageTimer+1
 loc_B51B:                          ; 3D:B51B
     jsr TaskYield
     lda #$10
@@ -2343,32 +2372,32 @@ loc_B579:                          ; 3D:B579
     lda #$00
     sta $0382
     lda #$14
-    sta $070A
+    sta StageTimer
     jmp loc_B593
 
 loc_B586:                          ; 3D:B586
-    dec $070A                       ; [static]
+    dec StageTimer                  ; [static]
     bne loc_B593                    ; [static]
     lda #$14                        ; [static]
-    sta $070A                       ; [static]
+    sta StageTimer                  ; [static]
     jmp loc_B535                    ; [static]
 
 loc_B593:                          ; 3D:B593
     lda JoyHeld
     and #$10
     beq loc_B5A7
-    jsr sub_FF27
-    jsr sub_FE53
-    lda $0388
+    jsr ClearRam3000
+    jsr UploadGameGraphics
+    lda PlayerButtonLatch
     bne loc_B5AC
     jmp loc_B5C6
 
 loc_B5A7:                          ; 3D:B5A7
     lda #$00
-    sta $0388
+    sta PlayerButtonLatch
 loc_B5AC:                          ; 3D:B5AC
-    dec $070B
-    lda $070B
+    dec StageTimer+1
+    lda StageTimer+1
     and #$03
     bne loc_B5C3
     ldy #$04
@@ -2386,7 +2415,7 @@ loc_B5C6:                          ; 3D:B5C6
     sta $0385
     sta $0380
     sta $0384
-    jsr sub_C0FD
+    jsr KillObjectTasks
     lda $07BC
     bne loc_B5DF
     lda $07BB
@@ -2415,16 +2444,16 @@ loc_B63D:                          ; 3D:B63D
     lda #$FF
     sta $0385
     lda #$08
-    sta $0432
+    sta LivesOnes
     lda #$00
-    sta $048C
+    sta PlayerDead
     sta $0386
-    sta $C9
+    sta BgmResumed
     sta $042E
     sta $038D
     ldy #$11
 loc_B65C:                          ; 3D:B65C
-    sta $0437,y
+    sta StageState,y
     dey
     bpl loc_B65C
     jsr sub_B78A
@@ -2433,20 +2462,20 @@ loc_B65C:                          ; 3D:B65C
     lda $0381
     bne loc_B6AA
 loc_B66F:                          ; 3D:B66F
-    jsr sub_D598
+    jsr RunStage
     lda $0384
     bne loc_B692
-    lda $0432
+    lda LivesOnes
     bne loc_B68C
-    lda $0431
+    lda LivesTens
     beq loc_B692
-    dec $0431                       ; [static]
+    dec LivesTens                   ; [static]
     lda #$09                        ; [static]
-    sta $0432                       ; [static]
+    sta LivesOnes                   ; [static]
     jmp loc_B66F                    ; [static]
 
 loc_B68C:                          ; 3D:B68C
-    dec $0432
+    dec LivesOnes
     jmp loc_B66F
 
 loc_B692:                          ; 3D:B692
@@ -2467,18 +2496,18 @@ loc_B6AA:                          ; 3D:B6AA
     beq loc_B6B7
     jsr sub_BD4B                    ; [static]
     lda #$02                        ; [static]
-    sta $0432                       ; [static]
+    sta LivesOnes                   ; [static]
 loc_B6B7:                          ; 3D:B6B7
-    jsr sub_D598
-    dec $0432
+    jsr RunStage
+    dec LivesOnes
     jsr sub_BD24
     lda #$02
-    sta $0432
+    sta LivesOnes
     lda #$00
     sta $042E
     ldy #$11
 loc_B6CC:                          ; 3D:B6CC
-    sta $0437,y
+    sta StageState,y
     dey
     bpl loc_B6CC
     lda $07BC
@@ -2491,79 +2520,79 @@ loc_B6E1:                          ; 3D:B6E1
     lda #$00
     ldy #$11
 loc_B6E5:                          ; 3D:B6E5
-    sta $0437,y
+    sta StageState,y
     dey
     bpl loc_B6E5
-    jsr sub_D598
-    dec $0432
+    jsr RunStage
+    dec LivesOnes
 loc_B6F1:                          ; 3D:B6F1
     jsr sub_BD40
-    jsr sub_D598
-    lda $0432
+    jsr RunStage
+    lda LivesOnes
     bne loc_B70C
-    lda $0431                       ; [static]
+    lda LivesTens                   ; [static]
     beq loc_B730                    ; [static]
-    dec $0431                       ; [static]
+    dec LivesTens                   ; [static]
     lda #$09                        ; [static]
-    sta $0432                       ; [static]
+    sta LivesOnes                   ; [static]
     jmp loc_B70F                    ; [static]
 
 loc_B70C:                          ; 3D:B70C
-    dec $0432
+    dec LivesOnes
 loc_B70F:                          ; 3D:B70F
     jsr sub_BD24
-    jsr sub_D598
-    lda $0432
+    jsr RunStage
+    lda LivesOnes
     bne loc_B72A
-    lda $0431
+    lda LivesTens
     beq loc_B75A
-    dec $0431                       ; [static]
+    dec LivesTens                   ; [static]
     lda #$09                        ; [static]
-    sta $0432                       ; [static]
+    sta LivesOnes                   ; [static]
     jmp loc_B6F1                    ; [static]
 
 loc_B72A:                          ; 3D:B72A
-    dec $0432
+    dec LivesOnes
     jmp loc_B6F1
 
 loc_B730:                          ; 3D:B730
     jsr sub_BB06                    ; [static]
     jsr sub_BD24                    ; [static]
 loc_B736:                          ; 3D:B736
-    jsr sub_D598                    ; [static]
+    jsr RunStage                    ; [static]
     jsr sub_BD40                    ; [static]
     jsr sub_BD24                    ; [static]
-    lda $0432                       ; [static]
+    lda LivesOnes                   ; [static]
     bne loc_B754                    ; [static]
-    lda $0431                       ; [static]
+    lda LivesTens                   ; [static]
     beq loc_B784                    ; [static]
-    dec $0431                       ; [static]
+    dec LivesTens                   ; [static]
     lda #$09                        ; [static]
-    sta $0432                       ; [static]
+    sta LivesOnes                   ; [static]
     jmp loc_B736                    ; [static]
 
 loc_B754:                          ; 3D:B754
-    dec $0432                       ; [static]
+    dec LivesOnes                   ; [static]
     jmp loc_B736                    ; [static]
 
 loc_B75A:                          ; 3D:B75A
     jsr sub_BB06
     jsr sub_BD40
 loc_B760:                          ; 3D:B760
-    jsr sub_D598
+    jsr RunStage
     jsr sub_BD24
     jsr sub_BD40
-    lda $0432
+    lda LivesOnes
     bne loc_B77E
-    lda $0431
+    lda LivesTens
     beq loc_B784
-    dec $0431                       ; [static]
+    dec LivesTens                   ; [static]
     lda #$09                        ; [static]
-    sta $0432                       ; [static]
+    sta LivesOnes                   ; [static]
     jmp loc_B760                    ; [static]
 
 loc_B77E:                          ; 3D:B77E
-    dec $0432
+    dec LivesOnes
     jmp loc_B760
 
 loc_B784:                          ; 3D:B784
@@ -2606,7 +2635,7 @@ loc_B7B7:                          ; 3D:B7B7
     bne loc_B7B7
     ldy #$47
 loc_B7BF:                          ; 3D:B7BF
-    sta $03AF,y
+    sta SpriteList,y
     dey
     bne loc_B7BF
     lda PpuCtrlShadow
@@ -2799,7 +2828,7 @@ loc_B892:                          ; 3D:B892
     sta SleepFrames+1
     jsr WritePpuBlock
 loc_B941:                          ; 3D:B941
-    jsr sub_FE2A
+    jsr EnterAltGraphics
     lda #$BA
     sta ClearPtr+1
     lda #$2A
@@ -2884,7 +2913,7 @@ sub_BA52:                          ; 3D:BA52
     lda #$07
     sta $6C
     lda #$00
-    sta $048C
+    sta PlayerDead
     lda #$00
     sta $0723
     lda #$01
@@ -3106,11 +3135,11 @@ loc_BBC9:                          ; 3D:BBC9
     bne loc_BC18
     lda #$FF
 loc_BC18:                          ; 3D:BC18
-    sta $0720
+    sta ResultPercent
     lda ClearPtr+1
-    sta $0721
+    sta ResultPercent+1
     lda ClearPtr
-    sta $0722
+    sta ResultPercent+2
     lda #$07
     sta $DE
     lda #$20
@@ -3155,7 +3184,7 @@ loc_BC18:                          ; 3D:BC18
     lda #$07
     sta $6C
     lda #$00
-    sta $0437
+    sta StageState
     lda #$00
     sta $0723
     lda $0386
@@ -3500,7 +3529,7 @@ loc_BF1D:                          ; 3D:BF1D
     beq loc_BF58
     ldy #$00
 loc_BF4A:                          ; 3D:BF4A
-    lda dat_C169,y
+    lda HudSprites2UP,y
     sta $0200,y
     iny
     cpy #$0C
@@ -3510,7 +3539,7 @@ loc_BF4A:                          ; 3D:BF4A
 loc_BF58:                          ; 3D:BF58
     ldy #$00
 loc_BF5A:                          ; 3D:BF5A
-    lda dat_C15D,y
+    lda HudSprites1UP,y
     sta $0200,y
     iny
     cpy #$0C
@@ -3518,13 +3547,13 @@ loc_BF5A:                          ; 3D:BF5A
 loc_BF65:                          ; 3D:BF65
     ldy #$00
 loc_BF67:                          ; 3D:BF67
-    lda dat_C175,y
+    lda HudSpritesLoops,y
     sta $0224,y
     iny
     cpy #$0C
     bcc loc_BF67
     ldy #$09
-    lda $0436
+    lda Loops
     sta $0224,y
     jmp loc_BF91
 
@@ -3542,7 +3571,7 @@ loc_BF89:                          ; 3D:BF89
     cpy #$0C
     bcc loc_BF89
 loc_BF91:                          ; 3D:BF91
-    jsr sub_FED1
+    jsr CopyOamToDmaPage
     lda PpuCtrlShadow
     ora #$80
     sta PPU_CTRL

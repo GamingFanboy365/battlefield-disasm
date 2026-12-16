@@ -1,0 +1,3899 @@
+# Banks $3E ($C000-$DFFF) and $3F ($E000-$FFFF): sprite output, player,
+# stage/enemy spawner, enemy AI, scoring, VT369 graphics/OAM helpers.
+#
+# Object system (25 objects, index X/Y = 0..$18, one byte per object in each
+# Obj* table, tables $19 bytes apart from ObjFlags $048E to ObjCurveParam $06B4):
+#   0        player                     task $08 (PlayerTask)
+#   1, 2     side fighters (POW)        moved by PlayerTask
+#   3..$0A   enemy bullets              task $1C (3D:B35F)
+#   $0B..$0D player bullets             task $1A (3D:B22B)
+#   $0E..$15 enemies                    tasks $0A..$18 (EnemyTask0..7), slot = (obj-$0D)*2+8
+#   $16, $17 not seen used
+#   $18      bonus item                 task $1E (3D:B3DE)
+# ObjFlags bits: $80 visible (drawn by SpriteTask), $40 player: taking off /
+#   enemy: collided with the player, $20 exploding, $10 player: looping /
+#   side fighter: leaving / enemy: formation member, $08 slot in use,
+#   $04 side fighter: flying to its place, $02 player: power shot / side
+#   fighter: entering / enemy: does not shoot, $01 hit.
+# Positions are world coordinates: X = ObjXHi:ObjXLo (9 bits, +ObjXFrac),
+# Y = ObjYHi:ObjYLo (two 240-line pages, +ObjYFrac).  3D:B02D converts them
+# to ObjScreenX/ObjScreenY, 3D:AE9E moves an object by speed A in direction
+# ObjDir (16 directions, 0 = up, 4 = right, 8 = down, $0C = left).
+
+# ======================================================================= $3E
+[[label]]
+addr = "3E:C09B"
+name = "TaskSuspend"
+type = "sub"
+comment = "Set bit 0 of task A's status if the task is running, so the scheduler\n(which only runs status == $80) skips it until TaskResume.  Preserves A, X,\nY and P.  Only used by the disabled pause code (StageLoop_Pause)."
+
+[[label]]
+addr = "3E:C0FD"
+name = "KillObjectTasks"
+type = "sub"
+comment = "Stop tasks $0A..$1E (enemies, player shots, enemy shots, bonus item) and\nclear every field of objects 3..$18 with ClearObject.  Preserves X.\nUses TmpSlot as the loop counter."
+
+[[label]]
+addr = "3E:C124"
+name = "ClearObject"
+type = "sub"
+comment = "Zero the fields of object X (flags, frame, direction, speed, position,\ntarget, timer).  Out: A = 0."
+
+[[label]]
+addr = "3E:C15D"
+name = "HudSprites1UP"
+comment = "Sprite template \"1UP\" (Y, tile, attr, X x3), copied to $0200 by the NMI\n(3D:BF5A) to blink the HUD label of player 1."
+
+[[range]]
+start = "3E:C15D"
+end = "C168"
+per_line = 4
+
+[[label]]
+addr = "3E:C169"
+name = "HudSprites2UP"
+comment = "Sprite template \"2UP\" (player 2 active)."
+
+[[range]]
+start = "3E:C169"
+end = "C174"
+per_line = 4
+
+[[label]]
+addr = "3E:C175"
+name = "HudSpritesLoops"
+comment = "Sprite template for the loops-left counter at the bottom right; the NMI\nputs Loops into the tile of the third sprite."
+
+[[range]]
+start = "3E:C175"
+end = "C180"
+per_line = 4
+
+[[label]]
+addr = "3E:C1C1"
+name = "SpriteTask"
+type = "sub"
+comment = "Task $06: builds the sprite buffer at $0200 every scheduler pass.\nCollects every object whose ObjFlags bit 7 is set into SpriteList as\n(ObjScreenY, ObjFrame, ObjPalette, ObjScreenX), at most 29 entries, ends the\nlist with $FF, then draws the metasprites with DrawMetasprites starting at\n$0230 ($0240 on the READY screen, $0264 on the results screen; the first\nsprites are kept for HUD/text sprites) and hides the rest of the page\n($FF) up to $02FF.  Yields and loops forever."
+
+[[label]]
+addr = "3E:C251"
+name = "DrawMetasprites"
+type = "sub"
+comment = "Expand the SpriteList entries at (SprListPtr) into hardware sprites at\n(OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition\n(count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset\nset] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a\npalette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1\nbecome attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when\nthe page is full."
+
+[[label]]
+addr = "3E:C32F"
+name = "IncSprListPtr"
+type = "sub"
+comment = "16-bit increment of SprListPtr.  Unused: nothing calls it."
+
+[[label]]
+addr = "3E:C336"
+name = "IncSprPalPtr"
+type = "sub"
+
+[[label]]
+addr = "3E:C33D"
+name = "IncSprOffsPtr"
+type = "sub"
+
+[[label]]
+addr = "3E:C344"
+name = "IncSprSrcPtr"
+type = "sub"
+comment = "16-bit increment of ClearPtr (metasprite definition pointer)."
+
+[[label]]
+addr = "3E:C34C"
+name = "UnusedIncPtr88"
+comment = "Unused code, never referenced: two more 16-bit increment helpers\n(inc $88/$89; rts and inc $86/$87; rts)."
+
+[[label]]
+addr = "3E:C35C"
+name = "MetaspriteTable"
+comment = "Metasprite definition per frame number (ObjFrame), $00..$C6.\nFrame summary (from the code that sets ObjFrame; partly inferred): $00\nplayer plane, $01 side fighter, $02-$06 results screen words, $07 enemy\nbullet, $08-$0F player shots, $10-$5F small enemy planes (direction and\nturn frames), $60-$67 larger planes (types $20/$21), $68-$74 big planes\n($72 = 15-tile big plane), $75-$7F bonus items, $80-$8D explosions,\n$8E/$8F blank, $90-$97 player explosion, $98-$9F enemy loop animation,\n$A0 tiles $FE (carrier deck), $A1-$A8 player loop / take-off animation,\n$AA-$AF READY screen words, $B0-$C6 score pop-ups."
+
+[[range]]
+start = "3E:C35C"
+end = "C4E9"
+type = "ptr"
+
+[[label]]
+addr = "3E:CC05"
+name = "SprOffsetTable"
+comment = "Per offset set: list of (X, Y) signed tile offsets, one pair per tile of\na metasprite."
+
+[[range]]
+start = "3E:CC05"
+end = "CC62"
+type = "ptr"
+
+[[label]]
+addr = "3E:CE07"
+name = "SprPaletteTable"
+comment = "Per ObjPalette value 0..4: 16 sprite palette numbers, one per tile."
+
+[[range]]
+start = "3E:CE07"
+end = "CE10"
+type = "ptr"
+
+[[label]]
+addr = "3E:CE11"
+name = "SprPalette0"
+
+[[range]]
+start = "3E:CE11"
+end = "CE20"
+
+[[label]]
+addr = "3E:CE21"
+name = "SprPalette1"
+
+[[range]]
+start = "3E:CE21"
+end = "CE30"
+
+[[label]]
+addr = "3E:CE31"
+name = "SprPalette2"
+
+[[range]]
+start = "3E:CE31"
+end = "CE40"
+
+[[label]]
+addr = "3E:CE41"
+name = "SprPalette3"
+
+[[range]]
+start = "3E:CE41"
+end = "CE50"
+
+[[label]]
+addr = "3E:CE51"
+name = "SprPalette4"
+comment = "First tile palette 1, the others palette 2."
+
+[[range]]
+start = "3E:CE51"
+end = "CE60"
+
+# ---------------------------------------------------------------- player
+[[label]]
+addr = "3E:CE61"
+name = "PlayerTask"
+type = "sub"
+comment = "Task $08: the player's plane (object 0) and the side fighters (1, 2).\nPuts the plane on the carrier (world X $0102, Y page 1 line $50) and, on a fresh\nstart (StageState = 0), plays the take-off: frames $A0..$A8 while moving\nup with PlayerTakeoffStep, sounds $0A/$15, then the stage music ($0E/$16).\nAfter a death (StageState != 0) it starts in the air.  Then runs\nPlayerTask_Loop forever."
+
+[[label]]
+addr = "3E:CF52"
+name = "PlayerTask_StartMusic"
+type = "loc"
+
+[[label]]
+addr = "3E:CF5C"
+name = "PlayerTask_InitFlight"
+type = "loc"
+comment = "Flying position (world X $0102, Y page 1 line $30), speed $14, frame 0; clears the\ntake-off (bit 6) and hit (bit 0) flags."
+
+[[label]]
+addr = "3E:CF91"
+name = "PlayerTakeoffStep"
+type = "sub"
+comment = "Move object X by speed 8 in its direction, update the screen position,\nyield, then return ++ObjTimer[0] in A."
+
+[[label]]
+addr = "3E:CFA3"
+name = "PlayerTask_Loop"
+type = "loc"
+comment = "Once per pass, for X = 0..2 (objects in use only): exploding -> explosion\nanimation; hit and not landing -> PlayerHit; player (X = 0) -> joypad\ncontrol; side fighters -> leaving / entering / follow the player."
+
+[[label]]
+addr = "3E:CFAC"
+name = "PlayerTask_Next"
+type = "loc"
+
+[[label]]
+addr = "3E:D00B"
+name = "PlayerControl"
+type = "loc"
+comment = "A ($80) newly pressed: PlayerLoopTheLoop.  B ($40) held: PlayerCheckFire.\nD-pad: PlayerMoveJoypad.  Input comes from ControlInput."
+
+[[label]]
+addr = "3E:D052"
+name = "SideFighterFollow"
+type = "sub"
+comment = "If side fighter X is visible, put it $15 pixels left (X = 1) or right\n(X = 2) of the player."
+
+[[label]]
+addr = "3E:D0A1"
+name = "PlayerCheckFire"
+type = "sub"
+comment = "B button: fire at once when newly pressed, then every 10 passes while held\n(AutoFireTimer).  Uses bit 4 of PlayerButtonLatch as the held flag."
+
+[[label]]
+addr = "3E:D0D5"
+name = "PlayerLoopUpdate"
+type = "sub"
+comment = "During a loop: keep the side fighters beside the player, then joypad\nmovement for the player."
+
+[[label]]
+addr = "3E:D0EA"
+name = "PlayerLoopStepUp"
+type = "sub"
+
+[[label]]
+addr = "3E:D0F2"
+name = "PlayerLoopStepDown"
+type = "sub"
+
+[[label]]
+addr = "3E:D0FA"
+name = "PlayerLoopTheLoop"
+type = "sub"
+comment = "Loop-the-loop (A button) if Loops > 0: decrements Loops, sets the player's\nbit 4 (not hit-tested while set), sound $15, frames $A1..$A7 moving up then\ndown, then frame 0 again.  Returns when the loop is over."
+
+[[label]]
+addr = "3E:D1B0"
+name = "PlayerFireShot"
+type = "sub"
+comment = "Start one player shot in the first free object of $0B..$0D: position from\nPlayerShotSetPos, frame 8 (9 with the power shot, player bit 1; wide shots\n$0A..$0F while side fighters are in use, never seen), palette 1, sound $14."
+
+[[label]]
+addr = "3E:D269"
+name = "PlayerMoveJoypad"
+type = "sub"
+comment = "Turn the D-pad bits of ControlInput into a direction (PlayerSetDirection)\nand move object X with PlayerMoveStep, keeping the plane inside screen\nX $1C..$E4 and Y $30..$C0 (no move while looping / out of bounds)."
+
+[[label]]
+addr = "3E:D380"
+name = "PlayerMoveStep"
+type = "loc"
+comment = "Move object X by ObjSpeed in ObjDir and update its screen position."
+
+[[label]]
+addr = "3E:D38A"
+name = "PlayerSetDirection"
+type = "sub"
+comment = "ObjDir[X] = A; the old direction goes to PlayerPrevDir when it changes."
+
+[[label]]
+addr = "3E:D39C"
+name = "PlayerHit"
+type = "loc"
+comment = "Object X was hit: set the exploding flag, sound $12."
+
+[[label]]
+addr = "3E:D3B3"
+name = "PlayerExplode"
+type = "loc"
+comment = "Explosion animation: frames $90..$97 for the player ($80..$83 for a side\nfighter).  When the player's animation ends: blank frame, sleep $5A frames,\nPlayerDead = $FF, clear objects 0..2 and end the task."
+
+[[label]]
+addr = "3E:D40E"
+name = "SideFighterLeave"
+type = "loc"
+comment = "Side fighter with bit 4: flies down off the screen (never seen)."
+
+[[label]]
+addr = "3E:D435"
+name = "PlayerLand"
+type = "loc"
+comment = "Stage clear (StageState = $FF): fly the plane back to the carrier at world\nX $0102, Y page 0 line $D0 and wait until StageState changes; then the take-off is\nplayed again from PlayerTask.  Never seen in recorded play."
+
+[[label]]
+addr = "3E:D002"
+name = "SideFighter_UpdatePos"
+type = "loc"
+comment = "Tracing anchor: the sta at $CFFF is shown as bytes because the CDL marks\nits operand as read.  Side fighter: copy the player's Y, update screen\nposition and visibility."
+
+[[label]]
+addr = "3E:D48F"
+name = "SideFighterEnter"
+type = "loc"
+comment = "Side fighter with bit 1 (new or kept from the last stage): wait until it\nis on screen, then (bit 2) fly towards its place beside the player."
+
+[[label]]
+addr = "3E:D4AE"
+name = "SideFighterApproach"
+type = "loc"
+
+[[label]]
+addr = "3E:D505"
+name = "SideFighterTargetLeft"
+type = "sub"
+comment = "Target = player X - $15 into $0396/$0397."
+
+[[label]]
+addr = "3E:D526"
+name = "SideFighterTargetRight"
+type = "sub"
+comment = "Target = player X + $15 into $0396/$0397."
+
+[[label]]
+addr = "3E:D545"
+name = "SideFighterAtTarget"
+type = "sub"
+comment = "Carry set when side fighter X is within the box around its target\n(3D:A856)."
+
+[[label]]
+addr = "3E:D560"
+name = "PlayerShotSetPos"
+type = "sub"
+comment = "Object Y = the player's world position, 32 lines higher (wrapping the\n240-line Y page)."
+
+[[label]]
+addr = "3E:D592"
+name = "IsStageClear"
+type = "sub"
+comment = "Z set when StageState = $FF."
+
+# ---------------------------------------------------------------- stage
+[[label]]
+addr = "3E:D598"
+name = "RunStage"
+type = "sub"
+comment = "Play one life (called by the game task 3D:B62B; returns when the player\nhas died).  Clears all objects, starts the stage graphics (3C:8000,\n3D:A594), resumes from CheckpointPos after a death, starts PlayerTask,\ncomputes StagesCleared / StagesLeftTens/Ones, puts the side fighters back\n(entering) if any, sets Loops = 3, starts the shot tasks $1A/$1C, then\nshows the READY screen: tasks $0A..$12 display the words \"LAST\", \"STAGE\",\n\"READY\", \"PLAYER 1\" or \"PLAYER 2\" and the lives icon (frames $AA..$AF) with the stage and lives digits\n(sprites at $0230) for 60 passes while scrolling.  Then StageLoop."
+
+[[label]]
+addr = "3E:D5E7"
+name = "RunStage_Start"
+type = "loc"
+comment = "Entry for the next stage after StageClear."
+
+[[label]]
+addr = "3E:D6FD"
+name = "RunStage_Ready"
+type = "loc"
+
+[[label]]
+addr = "3E:D73D"
+name = "RunStage_EndReady"
+type = "loc"
+comment = "Remove the READY words, point StageScriptPtr at the stage's spawn script\n(StageScriptTable[ScrollScreen >> 3]) and skip the entries already behind the\ncurrent screen."
+
+[[label]]
+addr = "3E:D7A9"
+name = "StageLoop"
+type = "loc"
+comment = "Main stage loop, once per scheduler pass:\n1. Spawn script: while the next entry's screen (bits 0-2 of byte 0) and line\n   (byte 1) have been reached by ScrollScreen/ScrollYPixel, queue formation\n   byte 2 (FormationTable) in a free SpawnQueue entry.  Formations listed in\n   BigFormationIds first empty the queue.  Values < $10 also select the\n   StageTimer reload.\n2. SpawnQueue: each entry counts down; on 0 it starts up to 'count' enemies\n   of its type in free objects $0E..$15 (one enemy task each).\n3. StageTimer, pending power-up, bonus item after 200/150 kills, demo input,\n   stage end, pause (disabled), music after a respawn, boss.\n4. Scroll one step (3C:804C) and yield."
+
+[[label]]
+addr = "3E:D878"
+name = "StageLoop_Queue"
+type = "loc"
+
+[[label]]
+addr = "3E:D939"
+name = "StageLoop_Timer"
+type = "loc"
+comment = "Count StageTimer down; at 0 set StageTimerDone and reload it from\nStageTimerTable[StageTimerSel].  StageTimerDone is never read."
+
+[[label]]
+addr = "3E:D969"
+name = "StageLoop_PowerUp"
+type = "loc"
+comment = "Apply PowerUpPending (set when a POW is collected): 0 power shot (player\nbit 1), 1 destroy every enemy on screen, 2 side fighters, 3 one more loop\n(AddLoop), other 3D:AB64.  Then PowerUpPending = $FF.  Never seen in\nrecorded play."
+
+[[label]]
+addr = "3E:D9F8"
+name = "StageLoop_BonusItem"
+type = "loc"
+comment = "Start the bonus-item task $1E after 200 kills (KillsSinceItem), then every\n150 kills."
+
+[[label]]
+addr = "3E:DA25"
+name = "StageLoop_Demo"
+type = "loc"
+comment = "Demo mode ($0384): replay (duration, buttons) pairs into ControlInput.  The\nreplay reads from StageScriptTable+1 (an address that looks wrong for demo\ndata); the recorder that wrote such data follows as unreachable code."
+
+[[label]]
+addr = "3E:DA49"
+name = "DemoRecord"
+comment = "Unreachable code (after a jmp): records JoyHeld changes as (duration,\nbuttons) pairs at $6FFE/$7000+DemoInputIndex.  A leftover debug recorder."
+
+[[label]]
+addr = "3E:DA69"
+name = "StageLoop_Main"
+type = "loc"
+comment = "Read the controls, PlayerDead -> PlayerLost, end of the stage scroll\n(ScrollScreen screen 0): clear enemy shots and enemies, side fighters leave,\nthen StageClear."
+
+[[label]]
+addr = "3E:DAB4"
+name = "StageLoop_CheckPause"
+type = "loc"
+comment = "Pause is disabled: JoyHeld is loaded and then replaced by lda #$00, so\nthe Start test below never succeeds and StageLoop_Pause is dead code."
+
+[[label]]
+addr = "3E:DAC4"
+name = "StageLoop_Pause"
+type = "loc"
+comment = "Dead code (see StageLoop_CheckPause): shows \"PAUSE\" (PauseSprites),\nsuspends tasks 6..$1E, plays sound 3 then waits for Start to be pressed\nand released, and resumes the tasks."
+
+[[label]]
+addr = "3E:DB3E"
+name = "StageLoop_Music"
+type = "loc"
+comment = "After a respawn, start the stage music ($0E, $16) once the respawn jingle\n(sound 6) has finished (BgmResumed)."
+
+[[label]]
+addr = "3E:DB5C"
+name = "StageLoop_Boss"
+type = "loc"
+comment = "Boss sequence (BossState): at the ScrollScreen values in BossStagePositions\nall enemies are destroyed (1), then the boss (type $FF) is started in\nobject $0E (2) and the screen scrolls back and forth (BossScrollPhase)\nuntil the boss task sets BossState = $FF.  Never seen in recorded play."
+
+[[label]]
+addr = "3E:DC3B"
+name = "StageLoop_Scroll"
+type = "loc"
+
+[[label]]
+addr = "3E:DC51"
+name = "BossStagePositions"
+comment = "ScrollScreen values that trigger a boss (stage index $19, $11, $09, $01,\nscreen 2)."
+
+[[range]]
+start = "3E:DC51"
+end = "DC54"
+
+[[label]]
+addr = "3E:DC55"
+name = "SideFightersLeave"
+type = "sub"
+comment = "Set bit 4 (leaving) on the side fighters in use and clear the player's\nbit 2."
+
+[[label]]
+addr = "3E:DC7B"
+name = "ReadControlInput"
+type = "sub"
+comment = "ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playing\n($0386)."
+
+[[label]]
+addr = "3E:DC8B"
+name = "ClearSpawnQueue"
+type = "sub"
+
+[[label]]
+addr = "3E:DC96"
+name = "StageClear"
+type = "loc"
+comment = "End of a stage (never reached in recorded play).  StageState = $FF (enemies\nexplode, PlayerTask lands the plane), wait for the landing (frame $A0) or a\ndeath, then the results screen: hit rate (3D:A704) as ResultPercent with the\npercentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop\nleft (3D:A66C), words \"%\", \"BONUS\", \"PTS\"... (frames 2..6 in enemy objects),\nScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or,\nafter the last one, \"CONGRATULATION\" (TextCongratulation) and PlayerLost.\nNote: the first instruction (lda #$FF) is shown as bytes because the code/\ndata log marks $DC96 as read (dummy read of the RTS just before it), which\nstops the tracer; StageClear_Body is only a tracing anchor."
+
+[[label]]
+addr = "3E:DC98"
+name = "StageClear_Body"
+type = "loc"
+
+[[label]]
+addr = "3E:DD51"
+name = "HitRateBonusLow"
+comment = "Bonus digits (thousands, hundreds, tens, ones of the score, then 4 digits\nshown) for hit rate tens digit 5..9 when the ones digit is < 5."
+
+[[range]]
+start = "3E:DD51"
+end = "DD78"
+per_line = 8
+
+[[label]]
+addr = "3E:DDB7"
+name = "HitRateBonusHigh"
+comment = "Same, when the hit rate ones digit is >= 5."
+
+[[range]]
+start = "3E:DDB7"
+end = "DDDE"
+per_line = 8
+
+[[label]]
+addr = "3E:DF97"
+name = "TextCongratulation"
+comment = "\"CONGRATULATION\" (font: 0-9 = $00-$09, A-Z = $0A-$23, $FF = space)."
+
+[[range]]
+start = "3E:DF97"
+end = "DFA4"
+type = "text"
+
+[[label]]
+addr = "3E:DFA5"
+name = "ResultPercentSprites"
+comment = "Results screen sprite templates (Y, tile, attr, X): 3 hit-rate digits."
+
+[[range]]
+start = "3E:DFA5"
+end = "DFB0"
+per_line = 4
+
+[[label]]
+addr = "3E:DFB1"
+name = "ResultBonusSprites"
+comment = "6 digits of the hit-rate bonus (last two fixed 0)."
+
+[[range]]
+start = "3E:DFB1"
+end = "DFC8"
+per_line = 4
+
+[[label]]
+addr = "3E:DFC9"
+name = "ResultLoopSprites"
+comment = "4 digits of the loops bonus."
+
+[[range]]
+start = "3E:DFC9"
+end = "DFD8"
+per_line = 4
+
+[[label]]
+addr = "3E:DFD9"
+name = "PlayerLost"
+type = "loc"
+comment = "End of a life (also after the results screen).  Increments StageState,\nstops the sounds (3C:9FDB), rounds the stage position back to the last\ncheckpoint screen into ScrollScreen and CheckpointPos, ScrollYPixel = 0, clears\nthe objects and returns from RunStage.  The code continues in bank $3F (an\ninstruction straddles $DFFF/$E000)."
+
+# ======================================================================= $3F
+[[label]]
+addr = "3F:E022"
+name = "AddLoop"
+type = "sub"
+comment = "POW effect 3: Loops + 1; at 10 Loops wraps to 0 and StageState is\nincremented (looks like a bug or a tens digit that is never shown).  Only\nreached from StageLoop_PowerUp.  The first instruction is shown as bytes\n(CDL dummy read after an RTS); AddLoop_Body is a tracing anchor."
+
+[[label]]
+addr = "3F:E025"
+name = "AddLoop_Body"
+type = "loc"
+
+[[label]]
+addr = "3F:E039"
+name = "ClearObjectFlags"
+type = "sub"
+comment = "ObjFlags = 0 for all 25 objects."
+
+[[label]]
+addr = "3F:E044"
+name = "PauseSprites"
+comment = "\"PAUSE\" sprite template (Y, tile, attr, X), used by the dead pause code."
+
+[[range]]
+start = "3F:E044"
+end = "E057"
+per_line = 4
+
+[[label]]
+addr = "3F:E058"
+name = "StageDigitSprites"
+comment = "READY screen: 2 digits of StagesLeftTens/Ones (\"LAST nn STAGE\")."
+
+[[range]]
+start = "3F:E058"
+end = "E05F"
+per_line = 4
+
+[[label]]
+addr = "3F:E060"
+name = "LivesDigitSprites"
+comment = "READY screen: 2 digits of LivesTens/LivesOnes."
+
+[[range]]
+start = "3F:E060"
+end = "E067"
+per_line = 4
+
+[[label]]
+addr = "3F:E068"
+name = "StageScriptTable"
+comment = "Enemy spawn script per stage index (ScrollScreen >> 3).  The index counts\ndown: $1F is the first stage, 0 the 32nd (\"LAST n STAGE\" shows index+1).\nSeveral stages share a script.  Each script is a list of 3-byte entries\n(screen 7..0, line, formation number), in scroll order, ended by 0,0,0."
+
+[[range]]
+start = "3F:E068"
+end = "E0A7"
+type = "ptr"
+
+[[label]]
+addr = "3F:E912"
+name = "FormationTable"
+comment = "Per formation number ($00..$30): enemy type (ObjType), interval between\nwaves (passes), enemies per wave, total enemies."
+
+[[range]]
+start = "3F:E912"
+end = "E9D5"
+per_line = 4
+
+[[label]]
+addr = "3F:E9D6"
+name = "StageTimerTable"
+comment = "StageTimer reload values (words, read with a stride of 4 bytes)."
+
+[[range]]
+start = "3F:E9D6"
+end = "E9ED"
+per_line = 4
+
+[[label]]
+addr = "3F:E9EE"
+name = "BigFormationIds"
+comment = "Formations that flush the spawn queue when they appear (only the first 6\nentries; the rest is $FF padding)."
+
+[[range]]
+start = "3F:E9EE"
+end = "EA04"
+
+# ---------------------------------------------------------------- enemies
+[[label]]
+addr = "3F:EA05"
+name = "EnemyTask0"
+type = "sub"
+comment = "Tasks $0A..$18 (EnemyTask0..7) drive objects $0E..$15.  On the READY\nscreen (ScreenMode $FF) and the results screen ($80) they just show a word\n(frame set by the caller) at a fixed place.  Otherwise EnemyTaskMain runs;\nEnemyTask0 (object $0E) also runs the boss when BossState = 2, and the\nothers explode at once when BossState = $FF."
+
+[[label]]
+addr = "3F:EA3E"
+name = "EnemyTask1"
+type = "sub"
+
+[[label]]
+addr = "3F:EA72"
+name = "EnemyTask2"
+type = "sub"
+
+[[label]]
+addr = "3F:EAA6"
+name = "EnemyTask3"
+type = "sub"
+
+[[label]]
+addr = "3F:EAEA"
+name = "EnemyTask4"
+type = "sub"
+
+[[label]]
+addr = "3F:EB23"
+name = "EnemyTask5"
+type = "sub"
+
+[[label]]
+addr = "3F:EB32"
+name = "EnemyTask6"
+type = "sub"
+
+[[label]]
+addr = "3F:EB41"
+name = "EnemyTask7"
+type = "sub"
+
+[[label]]
+addr = "3F:EB50"
+name = "EnemyTask_ShowWord"
+type = "loc"
+comment = "Palette 2, visible + in use, then idle until killed."
+
+[[label]]
+addr = "3F:EB60"
+name = "BossTask"
+type = "loc"
+comment = "Boss AI (type $FF, object $0E; never seen in recorded play): waits until\nvisible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns\nsix planes (type $A9 flags, positions BossDebrisX) while exploding, then\nawards points index $13 and ends."
+
+[[label]]
+addr = "3F:EC23"
+name = "BossDebrisX"
+comment = "World X (hi, lo) of the planes released by the destroyed boss."
+
+[[range]]
+start = "3F:EC23"
+end = "EC2E"
+per_line = 2
+
+[[label]]
+addr = "3F:EC2F"
+name = "EnemyCancel"
+type = "loc"
+comment = "Explode at once (frames $80..$83, sound $13) and end, without points."
+
+[[label]]
+addr = "3F:EC58"
+name = "EnemyTaskMain"
+type = "loc"
+comment = "Count the enemy (EnemiesSpawned, EnemiesSpawnedTotal), mark the object in\nuse + visible and jump through EnemyTypeHandlers[ObjType]."
+
+[[label]]
+addr = "3F:EDEB"
+name = "EnemyTypeHandlers"
+comment = "Per enemy type ObjType $00..$30: set speed/palette, then the movement\nroutine.  Types $0B..$16 and $21 only jump to the type $09 / $17 code."
+
+[[range]]
+start = "3F:EDEB"
+end = "EE4C"
+type = "ptr"
+code = true
+
+[[label]]
+addr = "3F:EC85"
+name = "EnemyType00"
+type = "loc"
+comment = "Types 0 and 2: small plane on a curve (EnemyMoveCurve), speed $11."
+
+[[label]]
+addr = "3F:ECAD"
+name = "EnemyType01"
+type = "loc"
+
+[[label]]
+addr = "3F:ECD0"
+name = "EnemyType03"
+type = "loc"
+comment = "Swoops at the player (EnemyMoveSwoop)."
+
+[[label]]
+addr = "3F:ECE3"
+name = "EnemyType04"
+type = "loc"
+
+[[label]]
+addr = "3F:ECF9"
+name = "EnemyType05"
+type = "loc"
+comment = "Types 5 and 6: waits beside the player, then dives (EnemyMoveDive)."
+
+[[label]]
+addr = "3F:ED0C"
+name = "EnemyType07"
+type = "loc"
+
+[[label]]
+addr = "3F:ED24"
+name = "EnemyType08"
+type = "loc"
+
+[[label]]
+addr = "3F:ED42"
+name = "EnemyType09"
+type = "loc"
+comment = "Types $09..$16: formation member (bit 4, counted in FormationLeft) on a\nwaypoint path (EnemyMovePath)."
+
+[[label]]
+addr = "3F:ED64"
+name = "EnemyType0B"
+type = "loc"
+
+[[label]]
+addr = "3F:ED67"
+name = "EnemyType17"
+type = "loc"
+comment = "Types $17..$21: path follower that does not shoot (bit 1)."
+
+[[label]]
+addr = "3F:EDD3"
+name = "EnemyType29"
+type = "loc"
+comment = "Types $29..$30: big plane (EnemyMoveBigPlane)."
+
+[[label]]
+addr = "3F:EE4D"
+name = "EnemyMoveSwoop"
+type = "sub"
+comment = "Start at one of 8 places (SwoopStartPos[SpawnVariant & 7]), aim at the\nplayer and fly straight, firing (EnemyAimedFire), until near the player or\nbelow him; then a turn-around animation and fly back the mirrored way\n(SwoopReverseDir)."
+
+[[label]]
+addr = "3F:EEC7"
+name = "EnemyFlyTurnAtTop"
+type = "sub"
+comment = "Types 4 and 8, after EnemyMoveSwoop: fly on (firing) until near the top of\nthe screen (Y < $30), then turn around again (SwoopReverseDir) and return.\nLeaves through EnemyRemove when it goes off screen."
+
+[[label]]
+addr = "3F:EF27"
+name = "SwoopStartPos"
+comment = "World X hi, X lo, Y hi, Y lo."
+
+[[range]]
+start = "3F:EF27"
+end = "EF42"
+per_line = 4
+
+[[label]]
+addr = "3F:EF43"
+name = "SwoopReverseDir"
+comment = "New direction per old direction (0..$0F) after the turn-around."
+
+[[range]]
+start = "3F:EF43"
+end = "EF52"
+
+[[label]]
+addr = "3F:EF53"
+name = "EnemyFlyOn"
+type = "loc"
+comment = "Keep flying in the current direction (moving, firing, checking hits) until\noff screen, then return."
+
+[[label]]
+addr = "3F:EF6F"
+name = "EnemyMoveCurve"
+type = "sub"
+comment = "Start at CurveStartPos[SpawnVariant & $0F], then EnemyCurve."
+
+[[label]]
+addr = "3F:EF95"
+name = "EnemyCurve"
+type = "sub"
+comment = "Pick a curve (CurveParams by the player's quadrant and SpawnVariant), fly\nto its start point, then circle (3D:AD46) turning one direction step at a\ntime until the curve is done, then fly straight on.  ObjVar = curve index,\nObjTurn = turn counter/direction, ObjCurveParam = radius offset."
+
+[[label]]
+addr = "3F:F145"
+name = "EnemyMoveCurve4"
+type = "sub"
+comment = "Types 1 and 7: start at CurveStartPos[SpawnVariant & 3], curve set $0C or\n$2C by side, then continue in EnemyCurve."
+
+[[label]]
+addr = "3F:F17F"
+name = "EnemySetFrameDir"
+type = "sub"
+comment = "ObjFrame = $10 (type 7: $40, type 1: $50) + ObjDir/2, unless the object is\nvisible and its direction is odd."
+
+[[label]]
+addr = "3F:F1E5"
+name = "CurveStartPos"
+comment = "World X hi, X lo, Y hi, Y lo."
+
+[[range]]
+start = "3F:F1E5"
+end = "F224"
+per_line = 4
+
+[[label]]
+addr = "3F:F225"
+name = "EnemyMoveWait"
+type = "sub"
+comment = "Start at DiveStartPos[SpawnVariant & 7] flying down, and fly on until the\nplayer is within $40 lines below and $50 pixels sideways."
+
+[[label]]
+addr = "3F:F2B3"
+name = "EnemyMoveDive"
+type = "sub"
+comment = "Turn towards the player's side (direction 6 or $0A), speed +2, and fly on\nwith the banking animation (EnemyDiveAnim) until off screen."
+
+[[label]]
+addr = "3F:F300"
+name = "EnemyDiveAnim"
+type = "sub"
+
+[[label]]
+addr = "3F:F349"
+name = "DiveStartPos"
+comment = "World X hi, X lo, Y hi, Y lo."
+
+[[range]]
+start = "3F:F349"
+end = "F368"
+per_line = 4
+
+[[label]]
+addr = "3F:F369"
+name = "EnemyMovePath"
+type = "sub"
+comment = "Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints\n(4 bytes each, $FF = end).  ObjTargetX/Y = current waypoint, ObjPathIndex\n= offset in the path; the direction turns one step per pass towards the\nwaypoint (a reversal plays a loop animation)."
+
+[[label]]
+addr = "3F:F4CA"
+name = "EnemyGetPath"
+type = "sub"
+comment = "ClearPtr = EnemyPathTable[ObjType - $0A], Y = ObjPathIndex."
+
+[[label]]
+addr = "3F:F4E1"
+name = "EnemyMoveBigPlane"
+type = "sub"
+comment = "Big plane: enters from the side away from the player (world X $00C0 or\n$0140), then EnemyMovePath."
+
+[[label]]
+addr = "3F:F56E"
+name = "EnemySetFramePath"
+type = "sub"
+comment = "ObjFrame from type and direction (base $10, $60 for types $20/$21, $72 for\nbig planes), then yield."
+
+[[label]]
+addr = "3F:F5BC"
+name = "EnemySetDir"
+type = "sub"
+comment = "ObjDir[X] = A."
+
+[[label]]
+addr = "3F:F5C6"
+name = "EnemyUpdate"
+type = "sub"
+comment = "Per-pass update of enemy X: if StageState = $FF it is destroyed\n(EnemyDestroyed).  Moves it by ObjSpeed in ObjDir, updates its screen\nposition and visibility (3D:B1D1); once it is gone (not in use) and its\ntype is not $FF, frees the object and ends the task.\nOut: A = ObjFlags & $80 (Z set = not visible)."
+
+[[label]]
+addr = "3F:F5F5"
+name = "EnemyHitPlayer"
+type = "sub"
+comment = "Test enemy X against the player and the side fighters (3D:A8B7), skipping\nthose looping or exploding.  On contact: sets the hit bit of that plane and\nbit 6 of the enemy, carry set."
+
+[[label]]
+addr = "3F:F635"
+name = "EnemyDestroyed"
+type = "loc"
+comment = "Enemy X shot down (never returns: ends the task).  Counts the kill\n(KillsSinceItem, EnemiesKilled, EnemiesKilledTotal, the 5 decimal\nShotDownDigits), sets the exploding flag, explosion animation by size\n(small < $20, medium < $30, big), then points: formation member +10 and,\nfor the last of the formation, its POW item; other small planes +5 (in\nscore units; probably 100 and 50 points, see PointsTable); medium/big\nEnemyAwardPoints."
+
+[[label]]
+addr = "3F:F6B9"
+name = "EnemyDestroyed_Score"
+type = "loc"
+
+[[label]]
+addr = "3F:F6D4"
+name = "FormationBonus"
+type = "loc"
+comment = "Last formation member: points index 0, then the plane becomes a POW item\n(FormationItemFrames by type) that waits to be touched by the player or a\nside fighter: sound $0F, PowerUpPending = frame - $7A, points index 1.\nNever seen in recorded play.  The lda at $F6F5 is shown as bytes because\nthe CDL marks its operand as read; FormationBonus_Item is a tracing anchor."
+
+[[label]]
+addr = "3F:F6F8"
+name = "FormationBonus_Item"
+type = "loc"
+
+[[label]]
+addr = "3F:F743"
+name = "EnemyRemove"
+type = "loc"
+comment = "Free object X (ClearObject) and end the task."
+
+[[label]]
+addr = "3F:F74E"
+name = "EnemyExplodeMedium"
+type = "loc"
+
+[[label]]
+addr = "3F:F7A4"
+name = "EnemyExplodeBig"
+type = "loc"
+
+[[label]]
+addr = "3F:F7DA"
+name = "EnemyAwardPoints"
+type = "sub"
+comment = "Show the score pop-up frame $B0+A (palette 3) and add PointsTable[A] to the\nscore (3D:AA70).  An enemy that crashed into the player (bit 6) gives\nindex 9 (big planes $12) instead.  Then sleeps $28 frames."
+
+[[label]]
+addr = "3F:F82B"
+name = "EnemyAimedFire"
+type = "sub"
+comment = "Maybe fire one bullet at the player from enemy X.  Not in stages where\n(StagesCleared & 3) = 3 and not for enemies with bit 1.  Rate:\nAimedFireTimer must exceed ScrollScreen/4 (more shots later in each stage\ngroup).  Two window tests against the player's position (3D:A856), then the aim\ndirection must be between 6 and $0A (downwards) and near the enemy's heading.  The bullet\ntakes the first free object 3..$0A (speed $14, palette 1)."
+
+[[label]]
+addr = "3F:F8F9"
+name = "EnemySpreadFire"
+type = "sub"
+comment = "Spread fire for big planes and the boss: loads a pattern from\nSpreadPatternTable into SpreadFire (count, delay, direction offsets relative\nto the aim at the player) and fires one bullet per direction when the\ndelay runs out (SpreadFireActive)."
+
+[[label]]
+addr = "3F:FA4C"
+name = "CurveParams"
+comment = "Curve definitions for EnemyCurve: start point and centre, 4 bytes each\n(X hi, X lo, Y hi, Y lo) indexed by ObjVar."
+
+[[range]]
+start = "3F:FA4C"
+end = "FA7B"
+per_line = 4
+
+[[label]]
+addr = "3F:FA7C"
+name = "FormationItemFrames"
+comment = "POW item frame and palette left by a destroyed formation (by enemy type\ngroup).  PowerUpPending = frame - $7A."
+
+[[range]]
+start = "3F:FA7C"
+end = "FA87"
+per_line = 2
+
+[[label]]
+addr = "3F:FA88"
+name = "PointsTable"
+comment = "Points per award index: 4 score digits (passed in $89, $88, $8B, $8A to\n3D:AA70).  Index n < $12 adds (n+1)*5 to the second-lowest digit, $12 / $13 add 1 / 2 to\nthe highest.  The pop-up frames ($B0+n) show 500, 1000 ... 9000, 10000,\n20000, so the lowest score digit counts tens (the display adds a 0)."
+
+[[range]]
+start = "3F:FA88"
+end = "FAD7"
+per_line = 4
+
+[[label]]
+addr = "3F:FAD8"
+name = "SpreadPatternTable"
+
+[[range]]
+start = "3F:FAD8"
+end = "FADD"
+type = "ptr"
+
+[[label]]
+addr = "3F:FADE"
+name = "SpreadPattern3"
+comment = "Count, delay, direction offsets."
+
+[[range]]
+start = "3F:FADE"
+end = "FAE2"
+
+[[label]]
+addr = "3F:FAE3"
+name = "SpreadPattern5"
+
+[[range]]
+start = "3F:FAE3"
+end = "FAE9"
+
+[[label]]
+addr = "3F:FAEA"
+name = "SpreadPattern7"
+
+[[range]]
+start = "3F:FAEA"
+end = "FAF2"
+
+[[label]]
+addr = "3F:FAF3"
+name = "EnemyPathTable"
+comment = "Waypoint path per enemy type $0A..$31 (index ObjType - $0A).  The last\nentry ($FFFA, type $31) points at the vectors: no such type exists."
+
+[[range]]
+start = "3F:FAF3"
+end = "FB42"
+type = "ptr"
+
+# ---------------------------------------------------------------- system
+[[label]]
+addr = "3F:FE2A"
+name = "EnterAltGraphics"
+type = "sub"
+comment = "Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E00\n(UploadAltGraphics) and switch the NMI to NMI_Alt (NmiMode = 1)."
+
+[[label]]
+addr = "3F:FE36"
+name = "UploadAltGraphics"
+type = "sub"
+
+[[label]]
+addr = "3F:FE53"
+name = "UploadGameGraphics"
+type = "sub"
+comment = "NmiMode = 0, DMA sets 0 and 2 to PPU $3C00/$3E00, then the VT369 sprite /\nbackground bank registers $2012-$2017 from DmaChrBank / DmaChrBankSpr."
+
+[[label]]
+addr = "3F:FEC3"
+name = "HideAllSprites"
+type = "sub"
+comment = "Y = $F0 for all 64 sprites of the $0200 buffer."
+
+[[label]]
+addr = "3F:FED1"
+name = "CopyOamToDmaPage"
+type = "sub"
+comment = "Called by the NMI: copy the sprite buffer $0200 to the DMA page $0A00,\nconverting the attribute byte to the VT369 format: H flip (bit 6) moves to\nbit 2, V flip (bit 7) and priority (bit 5) stay, the palette bits are\ndropped."
+
+[[label]]
+addr = "3F:FF03"
+name = "DmaChrBankSpr"
+
+[[range]]
+start = "3F:FF03"
+end = "FF08"
+
+[[label]]
+addr = "3F:FF09"
+name = "DmaChrBank"
+
+[[range]]
+start = "3F:FF09"
+end = "FF0E"
+
+[[label]]
+addr = "3F:FF0F"
+name = "DmaSrcAddr"
+comment = "Per DMA set (X = 0, 2, 4, 6): source address word."
+
+[[range]]
+start = "3F:FF0F"
+end = "FF16"
+type = "word"
+
+[[label]]
+addr = "3F:FF17"
+name = "DmaSrcBank"
+comment = "Per DMA set: ROM bank paged at $8000 (+1 at $A000)."
+
+[[range]]
+start = "3F:FF17"
+end = "FF26"
+
+[[label]]
+addr = "3F:FF27"
+name = "ClearRam3000"
+type = "sub"
+comment = "Zero $3000-$33FF (called when Start is pressed on the title screen).\nWhat the VT369 maps there is not established."
+
+[[label]]
+addr = "3F:FF74"
+name = "PlaySoundSample"
+type = "sub"
+comment = "Sound ids that use ADPCM samples: A = $06, $0C..$14, $18, $1A, $1E, $22..$2C\nplays sample 0..$0E through the bank $3B player (3B:6000/600D/601A/6027 =\nchannel 0..3).  Other ids return at once.  Called by the sound code\n(3D:A154)."
+
+[[label]]
+addr = "3F:FFDB"
+name = "Padding_FFDB"
+comment = "A stray rts ($60, never reached) and zero fill up to the vectors."
+
+[[range]]
+start = "3F:FFDB"
+end = "FFF9"
+
+# ---------------------------------------------------------------- tracing anchors / dead bytes
+[[label]]
+addr = "3E:DF06"
+name = "StageClear_ResultsDone"
+type = "loc"
+comment = "Tracing anchor (the lda #$00 before it has its operand marked as read\nin the CDL).  Results screen over: ScreenMode = 0, clear the stage enemy\ncounters, wait for the music, next stage or the ending."
+
+[[label]]
+addr = "3F:ED2E"
+name = "EnemyType08_Body"
+type = "loc"
+comment = "Tracing anchor (CDL read flags on the operand of the sta before it)."
+
+[[label]]
+addr = "3E:C069"
+comment = "Unreachable: jsr TaskYield after the jmp (leftover)."
+
+[[label]]
+addr = "3E:DC36"
+comment = "Unreachable: lda #$FF / sta BossState after the jmp (leftover)."
+
+[[label]]
+addr = "3F:F12E"
+comment = "Unreachable: jsr TaskYield after the jmp (leftover)."
+
+[[label]]
+addr = "3F:FEC2"
+comment = "Unreachable stray rts."
+
+# ======================================================================= generated tables
+[[label]]
+addr = "3E:C4EA"
+name = "Spr_00"
+comment = "frame $00: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C4EA"
+end = "C4F5"
+per_line = 32
+
+[[label]]
+addr = "3E:C4F6"
+name = "Spr_01"
+comment = "frame $01: 3 tiles, offset set $06"
+
+[[range]]
+start = "3E:C4F6"
+end = "C4FD"
+per_line = 32
+
+[[label]]
+addr = "3E:C4FE"
+name = "Spr_02"
+comment = "frame $02: 1 tiles, offset set $2E"
+
+[[range]]
+start = "3E:C4FE"
+end = "C501"
+per_line = 32
+
+[[label]]
+addr = "3E:C502"
+name = "Spr_03"
+comment = "frame $03: 5 tiles, offset set $2E, text \"BONUS\""
+
+[[range]]
+start = "3E:C502"
+end = "C50D"
+per_line = 32
+
+[[label]]
+addr = "3E:C50E"
+name = "Spr_04"
+comment = "frame $04: 3 tiles, offset set $2E, text \"PTS\""
+
+[[range]]
+start = "3E:C50E"
+end = "C515"
+per_line = 32
+
+[[label]]
+addr = "3E:C516"
+name = "Spr_05"
+comment = "frame $05: 7 tiles, offset set $2E"
+
+[[range]]
+start = "3E:C516"
+end = "C525"
+per_line = 32
+
+[[label]]
+addr = "3E:C526"
+name = "Spr_06"
+comment = "frame $06: 3 tiles, offset set $2E, text \"PTS\""
+
+[[range]]
+start = "3E:C526"
+end = "C52D"
+per_line = 32
+
+[[label]]
+addr = "3E:C52E"
+name = "Spr_07"
+comment = "frame $07: 1 tiles, offset set $00"
+
+[[range]]
+start = "3E:C52E"
+end = "C531"
+per_line = 32
+
+[[label]]
+addr = "3E:C532"
+name = "Spr_08"
+comment = "frame $08: 2 tiles, offset set $01"
+
+[[range]]
+start = "3E:C532"
+end = "C537"
+per_line = 32
+
+[[label]]
+addr = "3E:C538"
+name = "Spr_09"
+comment = "frame $09: 2 tiles, offset set $02"
+
+[[range]]
+start = "3E:C538"
+end = "C53D"
+per_line = 32
+
+[[label]]
+addr = "3E:C53E"
+name = "Spr_0A"
+comment = "frame $0A: 4 tiles, offset set $0D"
+
+[[range]]
+start = "3E:C53E"
+end = "C547"
+per_line = 32
+
+[[label]]
+addr = "3E:C548"
+name = "Spr_0B"
+comment = "frame $0B: 3 tiles, offset set $0D"
+
+[[range]]
+start = "3E:C548"
+end = "C54F"
+per_line = 32
+
+[[label]]
+addr = "3E:C550"
+name = "Spr_0C"
+comment = "frame $0C: 4 tiles, offset set $0D"
+
+[[range]]
+start = "3E:C550"
+end = "C559"
+per_line = 32
+
+[[label]]
+addr = "3E:C55A"
+name = "Spr_0D"
+comment = "frame $0D: 4 tiles, offset set $0E"
+
+[[range]]
+start = "3E:C55A"
+end = "C563"
+per_line = 32
+
+[[label]]
+addr = "3E:C564"
+name = "Spr_0E"
+comment = "frame $0E: 3 tiles, offset set $0E"
+
+[[range]]
+start = "3E:C564"
+end = "C56B"
+per_line = 32
+
+[[label]]
+addr = "3E:C56C"
+name = "Spr_0F"
+comment = "frame $0F: 4 tiles, offset set $0E (last byte shared with the next definition)"
+
+[[range]]
+start = "3E:C56C"
+end = "C574"
+per_line = 32
+
+[[label]]
+addr = "3E:C575"
+name = "Spr_10"
+comment = "frame $10: 3 tiles, offset set $06"
+
+[[range]]
+start = "3E:C575"
+end = "C57C"
+per_line = 32
+
+[[label]]
+addr = "3E:C57D"
+name = "Spr_11"
+comment = "frame $11: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C57D"
+end = "C586"
+per_line = 32
+
+[[label]]
+addr = "3E:C587"
+name = "Spr_12"
+comment = "frame $12: 3 tiles, offset set $07"
+
+[[range]]
+start = "3E:C587"
+end = "C58E"
+per_line = 32
+
+[[label]]
+addr = "3E:C58F"
+name = "Spr_13"
+comment = "frame $13: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C58F"
+end = "C598"
+per_line = 32
+
+[[label]]
+addr = "3E:C599"
+name = "Spr_14"
+comment = "frame $14: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C599"
+end = "C5A0"
+per_line = 32
+
+[[label]]
+addr = "3E:C5A1"
+name = "Spr_15"
+comment = "frame $15: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C5A1"
+end = "C5AA"
+per_line = 32
+
+[[label]]
+addr = "3E:C5AB"
+name = "Spr_16"
+comment = "frame $16: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:C5AB"
+end = "C5B2"
+per_line = 32
+
+[[label]]
+addr = "3E:C5B3"
+name = "Spr_17"
+comment = "frame $17: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C5B3"
+end = "C5BC"
+per_line = 32
+
+[[label]]
+addr = "3E:C5BD"
+name = "Spr_18"
+comment = "frame $18..$20: 3 tiles, offset set $04"
+
+[[range]]
+start = "3E:C5BD"
+end = "C5C4"
+per_line = 32
+
+[[label]]
+addr = "3E:C5C5"
+name = "Spr_21"
+comment = "frame $21: 2 tiles, offset set $05"
+
+[[range]]
+start = "3E:C5C5"
+end = "C5CA"
+per_line = 32
+
+[[label]]
+addr = "3E:C5CB"
+name = "Spr_22"
+comment = "frame $22: 3 tiles, offset set $06"
+
+[[range]]
+start = "3E:C5CB"
+end = "C5D2"
+per_line = 32
+
+[[label]]
+addr = "3E:C5D3"
+name = "Spr_23"
+comment = "frame $23: 3 tiles, offset set $06"
+
+[[range]]
+start = "3E:C5D3"
+end = "C5DA"
+per_line = 32
+
+[[label]]
+addr = "3E:C5DB"
+name = "Spr_24"
+comment = "frame $24: 3 tiles, offset set $06"
+
+[[range]]
+start = "3E:C5DB"
+end = "C5E2"
+per_line = 32
+
+[[label]]
+addr = "3E:C5E3"
+name = "Spr_25"
+comment = "frame $25: 2 tiles, offset set $05"
+
+[[range]]
+start = "3E:C5E3"
+end = "C5E8"
+per_line = 32
+
+[[label]]
+addr = "3E:C5E9"
+name = "Spr_26"
+comment = "frame $26: 3 tiles, offset set $04"
+
+[[range]]
+start = "3E:C5E9"
+end = "C5F0"
+per_line = 32
+
+[[label]]
+addr = "3E:C5F1"
+name = "Spr_27"
+comment = "frame $27: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C5F1"
+end = "C5F8"
+per_line = 32
+
+[[label]]
+addr = "3E:C5F9"
+name = "Spr_28"
+comment = "frame $28: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C5F9"
+end = "C600"
+per_line = 32
+
+[[label]]
+addr = "3E:C601"
+name = "Spr_29"
+comment = "frame $29: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C601"
+end = "C608"
+per_line = 32
+
+[[label]]
+addr = "3E:C609"
+name = "Spr_2A"
+comment = "frame $2A: 2 tiles, offset set $0B"
+
+[[range]]
+start = "3E:C609"
+end = "C60E"
+per_line = 32
+
+[[label]]
+addr = "3E:C60F"
+name = "Spr_2B"
+comment = "frame $2B: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C60F"
+end = "C616"
+per_line = 32
+
+[[label]]
+addr = "3E:C617"
+name = "Spr_2C"
+comment = "frame $2C: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C617"
+end = "C61E"
+per_line = 32
+
+[[label]]
+addr = "3E:C61F"
+name = "Spr_2D"
+comment = "frame $2D: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C61F"
+end = "C626"
+per_line = 32
+
+[[label]]
+addr = "3E:C627"
+name = "Spr_2E"
+comment = "frame $2E: 2 tiles, offset set $0B"
+
+[[range]]
+start = "3E:C627"
+end = "C62C"
+per_line = 32
+
+[[label]]
+addr = "3E:C62D"
+name = "Spr_2F"
+comment = "frame $2F: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C62D"
+end = "C634"
+per_line = 32
+
+[[label]]
+addr = "3E:C635"
+name = "Spr_30"
+comment = "frame $30: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:C635"
+end = "C63C"
+per_line = 32
+
+[[label]]
+addr = "3E:C63D"
+name = "Spr_31"
+comment = "frame $31: 3 tiles, offset set $18"
+
+[[range]]
+start = "3E:C63D"
+end = "C644"
+per_line = 32
+
+[[label]]
+addr = "3E:C645"
+name = "Spr_32"
+comment = "frame $32: 2 tiles, offset set $01"
+
+[[range]]
+start = "3E:C645"
+end = "C64A"
+per_line = 32
+
+[[label]]
+addr = "3E:C64B"
+name = "Spr_33"
+comment = "frame $33: 3 tiles, offset set $18"
+
+[[range]]
+start = "3E:C64B"
+end = "C652"
+per_line = 32
+
+[[label]]
+addr = "3E:C653"
+name = "Spr_34"
+comment = "frame $34: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:C653"
+end = "C65A"
+per_line = 32
+
+[[label]]
+addr = "3E:C65B"
+name = "Spr_35"
+comment = "frame $35: 3 tiles, offset set $18"
+
+[[range]]
+start = "3E:C65B"
+end = "C662"
+per_line = 32
+
+[[label]]
+addr = "3E:C663"
+name = "Spr_36"
+comment = "frame $36: 2 tiles, offset set $01"
+
+[[range]]
+start = "3E:C663"
+end = "C668"
+per_line = 32
+
+[[label]]
+addr = "3E:C669"
+name = "Spr_37"
+comment = "frame $37: 3 tiles, offset set $18"
+
+[[range]]
+start = "3E:C669"
+end = "C670"
+per_line = 32
+
+[[label]]
+addr = "3E:C671"
+name = "Spr_38"
+comment = "frame $38: 3 tiles, offset set $07"
+
+[[range]]
+start = "3E:C671"
+end = "C678"
+per_line = 32
+
+[[label]]
+addr = "3E:C679"
+name = "Spr_39"
+comment = "frame $39: 3 tiles, offset set $17"
+
+[[range]]
+start = "3E:C679"
+end = "C680"
+per_line = 32
+
+[[label]]
+addr = "3E:C681"
+name = "Spr_3A"
+comment = "frame $3A: 2 tiles, offset set $01"
+
+[[range]]
+start = "3E:C681"
+end = "C686"
+per_line = 32
+
+[[label]]
+addr = "3E:C687"
+name = "Spr_3B"
+comment = "frame $3B: 3 tiles, offset set $17"
+
+[[range]]
+start = "3E:C687"
+end = "C68E"
+per_line = 32
+
+[[label]]
+addr = "3E:C68F"
+name = "Spr_3C"
+comment = "frame $3C: 3 tiles, offset set $07"
+
+[[range]]
+start = "3E:C68F"
+end = "C696"
+per_line = 32
+
+[[label]]
+addr = "3E:C697"
+name = "Spr_3D"
+comment = "frame $3D: 3 tiles, offset set $17"
+
+[[range]]
+start = "3E:C697"
+end = "C69E"
+per_line = 32
+
+[[label]]
+addr = "3E:C69F"
+name = "Spr_3E"
+comment = "frame $3E: 2 tiles, offset set $01"
+
+[[range]]
+start = "3E:C69F"
+end = "C6A4"
+per_line = 32
+
+[[label]]
+addr = "3E:C6A5"
+name = "Spr_3F"
+comment = "frame $3F: 3 tiles, offset set $17"
+
+[[range]]
+start = "3E:C6A5"
+end = "C6AC"
+per_line = 32
+
+[[label]]
+addr = "3E:C6AD"
+name = "Spr_40"
+comment = "frame $40: 3 tiles, offset set $0A"
+
+[[range]]
+start = "3E:C6AD"
+end = "C6B4"
+per_line = 32
+
+[[label]]
+addr = "3E:C6B5"
+name = "Spr_41"
+comment = "frame $41: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C6B5"
+end = "C6BE"
+per_line = 32
+
+[[label]]
+addr = "3E:C6BF"
+name = "Spr_42"
+comment = "frame $42: 3 tiles, offset set $18"
+
+[[range]]
+start = "3E:C6BF"
+end = "C6C6"
+per_line = 32
+
+[[label]]
+addr = "3E:C6C7"
+name = "Spr_43"
+comment = "frame $43: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C6C7"
+end = "C6D0"
+per_line = 32
+
+[[label]]
+addr = "3E:C6D1"
+name = "Spr_44"
+comment = "frame $44: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C6D1"
+end = "C6D8"
+per_line = 32
+
+[[label]]
+addr = "3E:C6D9"
+name = "Spr_45"
+comment = "frame $45: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C6D9"
+end = "C6E2"
+per_line = 32
+
+[[label]]
+addr = "3E:C6E3"
+name = "Spr_46"
+comment = "frame $46: 3 tiles, offset set $17"
+
+[[range]]
+start = "3E:C6E3"
+end = "C6EA"
+per_line = 32
+
+[[label]]
+addr = "3E:C6EB"
+name = "Spr_47"
+comment = "frame $47: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C6EB"
+end = "C6F4"
+per_line = 32
+
+[[label]]
+addr = "3E:C6F5"
+name = "Spr_48"
+comment = "frame $48: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C6F5"
+end = "C6FC"
+per_line = 32
+
+[[label]]
+addr = "3E:C6FD"
+name = "Spr_49"
+comment = "frame $49: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C6FD"
+end = "C704"
+per_line = 32
+
+[[label]]
+addr = "3E:C705"
+name = "Spr_4A"
+comment = "frame $4A: 2 tiles, offset set $0B"
+
+[[range]]
+start = "3E:C705"
+end = "C70A"
+per_line = 32
+
+[[label]]
+addr = "3E:C70B"
+name = "Spr_4B"
+comment = "frame $4B: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C70B"
+end = "C712"
+per_line = 32
+
+[[label]]
+addr = "3E:C713"
+name = "Spr_4C"
+comment = "frame $4C: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C713"
+end = "C71A"
+per_line = 32
+
+[[label]]
+addr = "3E:C71B"
+name = "Spr_4D"
+comment = "frame $4D: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C71B"
+end = "C722"
+per_line = 32
+
+[[label]]
+addr = "3E:C723"
+name = "Spr_4E"
+comment = "frame $4E: 2 tiles, offset set $0B"
+
+[[range]]
+start = "3E:C723"
+end = "C728"
+per_line = 32
+
+[[label]]
+addr = "3E:C729"
+name = "Spr_4F"
+comment = "frame $4F: 3 tiles, offset set $19"
+
+[[range]]
+start = "3E:C729"
+end = "C730"
+per_line = 32
+
+[[label]]
+addr = "3E:C731"
+name = "Spr_50"
+comment = "frame $50: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C731"
+end = "C73A"
+per_line = 32
+
+[[label]]
+addr = "3E:C73B"
+name = "Spr_51"
+comment = "frame $51: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C73B"
+end = "C744"
+per_line = 32
+
+[[label]]
+addr = "3E:C745"
+name = "Spr_52"
+comment = "frame $52: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C745"
+end = "C74E"
+per_line = 32
+
+[[label]]
+addr = "3E:C74F"
+name = "Spr_53"
+comment = "frame $53: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C74F"
+end = "C758"
+per_line = 32
+
+[[label]]
+addr = "3E:C759"
+name = "Spr_54"
+comment = "frame $54: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C759"
+end = "C762"
+per_line = 32
+
+[[label]]
+addr = "3E:C763"
+name = "Spr_55"
+comment = "frame $55: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C763"
+end = "C76C"
+per_line = 32
+
+[[label]]
+addr = "3E:C76D"
+name = "Spr_56"
+comment = "frame $56: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C76D"
+end = "C776"
+per_line = 32
+
+[[label]]
+addr = "3E:C777"
+name = "Spr_57"
+comment = "frame $57: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C777"
+end = "C780"
+per_line = 32
+
+[[label]]
+addr = "3E:C781"
+name = "Spr_58"
+comment = "frame $58: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C781"
+end = "C78C"
+per_line = 32
+
+[[label]]
+addr = "3E:C78D"
+name = "Spr_59"
+comment = "frame $59: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C78D"
+end = "C798"
+per_line = 32
+
+[[label]]
+addr = "3E:C799"
+name = "Spr_5A"
+comment = "frame $5A: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C799"
+end = "C7A4"
+per_line = 32
+
+[[label]]
+addr = "3E:C7A5"
+name = "Spr_5B"
+comment = "frame $5B: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C7A5"
+end = "C7B0"
+per_line = 32
+
+[[label]]
+addr = "3E:C7B1"
+name = "Spr_5C"
+comment = "frame $5C: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C7B1"
+end = "C7BC"
+per_line = 32
+
+[[label]]
+addr = "3E:C7BD"
+name = "Spr_5D"
+comment = "frame $5D: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C7BD"
+end = "C7C8"
+per_line = 32
+
+[[label]]
+addr = "3E:C7C9"
+name = "Spr_5E"
+comment = "frame $5E: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C7C9"
+end = "C7D4"
+per_line = 32
+
+[[label]]
+addr = "3E:C7D5"
+name = "Spr_5F"
+comment = "frame $5F: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:C7D5"
+end = "C7E0"
+per_line = 32
+
+[[label]]
+addr = "3E:C7E1"
+name = "Spr_60"
+comment = "frame $60: 8 tiles, offset set $13"
+
+[[range]]
+start = "3E:C7E1"
+end = "C7F2"
+per_line = 32
+
+[[label]]
+addr = "3E:C7F3"
+name = "Spr_61"
+comment = "frame $61: 5 tiles, offset set $15"
+
+[[range]]
+start = "3E:C7F3"
+end = "C7FE"
+per_line = 32
+
+[[label]]
+addr = "3E:C7FF"
+name = "Spr_62"
+comment = "frame $62: 10 tiles, offset set $14"
+
+[[range]]
+start = "3E:C7FF"
+end = "C814"
+per_line = 32
+
+[[label]]
+addr = "3E:C815"
+name = "Spr_63"
+comment = "frame $63: 7 tiles, offset set $16"
+
+[[range]]
+start = "3E:C815"
+end = "C824"
+per_line = 32
+
+[[label]]
+addr = "3E:C825"
+name = "Spr_64"
+comment = "frame $64: 10 tiles, offset set $13"
+
+[[range]]
+start = "3E:C825"
+end = "C83A"
+per_line = 32
+
+[[label]]
+addr = "3E:C83B"
+name = "Spr_65"
+comment = "frame $65: 7 tiles, offset set $15"
+
+[[range]]
+start = "3E:C83B"
+end = "C84A"
+per_line = 32
+
+[[label]]
+addr = "3E:C84B"
+name = "Spr_66"
+comment = "frame $66: 8 tiles, offset set $14"
+
+[[range]]
+start = "3E:C84B"
+end = "C85C"
+per_line = 32
+
+[[label]]
+addr = "3E:C85D"
+name = "Spr_67"
+comment = "frame $67: 5 tiles, offset set $16"
+
+[[range]]
+start = "3E:C85D"
+end = "C868"
+per_line = 32
+
+[[label]]
+addr = "3E:C869"
+name = "Spr_68"
+comment = "frame $68..$70: 7 tiles, offset set $11"
+
+[[range]]
+start = "3E:C869"
+end = "C878"
+per_line = 32
+
+[[label]]
+addr = "3E:C879"
+name = "Spr_71"
+comment = "frame $71: 7 tiles, offset set $12"
+
+[[range]]
+start = "3E:C879"
+end = "C888"
+per_line = 32
+
+[[label]]
+addr = "3E:C889"
+name = "Spr_72"
+comment = "frame $72: 15 tiles, offset set $1F"
+
+[[range]]
+start = "3E:C889"
+end = "C8A8"
+per_line = 32
+
+[[label]]
+addr = "3E:C8A9"
+name = "Spr_73"
+comment = "frame $73: 7 tiles, offset set $20"
+
+[[range]]
+start = "3E:C8A9"
+end = "C8B8"
+per_line = 32
+
+[[label]]
+addr = "3E:C8B9"
+name = "Spr_74"
+comment = "frame $74: 4 tiles, offset set $1A"
+
+[[range]]
+start = "3E:C8B9"
+end = "C8C2"
+per_line = 32
+
+[[label]]
+addr = "3E:C8C3"
+name = "Spr_75"
+comment = "frame $75, $76, $77, $78, $79: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C8C3"
+end = "C8CC"
+per_line = 32
+
+[[label]]
+addr = "3E:C8CD"
+name = "Spr_7A"
+comment = "frame $7A: 3 tiles, offset set $2B"
+
+[[range]]
+start = "3E:C8CD"
+end = "C8D4"
+per_line = 32
+
+[[label]]
+addr = "3E:C8D5"
+name = "Spr_7B"
+comment = "frame $7B: 3 tiles, offset set $2B"
+
+[[range]]
+start = "3E:C8D5"
+end = "C8DC"
+per_line = 32
+
+[[label]]
+addr = "3E:C8DD"
+name = "Spr_7C"
+comment = "frame $7C: 3 tiles, offset set $2B"
+
+[[range]]
+start = "3E:C8DD"
+end = "C8E4"
+per_line = 32
+
+[[label]]
+addr = "3E:C8E5"
+name = "Spr_7D"
+comment = "frame $7D: 3 tiles, offset set $2B"
+
+[[range]]
+start = "3E:C8E5"
+end = "C8EC"
+per_line = 32
+
+[[label]]
+addr = "3E:C8ED"
+name = "Spr_7E"
+comment = "frame $7E: 3 tiles, offset set $2B"
+
+[[range]]
+start = "3E:C8ED"
+end = "C8F4"
+per_line = 32
+
+[[label]]
+addr = "3E:C8F5"
+name = "Spr_7F"
+comment = "frame $7F: 3 tiles, offset set $2B"
+
+[[range]]
+start = "3E:C8F5"
+end = "C8FC"
+per_line = 32
+
+[[label]]
+addr = "3E:C8FD"
+name = "Spr_80"
+comment = "frame $80: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C8FD"
+end = "C906"
+per_line = 32
+
+[[label]]
+addr = "3E:C907"
+name = "Spr_81"
+comment = "frame $81: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C907"
+end = "C910"
+per_line = 32
+
+[[label]]
+addr = "3E:C911"
+name = "Spr_82"
+comment = "frame $82: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C911"
+end = "C91A"
+per_line = 32
+
+[[label]]
+addr = "3E:C91B"
+name = "Spr_83"
+comment = "frame $83: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C91B"
+end = "C924"
+per_line = 32
+
+[[label]]
+addr = "3E:C925"
+name = "Spr_84"
+comment = "frame $84: 4 tiles, offset set $27"
+
+[[range]]
+start = "3E:C925"
+end = "C92E"
+per_line = 32
+
+[[label]]
+addr = "3E:C92F"
+name = "Spr_85"
+comment = "frame $85: 8 tiles, offset set $2A"
+
+[[range]]
+start = "3E:C92F"
+end = "C940"
+per_line = 32
+
+[[label]]
+addr = "3E:C941"
+name = "Spr_86"
+comment = "frame $86: 8 tiles, offset set $2A"
+
+[[range]]
+start = "3E:C941"
+end = "C952"
+per_line = 32
+
+[[label]]
+addr = "3E:C953"
+name = "Spr_87"
+comment = "frame $87: 12 tiles, offset set $27"
+
+[[range]]
+start = "3E:C953"
+end = "C96C"
+per_line = 32
+
+[[label]]
+addr = "3E:C96D"
+name = "Spr_88"
+comment = "frame $88: 4 tiles, offset set $27"
+
+[[range]]
+start = "3E:C96D"
+end = "C976"
+per_line = 32
+
+[[label]]
+addr = "3E:C977"
+name = "Spr_89"
+comment = "frame $89: 8 tiles, offset set $2A"
+
+[[range]]
+start = "3E:C977"
+end = "C988"
+per_line = 32
+
+[[label]]
+addr = "3E:C989"
+name = "Spr_8A"
+comment = "frame $8A: 12 tiles, offset set $27"
+
+[[range]]
+start = "3E:C989"
+end = "C9A2"
+per_line = 32
+
+[[label]]
+addr = "3E:C9A3"
+name = "Spr_8B"
+comment = "frame $8B: 12 tiles, offset set $27"
+
+[[range]]
+start = "3E:C9A3"
+end = "C9BC"
+per_line = 32
+
+[[label]]
+addr = "3E:C9BD"
+name = "Spr_8C"
+comment = "frame $8C: 6 tiles, offset set $29"
+
+[[range]]
+start = "3E:C9BD"
+end = "C9CA"
+per_line = 32
+
+[[label]]
+addr = "3E:C9CB"
+name = "Spr_8D"
+comment = "frame $8D: 2 tiles, offset set $28"
+
+[[range]]
+start = "3E:C9CB"
+end = "C9D0"
+per_line = 32
+
+[[label]]
+addr = "3E:C9D1"
+name = "Spr_8E"
+comment = "frame $8E: 1 tiles, offset set $00"
+
+[[range]]
+start = "3E:C9D1"
+end = "C9D4"
+per_line = 32
+
+[[label]]
+addr = "3E:C9D5"
+name = "Spr_8F"
+comment = "frame $8F: 1 tiles, offset set $00"
+
+[[range]]
+start = "3E:C9D5"
+end = "C9D8"
+per_line = 32
+
+[[label]]
+addr = "3E:C9D9"
+name = "Spr_90"
+comment = "frame $90: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C9D9"
+end = "C9E2"
+per_line = 32
+
+[[label]]
+addr = "3E:C9E3"
+name = "Spr_91"
+comment = "frame $91: 4 tiles, offset set $0F"
+
+[[range]]
+start = "3E:C9E3"
+end = "C9EC"
+per_line = 32
+
+[[label]]
+addr = "3E:C9ED"
+name = "Spr_92"
+comment = "frame $92: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:C9ED"
+end = "C9F6"
+per_line = 32
+
+[[label]]
+addr = "3E:C9F7"
+name = "Spr_93"
+comment = "frame $93: 9 tiles, offset set $10"
+
+[[range]]
+start = "3E:C9F7"
+end = "CA0A"
+per_line = 32
+
+[[label]]
+addr = "3E:CA0B"
+name = "Spr_94"
+comment = "frame $94: 9 tiles, offset set $10"
+
+[[range]]
+start = "3E:CA0B"
+end = "CA1E"
+per_line = 32
+
+[[label]]
+addr = "3E:CA1F"
+name = "Spr_95"
+comment = "frame $95: 9 tiles, offset set $10"
+
+[[range]]
+start = "3E:CA1F"
+end = "CA32"
+per_line = 32
+
+[[label]]
+addr = "3E:CA33"
+name = "Spr_96"
+comment = "frame $96: 9 tiles, offset set $10"
+
+[[range]]
+start = "3E:CA33"
+end = "CA46"
+per_line = 32
+
+[[label]]
+addr = "3E:CA47"
+name = "Spr_97"
+comment = "frame $97: 4 tiles, offset set $0C"
+
+[[range]]
+start = "3E:CA47"
+end = "CA50"
+per_line = 32
+
+[[label]]
+addr = "3E:CA51"
+name = "Spr_98"
+comment = "frame $98: 3 tiles, offset set $07"
+
+[[range]]
+start = "3E:CA51"
+end = "CA58"
+per_line = 32
+
+[[label]]
+addr = "3E:CA59"
+name = "Spr_99"
+comment = "frame $99: 2 tiles, offset set $08"
+
+[[range]]
+start = "3E:CA59"
+end = "CA5E"
+per_line = 32
+
+[[label]]
+addr = "3E:CA5F"
+name = "Spr_9A"
+comment = "frame $9A: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:CA5F"
+end = "CA66"
+per_line = 32
+
+[[label]]
+addr = "3E:CA67"
+name = "Spr_9B"
+comment = "frame $9B: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:CA67"
+end = "CA6E"
+per_line = 32
+
+[[label]]
+addr = "3E:CA6F"
+name = "Spr_9C"
+comment = "frame $9C: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:CA6F"
+end = "CA76"
+per_line = 32
+
+[[label]]
+addr = "3E:CA77"
+name = "Spr_9D"
+comment = "frame $9D: 2 tiles, offset set $08"
+
+[[range]]
+start = "3E:CA77"
+end = "CA7C"
+per_line = 32
+
+[[label]]
+addr = "3E:CA7D"
+name = "Spr_9E"
+comment = "frame $9E: 3 tiles, offset set $07"
+
+[[range]]
+start = "3E:CA7D"
+end = "CA84"
+per_line = 32
+
+[[label]]
+addr = "3E:CA85"
+name = "Spr_9F"
+comment = "frame $9F: 3 tiles, offset set $09"
+
+[[range]]
+start = "3E:CA85"
+end = "CA8C"
+per_line = 32
+
+[[label]]
+addr = "3E:CA8D"
+name = "Spr_A0"
+comment = "frame $A0: 2 tiles, offset set $05"
+
+[[range]]
+start = "3E:CA8D"
+end = "CA92"
+per_line = 32
+
+[[label]]
+addr = "3E:CA93"
+name = "Spr_A1"
+comment = "frame $A1: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:CA93"
+end = "CA9E"
+per_line = 32
+
+[[label]]
+addr = "3E:CA9F"
+name = "Spr_A2"
+comment = "frame $A2: 5 tiles, offset set $1A"
+
+[[range]]
+start = "3E:CA9F"
+end = "CAAA"
+per_line = 32
+
+[[label]]
+addr = "3E:CAAB"
+name = "Spr_A3"
+comment = "frame $A3: 3 tiles, offset set $22"
+
+[[range]]
+start = "3E:CAAB"
+end = "CAB2"
+per_line = 32
+
+[[label]]
+addr = "3E:CAB3"
+name = "Spr_A4"
+comment = "frame $A4: 5 tiles, offset set $1B"
+
+[[range]]
+start = "3E:CAB3"
+end = "CABE"
+per_line = 32
+
+[[label]]
+addr = "3E:CABF"
+name = "Spr_A5"
+comment = "frame $A5: 10 tiles, offset set $1C"
+
+[[range]]
+start = "3E:CABF"
+end = "CAD4"
+per_line = 32
+
+[[label]]
+addr = "3E:CAD5"
+name = "Spr_A6"
+comment = "frame $A6: 5 tiles, offset set $1D"
+
+[[range]]
+start = "3E:CAD5"
+end = "CAE0"
+per_line = 32
+
+[[label]]
+addr = "3E:CAE1"
+name = "Spr_A7"
+comment = "frame $A7: 3 tiles, offset set $22"
+
+[[range]]
+start = "3E:CAE1"
+end = "CAE8"
+per_line = 32
+
+[[label]]
+addr = "3E:CAE9"
+name = "Spr_A8"
+comment = "frame $A8: 5 tiles, offset set $1E"
+
+[[range]]
+start = "3E:CAE9"
+end = "CAF4"
+per_line = 32
+
+[[label]]
+addr = "3E:CAF5"
+name = "Spr_A9"
+comment = "frame $A9: 5 tiles, offset set $03"
+
+[[range]]
+start = "3E:CAF5"
+end = "CB00"
+per_line = 32
+
+[[label]]
+addr = "3E:CB01"
+name = "Spr_AA"
+comment = "frame $AA: 4 tiles, offset set $2E, text \"LAST\""
+
+[[range]]
+start = "3E:CB01"
+end = "CB0A"
+per_line = 32
+
+[[label]]
+addr = "3E:CB0B"
+name = "Spr_AB"
+comment = "frame $AB: 5 tiles, offset set $2E, text \"STAGE\""
+
+[[range]]
+start = "3E:CB0B"
+end = "CB16"
+per_line = 32
+
+[[label]]
+addr = "3E:CB17"
+name = "Spr_AC"
+comment = "frame $AC: 5 tiles, offset set $2E, text \"READY\""
+
+[[range]]
+start = "3E:CB17"
+end = "CB22"
+per_line = 32
+
+[[label]]
+addr = "3E:CB23"
+name = "Spr_AD"
+comment = "frame $AD: 8 tiles, offset set $2E, text \"PLAYER 1\""
+
+[[range]]
+start = "3E:CB23"
+end = "CB34"
+per_line = 32
+
+[[label]]
+addr = "3E:CB35"
+name = "Spr_AE"
+comment = "frame $AE: 3 tiles, offset set $2E"
+
+[[range]]
+start = "3E:CB35"
+end = "CB3C"
+per_line = 32
+
+[[label]]
+addr = "3E:CB3D"
+name = "Spr_AF"
+comment = "frame $AF: 8 tiles, offset set $2E, text \"PLAYER 2\""
+
+[[range]]
+start = "3E:CB3D"
+end = "CB4E"
+per_line = 32
+
+[[label]]
+addr = "3E:CB4F"
+name = "Spr_B0"
+comment = "frame $B0: 2 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB4F"
+end = "CB54"
+per_line = 32
+
+[[label]]
+addr = "3E:CB55"
+name = "Spr_B1"
+comment = "frame $B1: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB55"
+end = "CB5C"
+per_line = 32
+
+[[label]]
+addr = "3E:CB5D"
+name = "Spr_B2"
+comment = "frame $B2: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB5D"
+end = "CB64"
+per_line = 32
+
+[[label]]
+addr = "3E:CB65"
+name = "Spr_B3"
+comment = "frame $B3: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB65"
+end = "CB6C"
+per_line = 32
+
+[[label]]
+addr = "3E:CB6D"
+name = "Spr_B4"
+comment = "frame $B4: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB6D"
+end = "CB74"
+per_line = 32
+
+[[label]]
+addr = "3E:CB75"
+name = "Spr_B5"
+comment = "frame $B5: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB75"
+end = "CB7C"
+per_line = 32
+
+[[label]]
+addr = "3E:CB7D"
+name = "Spr_B6"
+comment = "frame $B6: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB7D"
+end = "CB84"
+per_line = 32
+
+[[label]]
+addr = "3E:CB85"
+name = "Spr_B7"
+comment = "frame $B7: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB85"
+end = "CB8C"
+per_line = 32
+
+[[label]]
+addr = "3E:CB8D"
+name = "Spr_B8"
+comment = "frame $B8: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB8D"
+end = "CB94"
+per_line = 32
+
+[[label]]
+addr = "3E:CB95"
+name = "Spr_B9"
+comment = "frame $B9: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB95"
+end = "CB9C"
+per_line = 32
+
+[[label]]
+addr = "3E:CB9D"
+name = "Spr_BA"
+comment = "frame $BA: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CB9D"
+end = "CBA4"
+per_line = 32
+
+[[label]]
+addr = "3E:CBA5"
+name = "Spr_BB"
+comment = "frame $BB: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBA5"
+end = "CBAC"
+per_line = 32
+
+[[label]]
+addr = "3E:CBAD"
+name = "Spr_BC"
+comment = "frame $BC: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBAD"
+end = "CBB4"
+per_line = 32
+
+[[label]]
+addr = "3E:CBB5"
+name = "Spr_BD"
+comment = "frame $BD: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBB5"
+end = "CBBC"
+per_line = 32
+
+[[label]]
+addr = "3E:CBBD"
+name = "Spr_BE"
+comment = "frame $BE: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBBD"
+end = "CBC4"
+per_line = 32
+
+[[label]]
+addr = "3E:CBC5"
+name = "Spr_BF"
+comment = "frame $BF: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBC5"
+end = "CBCC"
+per_line = 32
+
+[[label]]
+addr = "3E:CBCD"
+name = "Spr_C0"
+comment = "frame $C0: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBCD"
+end = "CBD4"
+per_line = 32
+
+[[label]]
+addr = "3E:CBD5"
+name = "Spr_C1"
+comment = "frame $C1: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBD5"
+end = "CBDC"
+per_line = 32
+
+[[label]]
+addr = "3E:CBDD"
+name = "Spr_C2"
+comment = "frame $C2: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBDD"
+end = "CBE4"
+per_line = 32
+
+[[label]]
+addr = "3E:CBE5"
+name = "Spr_C3"
+comment = "frame $C3: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBE5"
+end = "CBEC"
+per_line = 32
+
+[[label]]
+addr = "3E:CBED"
+name = "Spr_C4"
+comment = "frame $C4: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBED"
+end = "CBF4"
+per_line = 32
+
+[[label]]
+addr = "3E:CBF5"
+name = "Spr_C5"
+comment = "frame $C5: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBF5"
+end = "CBFC"
+per_line = 32
+
+[[label]]
+addr = "3E:CBFD"
+name = "Spr_C6"
+comment = "frame $C6: 3 tiles, offset set $2D"
+
+[[range]]
+start = "3E:CBFD"
+end = "CC04"
+per_line = 32
+
+[[label]]
+addr = "3E:CC63"
+name = "SprOffs_00"
+
+[[range]]
+start = "3E:CC63"
+end = "CC64"
+per_line = 16
+
+[[label]]
+addr = "3E:CC65"
+name = "SprOffs_01"
+
+[[range]]
+start = "3E:CC65"
+end = "CC68"
+per_line = 16
+
+[[label]]
+addr = "3E:CC69"
+name = "SprOffs_02"
+
+[[range]]
+start = "3E:CC69"
+end = "CC6C"
+per_line = 16
+
+[[label]]
+addr = "3E:CC6D"
+name = "SprOffs_03"
+
+[[range]]
+start = "3E:CC6D"
+end = "CC76"
+per_line = 16
+
+[[label]]
+addr = "3E:CC77"
+name = "SprOffs_04"
+
+[[range]]
+start = "3E:CC77"
+end = "CC7C"
+per_line = 16
+
+[[label]]
+addr = "3E:CC7D"
+name = "SprOffs_05"
+
+[[range]]
+start = "3E:CC7D"
+end = "CC80"
+per_line = 16
+
+[[label]]
+addr = "3E:CC81"
+name = "SprOffs_06"
+
+[[range]]
+start = "3E:CC81"
+end = "CC86"
+per_line = 16
+
+[[label]]
+addr = "3E:CC87"
+name = "SprOffs_07"
+
+[[range]]
+start = "3E:CC87"
+end = "CC8C"
+per_line = 16
+
+[[label]]
+addr = "3E:CC8D"
+name = "SprOffs_08"
+
+[[range]]
+start = "3E:CC8D"
+end = "CC90"
+per_line = 16
+
+[[label]]
+addr = "3E:CC91"
+name = "SprOffs_09"
+
+[[range]]
+start = "3E:CC91"
+end = "CC96"
+per_line = 16
+
+[[label]]
+addr = "3E:CC97"
+name = "SprOffs_0A"
+
+[[range]]
+start = "3E:CC97"
+end = "CC9C"
+per_line = 16
+
+[[label]]
+addr = "3E:CC9D"
+name = "SprOffs_0B"
+
+[[range]]
+start = "3E:CC9D"
+end = "CCA0"
+per_line = 16
+
+[[label]]
+addr = "3E:CCA1"
+name = "SprOffs_0C"
+
+[[range]]
+start = "3E:CCA1"
+end = "CCA8"
+per_line = 16
+
+[[label]]
+addr = "3E:CCA9"
+name = "SprOffs_0D"
+
+[[range]]
+start = "3E:CCA9"
+end = "CCB0"
+per_line = 16
+
+[[label]]
+addr = "3E:CCB1"
+name = "SprOffs_0E"
+
+[[range]]
+start = "3E:CCB1"
+end = "CCB8"
+per_line = 16
+
+[[label]]
+addr = "3E:CCB9"
+name = "SprOffs_0F"
+
+[[range]]
+start = "3E:CCB9"
+end = "CCC0"
+per_line = 16
+
+[[label]]
+addr = "3E:CCC1"
+name = "SprOffs_10"
+
+[[range]]
+start = "3E:CCC1"
+end = "CCD2"
+per_line = 16
+
+[[label]]
+addr = "3E:CCD3"
+name = "SprOffs_11"
+
+[[range]]
+start = "3E:CCD3"
+end = "CCE0"
+per_line = 16
+
+[[label]]
+addr = "3E:CCE1"
+name = "SprOffs_12"
+
+[[range]]
+start = "3E:CCE1"
+end = "CCEE"
+per_line = 16
+
+[[label]]
+addr = "3E:CCEF"
+name = "SprOffs_13"
+
+[[range]]
+start = "3E:CCEF"
+end = "CD02"
+per_line = 16
+
+[[label]]
+addr = "3E:CD03"
+name = "SprOffs_14"
+
+[[range]]
+start = "3E:CD03"
+end = "CD16"
+per_line = 16
+
+[[label]]
+addr = "3E:CD17"
+name = "SprOffs_15"
+
+[[range]]
+start = "3E:CD17"
+end = "CD24"
+per_line = 16
+
+[[label]]
+addr = "3E:CD25"
+name = "SprOffs_16"
+
+[[range]]
+start = "3E:CD25"
+end = "CD32"
+per_line = 16
+
+[[label]]
+addr = "3E:CD33"
+name = "SprOffs_17"
+
+[[range]]
+start = "3E:CD33"
+end = "CD38"
+per_line = 16
+
+[[label]]
+addr = "3E:CD39"
+name = "SprOffs_18"
+
+[[range]]
+start = "3E:CD39"
+end = "CD3E"
+per_line = 16
+
+[[label]]
+addr = "3E:CD3F"
+name = "SprOffs_19"
+
+[[range]]
+start = "3E:CD3F"
+end = "CD44"
+per_line = 16
+
+[[label]]
+addr = "3E:CD45"
+name = "SprOffs_1A"
+
+[[range]]
+start = "3E:CD45"
+end = "CD4E"
+per_line = 16
+
+[[label]]
+addr = "3E:CD4F"
+name = "SprOffs_1B"
+
+[[range]]
+start = "3E:CD4F"
+end = "CD58"
+per_line = 16
+
+[[label]]
+addr = "3E:CD59"
+name = "SprOffs_1C"
+
+[[range]]
+start = "3E:CD59"
+end = "CD6C"
+per_line = 16
+
+[[label]]
+addr = "3E:CD6D"
+name = "SprOffs_1D"
+
+[[range]]
+start = "3E:CD6D"
+end = "CD76"
+per_line = 16
+
+[[label]]
+addr = "3E:CD77"
+name = "SprOffs_1E"
+
+[[range]]
+start = "3E:CD77"
+end = "CD80"
+per_line = 16
+
+[[label]]
+addr = "3E:CD81"
+name = "SprOffs_1F"
+
+[[range]]
+start = "3E:CD81"
+end = "CD9E"
+per_line = 16
+
+[[label]]
+addr = "3E:CD9F"
+name = "SprOffs_20"
+
+[[range]]
+start = "3E:CD9F"
+end = "CDAC"
+per_line = 16
+
+[[label]]
+addr = "3E:CDAD"
+name = "SprOffs_21"
+
+[[range]]
+start = "3E:CDAD"
+end = "CDB2"
+per_line = 16
+
+[[label]]
+addr = "3E:CDB3"
+name = "SprOffs_23"
+
+[[range]]
+start = "3E:CDB3"
+end = "CDCA"
+per_line = 16
+
+[[label]]
+addr = "3E:CDCB"
+name = "SprOffs_28"
+
+[[range]]
+start = "3E:CDCB"
+end = "CDCE"
+per_line = 16
+
+[[label]]
+addr = "3E:CDCF"
+name = "SprOffs_29"
+
+[[range]]
+start = "3E:CDCF"
+end = "CDDA"
+per_line = 16
+
+[[label]]
+addr = "3E:CDDB"
+name = "SprOffs_2A"
+
+[[range]]
+start = "3E:CDDB"
+end = "CDEA"
+per_line = 16
+
+[[label]]
+addr = "3E:CDEB"
+name = "SprOffs_2B"
+
+[[range]]
+start = "3E:CDEB"
+end = "CDF0"
+per_line = 16
+
+[[label]]
+addr = "3E:CDF1"
+name = "SprOffs_2C"
+
+[[range]]
+start = "3E:CDF1"
+end = "CDF6"
+per_line = 16
+
+[[label]]
+addr = "3E:CDF7"
+name = "SprOffs_2E"
+
+[[range]]
+start = "3E:CDF7"
+end = "CE06"
+per_line = 16
+
+[[label]]
+addr = "3F:E0A8"
+name = "StageScript_1F"
+comment = "stage index $1F (stage 1)"
+
+[[range]]
+start = "3F:E0A8"
+end = "E0DD"
+per_line = 3
+
+[[label]]
+addr = "3F:E0DE"
+name = "StageScript_1E"
+comment = "stage index $1E (stage 2)"
+
+[[range]]
+start = "3F:E0DE"
+end = "E113"
+per_line = 3
+
+[[label]]
+addr = "3F:E114"
+name = "StageScript_1D"
+comment = "stage index $1D (stage 3)"
+
+[[range]]
+start = "3F:E114"
+end = "E164"
+per_line = 3
+
+[[label]]
+addr = "3F:E165"
+name = "StageScript_00"
+comment = "stage index $00, $1C (stage 32, 4)"
+
+[[range]]
+start = "3F:E165"
+end = "E18B"
+per_line = 3
+
+[[label]]
+addr = "3F:E18C"
+name = "StageScript_0F"
+comment = "stage index $0F, $1B (stage 17, 5)"
+
+[[range]]
+start = "3F:E18C"
+end = "E1E2"
+per_line = 3
+
+[[label]]
+addr = "3F:E1E3"
+name = "StageScript_1A"
+comment = "stage index $1A (stage 6)"
+
+[[range]]
+start = "3F:E1E3"
+end = "E24E"
+per_line = 3
+
+[[label]]
+addr = "3F:E24F"
+name = "StageScript_19"
+comment = "stage index $19 (stage 7)"
+
+[[range]]
+start = "3F:E24F"
+end = "E2B4"
+per_line = 3
+
+[[label]]
+addr = "3F:E2B5"
+name = "StageScript_18"
+comment = "stage index $18 (stage 8)"
+
+[[range]]
+start = "3F:E2B5"
+end = "E2FC"
+per_line = 3
+
+[[label]]
+addr = "3F:E2FD"
+name = "StageScript_07"
+comment = "stage index $07, $17 (stage 25, 9)"
+
+[[range]]
+start = "3F:E2FD"
+end = "E341"
+per_line = 3
+
+[[label]]
+addr = "3F:E342"
+name = "StageScript_15"
+comment = "stage index $15 (stage 11)"
+
+[[range]]
+start = "3F:E342"
+end = "E3A7"
+per_line = 3
+
+[[label]]
+addr = "3F:E3A8"
+name = "StageScript_14"
+comment = "stage index $14 (stage 12)"
+
+[[range]]
+start = "3F:E3A8"
+end = "E3F2"
+per_line = 3
+
+[[label]]
+addr = "3F:E3F3"
+name = "StageScript_13"
+comment = "stage index $13 (stage 13)"
+
+[[range]]
+start = "3F:E3F3"
+end = "E44F"
+per_line = 3
+
+[[label]]
+addr = "3F:E450"
+name = "StageScript_12"
+comment = "stage index $12 (stage 14)"
+
+[[range]]
+start = "3F:E450"
+end = "E48B"
+per_line = 3
+
+[[label]]
+addr = "3F:E48C"
+name = "StageScript_10"
+comment = "stage index $10 (stage 16)"
+
+[[range]]
+start = "3F:E48C"
+end = "E4C7"
+per_line = 3
+
+[[label]]
+addr = "3F:E4C8"
+name = "StageScript_0E"
+comment = "stage index $0E (stage 18)"
+
+[[range]]
+start = "3F:E4C8"
+end = "E521"
+per_line = 3
+
+[[label]]
+addr = "3F:E522"
+name = "StageScript_0D"
+comment = "stage index $0D (stage 19)"
+
+[[range]]
+start = "3F:E522"
+end = "E593"
+per_line = 3
+
+[[label]]
+addr = "3F:E594"
+name = "StageScript_0C"
+comment = "stage index $0C (stage 20)"
+
+[[range]]
+start = "3F:E594"
+end = "E5DB"
+per_line = 3
+
+[[label]]
+addr = "3F:E5DC"
+name = "StageScript_0B"
+comment = "stage index $0B (stage 21)"
+
+[[range]]
+start = "3F:E5DC"
+end = "E635"
+per_line = 3
+
+[[label]]
+addr = "3F:E636"
+name = "StageScript_09"
+comment = "stage index $09, $11 (stage 23, 15)"
+
+[[range]]
+start = "3F:E636"
+end = "E6A7"
+per_line = 3
+
+[[label]]
+addr = "3F:E6A8"
+name = "StageScript_08"
+comment = "stage index $08 (stage 24)"
+
+[[range]]
+start = "3F:E6A8"
+end = "E6F5"
+per_line = 3
+
+[[label]]
+addr = "3F:E6F6"
+name = "StageScript_06"
+comment = "stage index $06, $0A, $16 (stage 26, 22, 10)"
+
+[[range]]
+start = "3F:E6F6"
+end = "E752"
+per_line = 3
+
+[[label]]
+addr = "3F:E753"
+name = "StageScript_05"
+comment = "stage index $05 (stage 27)"
+
+[[range]]
+start = "3F:E753"
+end = "E7C4"
+per_line = 3
+
+[[label]]
+addr = "3F:E7C5"
+name = "StageScript_04"
+comment = "stage index $04 (stage 28)"
+
+[[range]]
+start = "3F:E7C5"
+end = "E80F"
+per_line = 3
+
+[[label]]
+addr = "3F:E810"
+name = "StageScript_03"
+comment = "stage index $03 (stage 29)"
+
+[[range]]
+start = "3F:E810"
+end = "E85A"
+per_line = 3
+
+[[label]]
+addr = "3F:E85B"
+name = "StageScript_02"
+comment = "stage index $02 (stage 30)"
+
+[[range]]
+start = "3F:E85B"
+end = "E89F"
+per_line = 3
+
+[[label]]
+addr = "3F:E8A0"
+name = "StageScript_01"
+comment = "stage index $01 (stage 31)"
+
+[[range]]
+start = "3F:E8A0"
+end = "E911"
+per_line = 3
+
+[[label]]
+addr = "3F:FB43"
+name = "EnemyPath_0A"
+comment = "path for type $0A: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FB43"
+end = "FBD7"
+per_line = 4
+
+[[label]]
+addr = "3F:FBD8"
+name = "EnemyPath_0B"
+comment = "path for type $0B: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FBD8"
+end = "FBF8"
+per_line = 4
+
+[[label]]
+addr = "3F:FBF9"
+name = "EnemyPath_0C"
+comment = "path for type $0C: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FBF9"
+end = "FC09"
+per_line = 4
+
+[[label]]
+addr = "3F:FC0A"
+name = "EnemyPath_0D"
+comment = "path for type $0D: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC0A"
+end = "FC1A"
+per_line = 4
+
+[[label]]
+addr = "3F:FC1B"
+name = "EnemyPath_0E"
+comment = "path for type $0E: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC1B"
+end = "FC2B"
+per_line = 4
+
+[[label]]
+addr = "3F:FC2C"
+name = "EnemyPath_0F"
+comment = "path for type $0F: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC2C"
+end = "FC3C"
+per_line = 4
+
+[[label]]
+addr = "3F:FC3D"
+name = "EnemyPath_10"
+comment = "path for type $10: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC3D"
+end = "FC4D"
+per_line = 4
+
+[[label]]
+addr = "3F:FC4E"
+name = "EnemyPath_11"
+comment = "path for type $11: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC4E"
+end = "FC5E"
+per_line = 4
+
+[[label]]
+addr = "3F:FC5F"
+name = "EnemyPath_12"
+comment = "path for type $12: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC5F"
+end = "FC7F"
+per_line = 4
+
+[[label]]
+addr = "3F:FC80"
+name = "EnemyPath_13"
+comment = "path for type $13: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FC80"
+end = "FCA0"
+per_line = 4
+
+[[label]]
+addr = "3F:FCA1"
+name = "EnemyPath_14"
+comment = "path for type $14: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FCA1"
+end = "FCB1"
+per_line = 4
+
+[[label]]
+addr = "3F:FCB2"
+name = "EnemyPath_15"
+comment = "path for type $15: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FCB2"
+end = "FCD2"
+per_line = 4
+
+[[label]]
+addr = "3F:FCD3"
+name = "EnemyPath_16"
+comment = "path for type $16: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FCD3"
+end = "FCF3"
+per_line = 4
+
+[[label]]
+addr = "3F:FCF4"
+name = "EnemyPath_17"
+comment = "path for type $17..$20: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FCF4"
+end = "FD20"
+per_line = 4
+
+[[label]]
+addr = "3F:FD21"
+name = "EnemyPath_21"
+comment = "path for type $21: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD21"
+end = "FD49"
+per_line = 4
+
+[[label]]
+addr = "3F:FD4A"
+name = "EnemyPath_22"
+comment = "path for type $22: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD4A"
+end = "FD51"
+per_line = 4
+
+[[label]]
+addr = "3F:FD52"
+name = "EnemyPath_23"
+comment = "path for type $23: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD52"
+end = "FD59"
+per_line = 4
+
+[[label]]
+addr = "3F:FD5A"
+name = "EnemyPath_24"
+comment = "path for type $24: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD5A"
+end = "FD61"
+per_line = 4
+
+[[label]]
+addr = "3F:FD62"
+name = "EnemyPath_25"
+comment = "path for type $25: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD62"
+end = "FD69"
+per_line = 4
+
+[[label]]
+addr = "3F:FD6A"
+name = "EnemyPath_26"
+comment = "path for type $26: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD6A"
+end = "FD71"
+per_line = 4
+
+[[label]]
+addr = "3F:FD72"
+name = "EnemyPath_27"
+comment = "path for type $27: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD72"
+end = "FD79"
+per_line = 4
+
+[[label]]
+addr = "3F:FD7A"
+name = "EnemyPath_28"
+comment = "path for type $28: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD7A"
+end = "FD81"
+per_line = 4
+
+[[label]]
+addr = "3F:FD82"
+name = "EnemyPath_29"
+comment = "path for type $29..$30: start X hi/lo, Y hi/lo, then waypoints, $FF end"
+
+[[range]]
+start = "3F:FD82"
+end = "FDA2"
+per_line = 4
+
+# ======================================================================= RAM
+[ram]
+"0x9C" = { name = "SprListPtr", size = 2, comment = "SpriteList entry being drawn" }
+"0x9E" = { name = "OamWritePtr", size = 2, comment = "next sprite slot in the $0200 buffer" }
+"0xA0" = { name = "SprPalPtr", size = 2, comment = "per-tile palette list of the metasprite being drawn" }
+"0xA2" = { name = "SprOffsPtr", size = 2, comment = "per-tile (X, Y) offsets of the metasprite being drawn" }
+"0xC9" = { name = "BgmResumed", comment = "$FF once the stage music restarted after the respawn jingle" }
+"0xD4" = { name = "StageScriptPtr", size = 2, comment = "next entry of the stage's enemy spawn script" }
+"0xD6" = { name = "ResultDigits", size = 4, comment = "results screen: digits being shown" }
+"0xDB" = { name = "AutoFireTimer", comment = "passes since the last shot while B is held" }
+"0x0388" = { name = "PlayerButtonLatch", comment = "bit 0: A held last pass (loop trigger), bit 4: B held (auto-fire)" }
+"0x03AF" = { name = "SpriteList", size = 120, comment = "SpriteTask: up to 29 x (screen Y, frame, palette, screen X), $FF terminated" }
+"0x0431" = { name = "LivesTens" }
+"0x0432" = { name = "LivesOnes", comment = "lives left (decimal digits with LivesTens)" }
+"0x0433" = { name = "StagesLeftTens", comment = "READY screen \"LAST nn STAGE\"" }
+"0x0434" = { name = "StagesLeftOnes" }
+"0x0435" = { name = "CheckpointPos", comment = "ScrollScreen to restart from after a death" }
+"0x0436" = { name = "Loops", comment = "loop-the-loops left (3 per life)" }
+"0x0437" = { name = "StageState", comment = "0 = fresh start (carrier take-off), +1 per death, $FF = stage cleared (uncertain)" }
+"0x0438" = { name = "StagesCleared", comment = "number of stages done (32 - stage index - 1)" }
+"0x0439" = { name = "EnemiesSpawned", size = 2, comment = "this stage, for the hit rate" }
+"0x043B" = { name = "EnemiesKilled", size = 2, comment = "this stage, for the hit rate" }
+"0x043D" = { name = "EnemiesSpawnedTotal", size = 2 }
+"0x043F" = { name = "EnemiesKilledTotal", size = 2 }
+"0x0441" = { name = "ShotDownDigits", size = 5, comment = "enemies shot down, 5 decimal digits (\"SHOOTING DOWN\")" }
+"0x0446" = { name = "BonusItemCount", comment = "bonus items started (first after 200 kills, then every 150)" }
+"0x0447" = { name = "KillsSinceItem" }
+"0x048C" = { name = "PlayerDead", comment = "$FF when the player's explosion is over" }
+"0x048D" = { name = "PlayerPrevDir", comment = "previous player direction (written only)" }
+"0x048E" = { name = "ObjFlags", size = 25, comment = "per object: $80 visible, $40 taking off/rammed, $20 exploding, $10 loop/leaving/formation, $08 in use, $04, $02, $01 hit" }
+"0x04A7" = { name = "ObjScreenY", size = 25 }
+"0x04C0" = { name = "ObjScreenX", size = 25 }
+"0x04D9" = { name = "ObjFrame", size = 25, comment = "metasprite number (MetaspriteTable)" }
+"0x04F2" = { name = "ObjPalette", size = 25, comment = "SprPaletteTable index 0..4" }
+"0x050B" = { name = "ObjDir", size = 25, comment = "direction 0..$0F (0 up, 4 right, 8 down, $0C left)" }
+"0x0524" = { name = "ObjYHi", size = 25, comment = "world Y page (0/1, 240 lines each)" }
+"0x053D" = { name = "ObjYLo", size = 25 }
+"0x0556" = { name = "ObjYFrac", size = 25 }
+"0x056F" = { name = "ObjXHi", size = 25, comment = "world X bit 8" }
+"0x0588" = { name = "ObjXLo", size = 25 }
+"0x05A1" = { name = "ObjXFrac", size = 25 }
+"0x05BA" = { name = "ObjSpeed", size = 25 }
+"0x05D3" = { name = "ObjType", size = 25, comment = "enemy type $00..$30 ($FF boss)" }
+"0x05EC" = { name = "ObjVar", size = 25, comment = "enemy: curve index / animation base" }
+"0x0605" = { name = "ObjTargetXHi", size = 25 }
+"0x061E" = { name = "ObjTargetXLo", size = 25 }
+"0x0637" = { name = "ObjTargetYHi", size = 25 }
+"0x0650" = { name = "ObjTargetYLo", size = 25 }
+"0x0669" = { name = "ObjTurn", size = 25, comment = "enemy: turn counter / wanted direction" }
+"0x0682" = { name = "ObjPathIndex", size = 25, comment = "enemy: offset in its waypoint path" }
+"0x069B" = { name = "ObjTimer", size = 25, comment = "animation / sequence counter" }
+"0x06B4" = { name = "ObjCurveParam", size = 25 }
+"0x06CD" = { name = "SpawnQueue", size = 60, comment = "12 x (enemy type or $FF, countdown, interval, per wave, total left)" }
+"0x0709" = { name = "StageTimerSel" }
+"0x070A" = { name = "StageTimer", size = 2, comment = "also the READY / results screen countdown" }
+"0x070C" = { name = "StageTimerDone", comment = "set when StageTimer expires; never read" }
+"0x070D" = { name = "SpreadFireActive" }
+"0x070E" = { name = "SpreadFire", size = 9, comment = "count, delay, direction per bullet ($FF = fired)" }
+"0x0717" = { name = "FormationLeft", comment = "formation members alive; the last one leaves a POW" }
+"0x0718" = { name = "PowerUpPending", comment = "POW effect to apply, $FF = none" }
+"0x0719" = { name = "ShotsToFire" }
+"0x071A" = { name = "ShotSlot" }
+"0x071B" = { name = "WaveCount" }
+"0x071D" = { name = "TmpSlot", comment = "scratch object/slot index" }
+"0x071E" = { name = "TmpIndex", comment = "scratch index" }
+"0x071F" = { name = "SpawnVariant", comment = "incremented per spawn, selects start positions" }
+"0x0720" = { name = "ResultPercent", size = 3, comment = "hit rate digits ($FF = blank)" }
+"0x0783" = { name = "DemoInputTimer" }
+"0x0784" = { name = "DemoInputIndex" }
+"0x0785" = { name = "ControlInput", comment = "buttons of the active player (or the demo)" }
+"0x078C" = { name = "ScreenMode", comment = "$FF READY screen, $80 results screen, 0 playing" }
+"0x078D" = { name = "BossState", comment = "0 none, 1 boss coming, 2 boss fight, $FF boss destroyed" }
+"0x078E" = { name = "BossScrollPhase" }
+"0x07C6" = { name = "SpreadFireTimer" }
+"0x07C7" = { name = "AimedFireTimer" }
+"0x0820" = { name = "OamAttrTemp" }

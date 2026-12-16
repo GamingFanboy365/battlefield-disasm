@@ -251,11 +251,11 @@ Map_BuildRowUpdate_NextNametable:  ; 3C:81A1
     sta VramBuf,y
     lda #$00
     sta $88
-    lda $078D,y
+    lda BossState,y
     eor #$04
     sta VramBuf,x
     inx
-    lda $078E,y
+    lda BossScrollPhase,y
     and #$E0
     sta VramBuf,x
     inx
@@ -488,15 +488,15 @@ loc_3C_832D:                       ; 3C:832D
 ; pointer ($DD/$DE) and $03AC as the metatile index; returns the metatile in
 ; A.  Perhaps a leftover ground-collision lookup.
 Map_GetMetatileAtObject:           ; 3C:8336
-    lda $0588,x                     ; [static]
+    lda ObjXLo,x                    ; [static]
     sta $0397                       ; [static]
-    lda $056F,x                     ; [static]
+    lda ObjXHi,x                    ; [static]
     sta $0396                       ; [static]
-    lda $053D,x                     ; [static]
+    lda ObjYLo,x                    ; [static]
     clc                             ; [static]
     adc #$04                        ; [static]
     sta $039A                       ; [static]
-    lda $0524,x                     ; [static]
+    lda ObjYHi,x                    ; [static]
     sta $0399                       ; [static]
     lda $0399                       ; [static]
     sta $CE                         ; [static]
