@@ -7,3 +7,6 @@ build/
 __pycache__/
 *.pyc
 *.cdl
+
+# local agent worktrees / editor state
+.claude/
