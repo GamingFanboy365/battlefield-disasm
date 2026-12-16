@@ -97,7 +97,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3D:A3FF` | `NotePeriods` | 12 note periods (one octave from about A2), big-endian: hi, lo. Shifted right by the note's low nibble for higher octaves. |
 | `3D:A417` | `SoundStreamPtrAddr` | Address of SoundStreamPtr ($0735), loaded into SndStreamPtrs by SoundInit. |
 | `3D:A419` | `SoundStreams` | Stream of each sound id 0-$16.  A stream is a 4-byte header (type, $4000, $4001, $4003) followed by events (see Sound_NextEvent). Sounds 0/1/2 are a silent note on pulse 1/pulse 2/triangle (used to mute the channels when pausing).  Sounds 4, 6, $0C and $0D do not start with a valid header (their first byte is $43/$33/$43/$71), so the driver uses note bytes as the header; they look like headerless streams (data bug?). Sound $12 has no terminator and runs into sound $13's data. |
-| `3D:A594` | `LoadStagePalette` | Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20, i.e. in the last 4 of the 32 stages (not reached in the recorded play). |
+| `3D:A594` | `LoadStagePalette` | Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20, i.e. in the last 4 of the 32 stages. |
 | `3D:A5B0` | `LoadPalette` | Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte also goes to BackdropColor.  Turns NMIs and rendering off while writing. |
 | `3D:A5E6` | `StagePaletteAlt` | Palette of the last 4 stages (ScrollScreen $20-$01). |
 | `3D:A606` | `Inc16_ClearPtr` | Unused maths helpers ($A606-$A689, nothing calls them). ClearPtr += 1. |
@@ -475,7 +475,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:DDB7` | `HitRateBonusHigh` | Same, when the hit rate ones digit is >= 5. |
 | `3E:DF06` | `StageClear_ResultsDone` | Tracing anchor (the lda #$00 before it has its operand marked as read in the CDL).  Results screen over: ScreenMode = 0, clear the stage enemy counters, wait for the music, next stage or the ending. |
 | `3E:DF15` | `StageClear_WaitMusic` | Wait for sound $10 to end, then play the stage-clear jingle: sounds $0B, $0C and $0D ($0D replaces $0C at once on sample channel 0, so sample 6 is never heard). |
-| `3E:DF56` | `StageClear_Ending` | After the last stage (ScrollScreen = 0): the "CONGRATULATION" screen. |
+| `3E:DF56` | `StageClear_Ending` | After the last stage (ScrollScreen = 0): print "CONGRATULATION", wait 30 frames, set the lives to 0, no continue, and end the game via PlayerLost. |
 | `3E:DF97` | `TextCongratulation` | "CONGRATULATION" (font: 0-9 = $00-$09, A-Z = $0A-$23, $FF = space). |
 | `3E:DFA5` | `ResultPercentSprites` | Results screen sprite templates (Y, tile, attr, X): 3 hit-rate digits. |
 | `3E:DFB1` | `ResultBonusSprites` | 6 digits of the hit-rate bonus (last two fixed 0). |

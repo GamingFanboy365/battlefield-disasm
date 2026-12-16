@@ -27,7 +27,9 @@ program loops for ever.
 
 Reproduced in the recorded play: the run that held A at the moment of the last
 death stayed stuck with `$0388 = $01`; the same run with the inputs cut a few
-seconds before the game over restarted normally.  **Workaround:** release all
+seconds before the game over restarted normally.  The same happened after
+the ending in a full 32-stage run: the ending sets the lives to 0, and A was
+held at that moment.  **Workaround:** release all
 buttons before the last life is lost, or reset.
 
 ## Pause does not work

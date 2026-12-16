@@ -604,67 +604,27 @@ Unused_StepByDirection_UpRight:    ; 3C:83EF
 
 Unused_StepByDirection_UpLeft:     ; 3C:83FD
     lda SleepFrames+1               ; [static]
-    cmp #$F8                        ; [static]
-    bcs Unused_StepByDirection_Up   ; [static]
-    clc                             ; [static]
-    adc #$08                        ; [static]
-    sta SleepFrames+1               ; [static]
+    .byte $C9,$F8,$B0,$05,$18,$69,$08,$85,$87
 Unused_StepByDirection_Up:         ; 3C:8408
-    lda SleepFrames                 ; [static]
-    sec                             ; [static]
-    sbc #$08                        ; [static]
-    sta SleepFrames                 ; [static]
-    rts                             ; [static]
-
+    .byte $A5,$86,$38,$E9,$08,$85,$86,$60
 Unused_StepByDirection_DownLeft:   ; 3C:8410
-    lda SleepFrames+1               ; [static]
-    cmp #$08                        ; [static]
-    bcc Unused_StepByDirection_Down ; [static]
-    sec                             ; [static]
-    sbc #$08                        ; [static]
-    sta SleepFrames+1               ; [static]
-    jmp Unused_StepByDirection_Down ; [static]
-
+    .byte $A5,$87,$C9,$08,$90,$13,$38,$E9,$08,$85,$87,$4C,$29,$84
 Unused_StepByDirection_DownRight:  ; 3C:841E
-    lda SleepFrames+1               ; [static]
-    cmp #$F8                        ; [static]
-    bcs Unused_StepByDirection_Down ; [static]
-    clc                             ; [static]
-    adc #$08                        ; [static]
-    sta SleepFrames+1               ; [static]
+    .byte $A5,$87,$C9,$F8,$B0,$05,$18,$69,$08,$85,$87
 Unused_StepByDirection_Down:       ; 3C:8429
-    lda SleepFrames                 ; [static]
-    sec                             ; [static]
-    sbc #$08                        ; [static]
-    sta SleepFrames                 ; [static]
-    rts                             ; [static]
-
+    .byte $A5,$86,$38,$E9,$08,$85,$86,$60
 
 ; Unreferenced: $87 += 8 unless >= $F8 (the 'right' case the jmp $0004
 ; above was presumably meant to reach).
-    lda SleepFrames+1               ; [static]
-    cmp #$F8                        ; [static]
-    bcc Unused_StepByDirection_RightStep; [static]
-    rts                             ; [static]
-
+    .byte $A5,$87,$C9,$F8,$90,$01,$60
 Unused_StepByDirection_RightStep:  ; 3C:8438
     clc                             ; [static]
-    adc #$08                        ; [static]
-    sta SleepFrames+1               ; [static]
-    rts                             ; [static]
-
+    .byte $69,$08,$85,$87,$60
 Unused_StepByDirection_Left:       ; 3C:843E
-    lda SleepFrames+1               ; [static]
-    cmp #$08                        ; [static]
-    bcs Unused_StepByDirection_LeftStep; [static]
-    rts                             ; [static]
-
+    .byte $A5,$87,$C9,$08,$B0,$01,$60
 Unused_StepByDirection_LeftStep:   ; 3C:8445
     sec                             ; [static]
-    sbc #$08                        ; [static]
-    sta SleepFrames+1               ; [static]
-    rts                             ; [static]
-
+    .byte $E9,$08,$85,$87,$60
 
 ; Map screen sequence: layout number (MapScreen00..16) of each map screen,
 ; indexed by map screen number (-ScrollScreen).  8 screens per stage, one

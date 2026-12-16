@@ -145,11 +145,8 @@ has been recorded.
 ## Not reached in play
 
 Reachable but never seen in the recorded play (which, with an invincibility
-cheat, now reaches about the eighth stage, including stage clears, the boss
-and the bonus plane), so not confirmed as unused:
+cheat, plays through all 32 stages to the ending), so not confirmed as unused:
 
-* `StagePaletteAlt` (`3D:A5A8` path): the palette of the last four stages;
-* `StageClear_Ending` (`3E:DF56`): the "CONGRATULATION" screen after the last stage;
 * `StageClear_Perfect`: the 100% hit-rate bonus;
 * collecting the bonus plane's item (`Task_BonusPlane_Collected`, `3D:B49B`);
 * `AddLoop` wrapping at 10 loops (see [bugs.md](bugs.md)).

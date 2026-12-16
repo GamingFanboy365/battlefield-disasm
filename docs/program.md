@@ -77,6 +77,12 @@ the screen tables in bank `$3C` (`StageScreenTable`, `MapScreen00`-`16`) made of
 controls, power-ups, the boss sequence (`BossState`) and the end of the stage
 (`StageClear`, `3E:DC96`: landing, hit-rate results, bonus).
 
+After the 32nd stage `StageClear_Ending` (`3E:DF56`) clears the screen,
+prints "CONGRATULATION", waits 30 frames, sets the lives to 0, removes the
+continue and ends the game as if the last life had been lost, so the game
+over screen follows and the game starts again from the first stage.  The
+last four stages use `StagePaletteAlt`.
+
 ## Sound
 
 Two engines are used side by side:

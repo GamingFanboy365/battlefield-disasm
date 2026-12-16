@@ -953,4 +953,4 @@ name = "StageClear_WaitJingle"
 [[label]]
 addr = "3E:DF56"
 name = "StageClear_Ending"
-comment = "After the last stage (ScrollScreen = 0): the \"CONGRATULATION\" screen."
+comment = "After the last stage (ScrollScreen = 0): print \"CONGRATULATION\", wait 30\nframes, set the lives to 0, no continue, and end the game via PlayerLost."

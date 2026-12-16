@@ -1656,7 +1656,7 @@ EnemyMoveSwoop_CheckBelow:         ; 3F:EE9C
 EnemyMoveSwoop_CheckRam:           ; 3F:EEA7
     jsr EnemyHitPlayer
     bcc EnemyMoveSwoop_Next
-    jmp EnemyDestroyed              ; [static]
+    jmp EnemyDestroyed
 
 EnemyMoveSwoop_Next:               ; 3F:EEAF
     jsr TaskYield
@@ -1970,7 +1970,10 @@ EnemyCurve_CheckPoint:             ; 3F:F0F4
     bcc EnemyCurve_CircleJmp
     cpx #$18
     bne EnemyCurve_Step
-    .byte $DE,$D3,$05,$D0,$01,$60
+    dec ObjType,x
+    bne EnemyCurve_Step
+    rts
+
 EnemyCurve_Step:                   ; 3F:F109
     lda ObjFlags,x
     and #$04
@@ -2100,13 +2103,13 @@ EnemySetFrameDir_Base50:           ; 3F:F1D1
 
 ; Object $18 (bonus item): frames $10..$17 cycling with ObjTimer.
 EnemySetFrameDir_Bonus:            ; 3F:F1D6
-    inc ObjTimer,x                  ; [static]
-    lda ObjTimer,x                  ; [static]
-    and #$07                        ; [static]
-    clc                             ; [static]
-    adc #$10                        ; [static]
-    sta ObjFrame,x                  ; [static]
-    rts                             ; [static]
+    inc ObjTimer,x
+    lda ObjTimer,x
+    and #$07
+    clc
+    adc #$10
+    sta ObjFrame,x
+    rts
 
 
 ; World X hi, X lo, Y hi, Y lo.
@@ -2920,7 +2923,7 @@ EnemyExplodeBig_Points:            ; 3F:F78F
     adc #$03
     cmp #$11
     bcc EnemyExplodeBig_Award
-    lda #$11                        ; [static]
+    lda #$11
 EnemyExplodeBig_Award:             ; 3F:F79B
     jsr EnemyAwardPoints
     inc ObjVar
@@ -3100,7 +3103,7 @@ EnemyAimedFire_SlotLoop:           ; 3F:F8BA
     iny
     cpy #$0B
     bcc EnemyAimedFire_SlotLoop
-    rts                             ; [static]
+    rts
 
 EnemyAimedFire_Fire:               ; 3F:F8C7
     lda BoxTemp

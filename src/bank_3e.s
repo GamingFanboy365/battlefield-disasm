@@ -3028,7 +3028,7 @@ StageLoop:                         ; 3E:D7A9
 
 ; The entry's screen is already behind (ScrollScreen counts down).
 StageLoop_SkipEntry:               ; 3E:D7C3
-    jmp StageLoop_NextEntry         ; [static]
+    jmp StageLoop_NextEntry
 
 StageLoop_CheckLine:               ; 3E:D7C6
     iny
@@ -3048,7 +3048,7 @@ StageLoop_FindFreeLoop:            ; 3E:D7D3
     adc #$05
     cmp #$3C
     bcc StageLoop_NextQueueSlot
-    jmp StageLoop_Queue             ; [static]
+    jmp StageLoop_Queue
 
 StageLoop_NextQueueSlot:           ; 3E:D7E5
     tay
@@ -4086,35 +4086,36 @@ StageClear_WaitJingle:             ; 3E:DF31
     jmp RunStage_Start
 
 
-; After the last stage (ScrollScreen = 0): the "CONGRATULATION" screen.
+; After the last stage (ScrollScreen = 0): print "CONGRATULATION", wait 30
+; frames, set the lives to 0, no continue, and end the game via PlayerLost.
 StageClear_Ending:                 ; 3E:DF56
-    lda #$00                        ; [static]
-    sta HudActive                   ; [static]
-    lda #$08                        ; [static]
-    jsr TaskKill                    ; [static]
-    jsr KillObjectTasks             ; [static]
-    jsr ClearObjectFlags            ; [static]
-    jsr ClearScreen                 ; [static]
-    lda #$97                        ; [static]
-    sta PrintSrc                    ; [static]
-    lda #$DF                        ; [static]
-    sta PrintSrc+1                  ; [static]
-    lda #$C9                        ; [static]
-    sta PrintDst                    ; [static]
-    lda #$21                        ; [static]
-    sta PrintDst+1                  ; [static]
-    lda #$0E                        ; [static]
-    sta PrintCount                  ; [static]
-    jsr PrintSlow                   ; [static]
-    lda #$1E                        ; [static]
-    sta SleepFrames                 ; [static]
-    lda #$00                        ; [static]
-    sta SleepFrames+1               ; [static]
-    sta LivesTens                   ; [static]
-    sta LivesOnes                   ; [static]
-    sta ContinueAvailable           ; [static]
-    jsr TaskSleep                   ; [static]
-    jmp PlayerLost                  ; [static]
+    lda #$00
+    sta HudActive
+    lda #$08
+    jsr TaskKill
+    jsr KillObjectTasks
+    jsr ClearObjectFlags
+    jsr ClearScreen
+    lda #$97
+    sta PrintSrc
+    lda #$DF
+    sta PrintSrc+1
+    lda #$C9
+    sta PrintDst
+    lda #$21
+    sta PrintDst+1
+    lda #$0E
+    sta PrintCount
+    jsr PrintSlow
+    lda #$1E
+    sta SleepFrames
+    lda #$00
+    sta SleepFrames+1
+    sta LivesTens
+    sta LivesOnes
+    sta ContinueAvailable
+    jsr TaskSleep
+    jmp PlayerLost
 
 
 ; "CONGRATULATION" (font: 0-9 = $00-$09, A-Z = $0A-$23, $FF = space).

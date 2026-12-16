@@ -393,7 +393,7 @@ end = "A593"
 addr = "3D:A594"
 name = "LoadStagePalette"
 type = "sub"
-comment = "Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20,\ni.e. in the last 4 of the 32 stages (not reached in the recorded play)."
+comment = "Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20,\ni.e. in the last 4 of the 32 stages."
 
 [[label]]
 addr = "3D:A5B0"

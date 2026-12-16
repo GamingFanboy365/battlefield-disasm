@@ -830,7 +830,7 @@ Sound16:                           ; 3D:A570
     .byte $F0,$0F,$01,$FF
 
 ; Load StagePalette, or StagePaletteAlt while ScrollScreen is 1-$20,
-; i.e. in the last 4 of the 32 stages (not reached in the recorded play).
+; i.e. in the last 4 of the 32 stages.
 LoadStagePalette:                  ; 3D:A594
     lda ScrollScreen
     beq LoadStagePalette_Main
@@ -844,10 +844,10 @@ LoadStagePalette_Main:             ; 3D:A59D
     jmp LoadPalette
 
 LoadStagePalette_Alt:              ; 3D:A5A8
-    lda #$A5                        ; [static]
-    sta ClearPtr+1                  ; [static]
-    lda #$E6                        ; [static]
-    sta ClearPtr                    ; [static]
+    lda #$A5
+    sta ClearPtr+1
+    lda #$E6
+    sta ClearPtr
 
 ; Copy 32 bytes from (ClearPtr) to PPU $3F00 through 3C:801B; the first byte
 ; also goes to BackdropColor.  Turns NMIs and rendering off while writing.
@@ -1363,7 +1363,7 @@ Obj_CheckCollision_YMin:           ; 3D:A961
     jmp Obj_CheckCollision_YCmp2
 
 Obj_CheckCollision_YClamp2:        ; 3D:A972
-    lda #$FF                        ; [static]
+    lda #$FF
 Obj_CheckCollision_YCmp2:          ; 3D:A974
     cmp SleepFrames+1
     bcs Obj_CheckCollision_Hit
@@ -1564,8 +1564,8 @@ Score_Add_StoreTenThousands:       ; 3D:AAB0
     adc #$00
     cmp #$0A
     bcc Score_Add_StoreTop
-    sec                             ; [static]
-    sbc #$0A                        ; [static]
+    sec
+    sbc #$0A
 Score_Add_StoreTop:                ; 3D:AABF
     sta Score
     jsr Hud_DrawScore
@@ -2832,27 +2832,27 @@ Task_BonusPlane_Yield:             ; 3D:B462
     jmp Task_BonusPlane_Loop
 
 Task_BonusPlane_Shot:              ; 3D:B468
-    lda #$20                        ; [static]
-    sta ObjCurveParam,x             ; [static]
-    lda #$02                        ; [static]
-    sta ObjType,x                   ; [static]
-    jsr EnemyCurve                  ; [static]
-    lda #$79                        ; [static]
-    sta ObjFrame,x                  ; [static]
-    lda #$01                        ; [static]
-    sta ObjPalette,x                ; [static]
-    lda #$04                        ; [static]
-    sta ObjSpeed,x                  ; [static]
-    lda #$08                        ; [static]
-    sta ObjDir,x                    ; [static]
+    lda #$20
+    sta ObjCurveParam,x
+    lda #$02
+    sta ObjType,x
+    jsr EnemyCurve
+    lda #$79
+    sta ObjFrame,x
+    lda #$01
+    sta ObjPalette,x
+    lda #$04
+    sta ObjSpeed,x
+    lda #$08
+    sta ObjDir,x
 Task_BonusPlane_ItemLoop:          ; 3D:B489
-    jsr EnemyUpdate                 ; [static]
-    beq Task_BonusPlane_Exit        ; [static]
-    ldy #$00                        ; [static]
-    jsr Obj_CheckCollision          ; [static]
-    bcs Task_BonusPlane_Collected   ; [static]
-    jsr TaskYield                   ; [static]
-    jmp Task_BonusPlane_ItemLoop    ; [static]
+    jsr EnemyUpdate
+    beq Task_BonusPlane_Exit
+    ldy #$00
+    jsr Obj_CheckCollision
+    bcs Task_BonusPlane_Collected
+    jsr TaskYield
+    jmp Task_BonusPlane_ItemLoop
 
 Task_BonusPlane_Collected:         ; 3D:B49B
     lda #$0F                        ; [static]
