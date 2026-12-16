@@ -16,11 +16,11 @@ CODE = {0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F}
 
 # (first bank, last bank, kind, folder, description)
 REGIONS = [
-    (0x00, 0x07, 'gfx',     'gfx',   '4bpp graphics set A (one 16 KiB block stored four times)'),
-    (0x08, 0x0F, 'gfx',     'gfx',   '4bpp graphics set B (16 KiB block, mirrored); never fetched in recorded play'),
-    (0x10, 0x14, 'gfx',     'gfx',   '4bpp graphics set C'),
+    (0x00, 0x07, 'gfx',     'gfx',   '8bpp background graphics (one 16 KiB block stored four times)'),
+    (0x08, 0x0F, 'gfx',     'gfx',   'graphics set B (16 KiB block, mirrored); never fetched in recorded play'),
+    (0x10, 0x14, 'gfx',     'gfx',   'graphics set C'),
     (0x15, 0x15, 'blank',   None,    'empty'),
-    (0x16, 0x16, 'gfx',     'gfx',   '4bpp graphics set C (cont.)'),
+    (0x16, 0x16, 'gfx',     'gfx',   'graphics set C (cont.)'),
     (0x17, 0x17, 'blank',   None,    'empty'),
     (0x18, 0x1F, 'gfx',     'gfx',   'copy of graphics set B'),
     (0x20, 0x20, 'data',    'data',  'palettes / VRAM upload data read by DMA'),

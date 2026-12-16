@@ -28,11 +28,11 @@ Instructions: 7876 (7214 seen executing in the emulator, 662 found only by stati
 
 | Banks | ROM | Kind | Notes |
 |---|---|---|---|
-| $00-$07 | $00000-$0FFFF | gfx | 4bpp graphics set A (one 16 KiB block stored four times) |
-| $08-$0F | $10000-$1FFFF | gfx | 4bpp graphics set B (16 KiB block, mirrored); never fetched in recorded play |
-| $10-$14 | $20000-$29FFF | gfx | 4bpp graphics set C |
+| $00-$07 | $00000-$0FFFF | gfx | 8bpp background graphics (one 16 KiB block stored four times) |
+| $08-$0F | $10000-$1FFFF | gfx | graphics set B (16 KiB block, mirrored); never fetched in recorded play |
+| $10-$14 | $20000-$29FFF | gfx | graphics set C |
 | $15-$15 | $2A000-$2BFFF | blank | empty |
-| $16-$16 | $2C000-$2DFFF | gfx | 4bpp graphics set C (cont.) |
+| $16-$16 | $2C000-$2DFFF | gfx | graphics set C (cont.) |
 | $17-$17 | $2E000-$2FFFF | blank | empty |
 | $18-$1F | $30000-$3FFFF | gfx | copy of graphics set B |
 | $20-$20 | $40000-$41FFF | data | palettes / VRAM upload data read by DMA |

@@ -257,7 +257,7 @@ Non-zero runs of at least 4 bytes (5178 bytes in all; 15272 more are `$00` fill)
 
 Per region, the never-fetched non-zero ranges of at least 1 KiB.
 
-### Banks $00-$07 (gfx): 4bpp graphics set A (one 16 KiB block stored four times)
+### Banks $00-$07 (gfx): 8bpp background graphics (one 16 KiB block stored four times)
 
 32832 of 65536 bytes fetched; 32704 non-zero bytes never fetched.
 
@@ -274,7 +274,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$0C040` | `$0C73F` | 1792 |
 | `$0F400` | `$0FFBF` | 3008 |
 
-### Banks $08-$0F (gfx): 4bpp graphics set B (16 KiB block, mirrored); never fetched in recorded play
+### Banks $08-$0F (gfx): graphics set B (16 KiB block, mirrored); never fetched in recorded play
 
 0 of 65536 bytes fetched; 59716 non-zero bytes never fetched.
 
@@ -289,7 +289,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$1C000` | `$1DFFF` | 8192 |
 | `$1E002` | `$1FFFF` | 8190 |
 
-### Banks $10-$14 (gfx): 4bpp graphics set C
+### Banks $10-$14 (gfx): graphics set C
 
 19904 of 40960 bytes fetched; 6746 non-zero bytes never fetched.
 
@@ -298,7 +298,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$24002` | `$24AFF` | 2814 |
 | `$28190` | `$28A7B` | 2284 |
 
-### Banks $16-$16 (gfx): 4bpp graphics set C (cont.)
+### Banks $16-$16 (gfx): graphics set C (cont.)
 
 0 of 8192 bytes fetched; 1841 non-zero bytes never fetched.
 
