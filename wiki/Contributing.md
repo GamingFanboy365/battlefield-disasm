@@ -47,6 +47,10 @@ per_line = 8              # bytes per .byte line (byte tables)
 # ptr: .word label        rtsptr: .word label-1 (pushed and taken with rts)
 # ptrlo/ptrhi: split pointer tables, give count = N and pair = "BANK:ADDR" of the other half
 
+[[coderange]]             # code the CDL marks as read data (a stray pointer read it);
+start = "3D:A73B"         # static tracing then ignores those data flags
+end = "A827"
+
 [[bankhint]]              # a $8000 operand seen from a fixed bank that is NOT bank $3C
 addr = "3F:FDF0"
 bank = "3A"
