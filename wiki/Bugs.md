@@ -1,0 +1,77 @@
+_This page is generated from [`docs/bugs.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/bugs.md); edit that file instead._
+
+# Bugs and oddities
+
+Defects found while disassembling, from serious to cosmetic.  "Seen" means it
+happened in the recorded play; the others follow from the code alone.
+
+## Softlock after game over with A held (seen)
+
+After a game over the program goes back to `Task_Title`.  There the patched
+title loop (see [unused.md](Unused-Content#title-screen-and-mode-select)) forces
+Start on every pass, and `Title_CheckStart` (`3D:B593`) then does:
+
+```
+lda PlayerButtonLatch
+bne Title_Blink        ; still latched: don't start yet
+jmp Title_StartGame
+```
+
+In the original design `PlayerButtonLatch` (`$0388`) worked as a "button still
+held" latch, cleared by `Title_NoStart` once Start was released.  Because the
+patch makes Start look held forever, `Title_NoStart` never runs.  If the latch
+was not zero when the last life was lost (bit 0 = A, the loop button, was held),
+the game never starts again.  Every pass also calls `UploadGameGraphics`, so the
+screen shows garbage (a repeated text tile and the plane sprite) and the
+program loops for ever.
+
+Reproduced in the recorded play: the run that held A at the moment of the last
+death stayed stuck with `$0388 = $01`; the same run with the inputs cut a few
+seconds before the game over restarted normally.  **Workaround:** release all
+buttons before the last life is lost, or reset.
+
+## Pause does not work
+
+`StageLoop_CheckPause` (`3E:DAB4`) replaces the joypad value with 0 before it
+tests Start, so the game cannot be paused.  The pause code is intact (see
+[unused.md](Unused-Content#pause)).  This was probably done on purpose together with
+the title patch, since Start is how the title screen is left.
+
+## Sound_Stop points into code
+
+`Sound_Stop` (`3D:A094`) points the stopped channel's stream at `$A73B`, which
+is the operand of a `bne` inside `CalcPercent`, not sound data.  The first event
+read there is a silent note held for `$A9` frames, after which the driver keeps
+reading code bytes as notes (seen up to about `$A774`).  It is used for the
+take-off engine sound (`$0A`) and on the title.  Most likely a stale pointer
+from an earlier build.
+
+## Bad sound streams
+
+In `SoundStreams` (`3D:A419`):
+
+* sounds 4, 6, `$0C` and `$0D` do not start with a valid 4-byte header (their
+  first bytes are `$43`, `$33`, `$43`, `$71`), so the driver reads note bytes as
+  the header;
+* sound `$12` has no end marker and runs on into the data of sound `$13`.
+
+## Loops counter wraps into the stage state
+
+`AddLoop` (`3F:E022`, the "one more loop" power-up) adds one to `Loops`; on
+reaching 10 it sets `Loops` to 0 and increments `StageState` instead of
+keeping a tens digit.  Collecting the power-up with 9 loops left would lose
+them all and change the stage state.  Not seen in play.
+
+## Smaller oddities
+
+* `Unused_StepByDirection` (`3C:83AE`) ends with a jump to `$0004` (RAM),
+  probably meant to be `jmp $8431`; it is never called.
+* The unused subtraction helper `Sub16_ClearPtr` (`3D:A632`) borrows twice (the high byte
+  is decremented and the second `sbc` starts with `sec`).
+* When the sound-CPU program restarts a looping sample it writes the nibble
+  position to `$4805+ch*8` (the main CPU's view of sound RAM) instead of
+  `$1805+ch*8`; harmless, because the value is already `$30` when a sample ends.
+* `DemoRecord` (`3E:DA49`) writes to `$6FFE`/`$7000`, which is ROM in this
+  build.
+* `Pos_NormalizeHi` (`3D:AD03`) only acts when two page bytes add up to 7,
+  which cannot happen (they are 0 or 1), so it does nothing.

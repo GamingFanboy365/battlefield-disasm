@@ -22,8 +22,10 @@ byte-identical ROM; see [[Building]].
 - [[ROM Map]]: what is where in the 1 MiB ROM
 - [[Program Structure]]: boot, NMI, the task scheduler, the main game flow
 - [[RAM Map]]: RAM variables
+- [[Routine Index]]: every named routine
 - [[Unused Content]]: the disabled title screen and other leftovers
-- [[Bugs]]: bugs and oddities in this release
+- [[Bugs]]: bugs and oddities in this release, including a softlock after game over
+- [[Unused Candidates]]: the generated list of unused-content leads
 - [[Coverage and Tools]]: how code was told from data; the emulator patch
 - [[Progress]]: how the completion percentage is measured
 

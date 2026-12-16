@@ -2,7 +2,7 @@
 #   make          assemble build/battlefield.nes and check it matches the original
 #   make assets   extract graphics/samples from baserom.nes (done automatically)
 #   make disasm   regenerate src/bank_*.s from data/annotations.toml
-#   make progress update PROGRESS.md and the README badge
+#   make progress update PROGRESS.md, the README badge, generated docs and wiki/
 
 CA65  ?= ca65
 LD65  ?= ld65
@@ -39,6 +39,7 @@ progress:
 	$(PY) tools/gendocs.py
 	$(PY) tools/find_unused.py
 	$(PY) tools/progress.py
+	$(PY) tools/genwiki.py
 
 clean:
 	rm -rf build

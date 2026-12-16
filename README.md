@@ -64,7 +64,7 @@ make
 | `coverage/merged.cdl.gz` | code/data log recorded in the emulator (which bytes ran, were read, were drawn) |
 | `tools/` | disassembler, asset extractor, progress tracker, emulator CDL patch |
 | `docs/` | technical documentation |
-| `wiki/` | wiki articles (also suitable for the GitHub wiki) |
+| `wiki/` | GitHub wiki pages (mostly generated from `docs/` by `tools/genwiki.py`) |
 
 ## Documentation
 
@@ -72,7 +72,9 @@ make
 - [docs/rom_map.md](docs/rom_map.md): what is where in the 1 MiB ROM
 - [docs/ram_map.md](docs/ram_map.md): RAM variables
 - [docs/program.md](docs/program.md): how the program is organised (boot, NMI, main loop, tasks)
-- [docs/unused.md](docs/unused.md): unused content
+- [docs/unused.md](docs/unused.md): unused content (disabled title menu and 2-player mode, pause, unused sounds, an unread picture)
+- [docs/bugs.md](docs/bugs.md): bugs, including a softlock after game over
+- [docs/routines.md](docs/routines.md) and [docs/unused_report.md](docs/unused_report.md): generated indexes
 - [docs/coverage.md](docs/coverage.md): how the code/data log is recorded
 - [docs/contributing.md](docs/contributing.md): how to name things and regenerate the sources
 - [wiki/Home.md](wiki/Home.md): wiki

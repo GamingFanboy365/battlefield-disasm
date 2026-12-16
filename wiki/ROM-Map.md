@@ -1,0 +1,35 @@
+_This page is generated from [`docs/rom_map.md`](https://github.com/GamingFanboy365/battlefield-disasm/blob/main/docs/rom_map.md); edit that file instead._
+
+# ROM map
+
+The ROM is 1 MiB of PRG (no CHR), seen here as 128 banks of 8 KiB.  "Used" is
+the share of bytes the recorded play touched (see [coverage.md](Coverage-and-Tools)).
+
+| ROM | Banks | Contents | Used |
+|---|---|---|---:|
+| `$00000-$0FFFF` | `$00-$07` | background graphics, 8 bpp; one 16 KiB block stored four times | 24% (the first copy) |
+| `$10000-$1FFFF` | `$08-$0F` | graphics, a 16 KiB block stored four times (in the second copy `$16000-$17FFF` differs) | 0% |
+| `$20000-$29FFF` | `$10-$14` | graphics (fetched: `$20000-$27FFF`) | 35% |
+| `$2A000-$2BFFF` | `$15` | empty (`$00`) | |
+| `$2C000-$2DFFF` | `$16` | graphics, similar in layout to bank `$14` | 0% |
+| `$2E000-$2FFFF` | `$17` | empty | |
+| `$30000-$3FFFF` | `$18-$1F` | exact copy of `$10000-$1FFFF` | 0% |
+| `$40000-$41FFF` | `$20` | nametable / attribute data uploaded by DMA (`DMA_UploadBank`) | 19% |
+| `$42000-$73FFF` | `$21-$39` | empty | |
+| `$74000-$75FFF` | `$3A` | code: power-on VT369 setup (rest of the bank is `$00`) | |
+| `$76000-$77FFF` | `$3B` | code at `$6000`: ADPCM sample player and the sound-CPU program it uploads | |
+| `$78000-$7FFFF` | `$3C-$3F` | code at `$8000-$FFFF`; vectors at `$7FFFA` | |
+| `$80000-$BD3D7` | `$40-$5E` | VT369 ADPCM samples | 51% |
+| `$BD3D8-$BFFFF` | `$5E-$5F` | empty | |
+| `$C0000-$E45D8` | `$60-$72` | **never read** - see [unused.md](Unused-Content) | 0% |
+| `$E45D9-$FFFFF` | `$72-$7F` | empty | |
+
+Notes
+
+- The repeated blocks look like the result of padding each graphics set to the
+  address alignment the VT369 tile addressing wants; only one copy of each is
+  addressed by the game.
+- Code banks are mapped as described in [hardware.md](Hardware).  Bank `$3A`
+  is paged into `$8000` only during power-on; everything after uses bank `$3C`.
+- The authoritative list used by the build is `tools/romlayout.py`; per-bank
+  identification percentages are in [PROGRESS.md](Progress).

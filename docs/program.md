@@ -45,27 +45,59 @@ until `FrameCounter` reaches 3 and starts the next pass, so the game logic runs 
 
 Task entry points (`TaskEntry`, `3E:C1A1`):
 
-| Slot | Entry | Role (as far as identified) |
-|---|---|---|
-| `$02` | `3D:B4B5` | title / game flow (see below) |
-| `$04` | `3D:B62B` | |
-| `$06` | `3E:C1C1` | builds the sprite list from the object tables |
-| `$08` | `3E:CE61` | |
-| `$0A`-`$18` | `3F:EA05` ... `3F:EB41` | |
-| `$1A` | `3D:B22B` | |
-| `$1C` | `3D:B35F` | |
-| `$1E` | `3D:B3DE` | |
+| Slot | Entry | Name | Role |
+|---|---|---|---|
+| `$02` | `3D:B4B5` | `Task_Title` | title screen (menu patched out), then starts task 4 |
+| `$04` | `3D:B62B` | `Task_Game` | one game: lives, stages (`RunStage`, `3E:D598`), game over |
+| `$06` | `3E:C1C1` | `SpriteTask` | builds `SpriteList` and the sprite buffer at `$0200` |
+| `$08` | `3E:CE61` | `PlayerTask` | the player's plane (object 0) and the side fighters (1, 2) |
+| `$0A`-`$18` | `3F:EA05` ... `3F:EB41` | `EnemyTask0`-`7` | enemies, objects `$0E`-`$15`; `EnemyTask0` also runs the boss |
+| `$1A` | `3D:B22B` | `Task_PlayerShots` | player shots, objects `$0B`-`$0D` |
+| `$1C` | `3D:B35F` | `Task_EnemyShots` | enemy shots, objects 3-`$0A` |
+| `$1E` | `3D:B3DE` | `Task_BonusPlane` | bonus target, object `$18` (after 200 kills, then every 150) |
+
+## Objects
+
+Moving things are **objects**: 25 slots whose properties are stored as parallel
+tables of 25 bytes (`ObjFlags` `$048E`, `ObjScreenY`, `ObjScreenX`, `ObjFrame`,
+`ObjPalette`, `ObjDir`, world position `ObjYHi/Lo/Frac` and `ObjXHi/Lo/Frac`,
+`ObjSpeed`, `ObjType`, `ObjVar`, a target point and `ObjTimer`; see the
+[RAM map](ram_map.md)).  Slot 0 is the player, 1-2 the side fighters, 3-`$0A`
+enemy shots, `$0B`-`$0D` player shots, `$0E`-`$15` enemies and `$18` the bonus
+item.  `SpriteTask` turns every object with `ObjFlags` bit 7 into an entry of
+`SpriteList` and expands it into hardware sprites via the metasprite table.
+
+## Stages
+
+`ScrollScreen` (`$03A1`) counts down as the map scrolls (one per 240 lines); its
+top five bits are the stage number (`$1F` = first of 32 stages, counting down as
+in 1942), its low three bits the screen inside the stage.  The map is built from
+the screen tables in bank `$3C` (`StageScreenTable`, `MapScreen00`-`16`) made of
+16×16 metatiles (`MetatileTiles`).  `StageLoop` (`3E:D7A9`) runs once per pass:
+controls, power-ups, the boss sequence (`BossState`) and the end of the stage
+(`StageClear`, `3E:DC96`: landing, hit-rate results, bonus).
+
+## Sound
+
+Two engines are used side by side:
+
+* **APU engine** in bank `$3D` (`Sound_Update`, `3D:A0EA`, called from the NMI):
+  sound numbers `$00`-`$16`, streams in `SoundStreams` (`3D:A419`).
+* **ADPCM sample player** in bank `$3B` (`Adpcm_*`): 15 samples in ROM
+  `$80000`-`$BD3D7` (`SampleTable`, `3B:6187`), played by the VT369's sound CPU,
+  whose program is uploaded by the bank `$3B` code.  Requests for some sound
+  numbers are routed to samples by `3F:FF74`.
 
 ## NMI
 
 `NMI` (`3D:BDFC`) saves A/X/Y and, unless `NmiMode` is 1, runs `NMI_Game`:
 
-1. sprite DMA from RAM page `$0A` (VT369 DMA, 256 bytes to `$2004`);
+1. sprite DMA from RAM page `$0A` (`CopyOamToDmaPage` copies the buffer at `$0200` there) (VT369 DMA, 256 bytes to `$2004`);
 2. if `VramBufPending`, copies the `VramBuf` list (address, count, bytes) to the PPU;
 3. streams one 32-byte nametable row from `RowSrcPtr` to `RowVramAddr` (the
    vertical scroll feeds new rows in this way);
 4. writes the backdrop colour, scroll and `PPU_CTRL`/`PPU_MASK` shadows;
-5. switches to a private stack, calls `3D:A0EA` (not yet identified) and
+5. switches to a private stack, calls `Sound_Update` (`3D:A0EA`) and
    `ReadJoypads`, increments `FrameCounter` and counts down the timers of
    sleeping tasks, waking those that reach zero.
 

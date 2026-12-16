@@ -15,7 +15,7 @@ the share of bytes the recorded play touched (see [coverage.md](coverage.md)).
 | `$40000-$41FFF` | `$20` | nametable / attribute data uploaded by DMA (`DMA_UploadBank`) | 19% |
 | `$42000-$73FFF` | `$21-$39` | empty | |
 | `$74000-$75FFF` | `$3A` | code: power-on VT369 setup (rest of the bank is `$00`) | |
-| `$76000-$77FFF` | `$3B` | code at `$6000` (called at boot and by the sound code) | |
+| `$76000-$77FFF` | `$3B` | code at `$6000`: ADPCM sample player and the sound-CPU program it uploads | |
 | `$78000-$7FFFF` | `$3C-$3F` | code at `$8000-$FFFF`; vectors at `$7FFFA` | |
 | `$80000-$BD3D7` | `$40-$5E` | VT369 ADPCM samples | 51% |
 | `$BD3D8-$BFFFF` | `$5E-$5F` | empty | |
