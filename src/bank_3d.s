@@ -92,17 +92,17 @@ sub_A06B:                          ; 3D:A06B
     lda #$41
     clc
     adc $87
-    sta $8A
+    sta ClearPtr
     lda #$07
     adc #$00
-    sta $8B
+    sta ClearPtr+1
     tya
     and #$07
     tay
     lda dat_A08C,y
     ldy #$00
-    ora ($8A),y
-    sta ($8A),y
+    ora (ClearPtr),y
+    sta (ClearPtr),y
     rts
 
 dat_A08C:                          ; 3D:A08C
@@ -120,18 +120,18 @@ loc_A09A:                          ; 3D:A09A
     lda #$E8
     clc
     adc $86
-    sta $8A
+    sta ClearPtr
     lda #$A3
     adc #$00
-    sta $8B
+    sta ClearPtr+1
     ldy #$00
-    lda ($8A),y
-    sta $8B
+    lda (ClearPtr),y
+    sta ClearPtr+1
     asl $87
     asl $87
     asl $87
     ldy $87
-    lda $8B
+    lda ClearPtr+1
     sta ($77),y
     lda #$05
     clc
@@ -147,19 +147,19 @@ loc_A09A:                          ; 3D:A09A
 
 sub_A0D0:                          ; 3D:A0D0
     lda #$0C
-    sta $8A
+    sta ClearPtr
     lda #$40
-    sta $8B
+    sta ClearPtr+1
     ldy #$00
     lda #$00
-    sta ($8A),y
+    sta (ClearPtr),y
     iny
-    sta ($8A),y
+    sta (ClearPtr),y
     iny
-    sta ($8A),y
+    sta (ClearPtr),y
     iny
     lda #$FF
-    sta ($8A),y
+    sta (ClearPtr),y
     rts
 
 
@@ -622,16 +622,16 @@ sub_A594:                          ; 3D:A594
     bcc loc_A5A8
 loc_A59D:                          ; 3D:A59D
     lda #$A5
-    sta $8B
+    sta ClearPtr+1
     lda #$C6
-    sta $8A
+    sta ClearPtr
     jmp loc_A5B0
 
 loc_A5A8:                          ; 3D:A5A8
     lda #$A5                        ; [static]
-    sta $8B                         ; [static]
+    sta ClearPtr+1                  ; [static]
     lda #$E6                        ; [static]
-    sta $8A                         ; [static]
+    sta ClearPtr                    ; [static]
 loc_A5B0:                          ; 3D:A5B0
     lda #$20
     sta $87
@@ -640,8 +640,8 @@ loc_A5B0:                          ; 3D:A5B0
     lda #$00
     sta $88
     ldy #$00
-    lda ($8A),y
-    sta $07FF
+    lda (ClearPtr),y
+    sta BackdropColor
     jmp sub_3C_801B
 
     .byte $02,$12,$38,$10,$02,$38,$1A,$0A,$02,$1A,$0A,$0F,$02,$10,$00,$0F
@@ -662,13 +662,13 @@ sub_A68A:                          ; 3D:A68A
     lda #$00
     sta $86
 loc_A68E:                          ; 3D:A68E
-    lda $8A
+    lda ClearPtr
     sec
     sbc $88
-    sta $8A
-    lda $8B
+    sta ClearPtr
+    lda ClearPtr+1
     sbc $89
-    sta $8B
+    sta ClearPtr+1
     lda $038B
     sbc #$00
     sta $038B
@@ -683,13 +683,13 @@ loc_A6AA:                          ; 3D:A6AA
 sub_A6AB:                          ; 3D:A6AB
     lda $038B
     sta $89
-    lda $8B
+    lda ClearPtr+1
     sta $88
-    lda $8A
+    lda ClearPtr
     sta $87
     lda #$00
-    sta $8B
-    sta $8A
+    sta ClearPtr+1
+    sta ClearPtr
     sta $038B
     sta $86
 loc_A6C3:                          ; 3D:A6C3
@@ -701,11 +701,11 @@ loc_A6C3:                          ; 3D:A6C3
     bcc loc_A6E4
     lda $86
     clc
-    adc $8A
-    sta $8A
+    adc ClearPtr
+    sta ClearPtr
     lda $87
-    adc $8B
-    sta $8B
+    adc ClearPtr+1
+    sta ClearPtr+1
     lda $88
     adc $038B
     sta $038B
@@ -732,9 +732,9 @@ loc_A71C:                          ; 3D:A71C
     lda #$00
     sta $038B
     lda $0397
-    sta $8A
+    sta ClearPtr
     lda $0396
-    sta $8B
+    sta ClearPtr+1
     lda #$64
     sta $85
     jsr sub_A6AB
@@ -748,18 +748,18 @@ loc_A746:                          ; 3D:A746
     sta $89
     jsr sub_A68A
     lda $86
-    sta $8A
+    sta ClearPtr
     lda #$00
-    sta $8B
+    sta ClearPtr+1
     sta $038B
 loc_A759:                          ; 3D:A759
-    lda $8A
+    lda ClearPtr
     sec
     sbc #$0A
     bcc loc_A773
-    sta $8A
-    inc $8B
-    lda $8B
+    sta ClearPtr
+    inc ClearPtr+1
+    lda ClearPtr+1
     sec
     sbc #$0A
     bcc loc_A759
@@ -873,7 +873,7 @@ sub_A8B7:                          ; 3D:A8B7
     jsr sub_A982
     ldy #$00
 loc_A8DA:                          ; 3D:A8DA
-    lda ($8A),y
+    lda (ClearPtr),y
     sta a:$00B0,y
     iny
     cpy #$04
@@ -883,7 +883,7 @@ loc_A8DA:                          ; 3D:A8DA
     jsr sub_A982
     ldy #$00
 loc_A8EF:                          ; 3D:A8EF
-    lda ($8A),y
+    lda (ClearPtr),y
     sta a:$00B4,y
     iny
     cpy #$04
@@ -1063,10 +1063,10 @@ loc_AA18:                          ; 3D:AA18
     asl a
     clc
     adc #$26
-    sta $8A
+    sta ClearPtr
     lda #$00
     adc #$AA
-    sta $8B
+    sta ClearPtr+1
     rts
 
     .byte $05,$05,$04,$03,$03,$03,$03,$03,$05,$05,$05,$05,$09,$09,$05,$05
@@ -1085,7 +1085,7 @@ sub_AA70:                          ; 3D:AA70
     sty $038C
     lda $042B
     clc
-    adc $8A
+    adc ClearPtr
     cmp #$0A
     bcc loc_AA83
     sec
@@ -1093,7 +1093,7 @@ sub_AA70:                          ; 3D:AA70
 loc_AA83:                          ; 3D:AA83
     sta $042B
     lda $042A
-    adc $8B
+    adc ClearPtr+1
     cmp #$0A
     bcc loc_AA92
     sec
@@ -1227,9 +1227,9 @@ loc_AB97:                          ; 3D:AB97
     lda $0386
     bne loc_ABB3
     lda #$4A
-    sta $8A
+    sta ClearPtr
     lda #$04
-    sta $8B
+    sta ClearPtr+1
     lda #$EF
     sta $88
     lda #$AB
@@ -1238,9 +1238,9 @@ loc_AB97:                          ; 3D:AB97
 
 loc_ABB3:                          ; 3D:ABB3
     lda #$6B                        ; [static]
-    sta $8A                         ; [static]
+    sta ClearPtr                    ; [static]
     lda #$04                        ; [static]
-    sta $8B                         ; [static]
+    sta ClearPtr+1                  ; [static]
     lda #$07                        ; [static]
     sta $88                         ; [static]
     lda #$AC                        ; [static]
@@ -1248,7 +1248,7 @@ loc_ABB3:                          ; 3D:ABB3
 loc_ABC3:                          ; 3D:ABC3
     lda $0427,x
     and #$0F
-    sta ($8A),y
+    sta (ClearPtr),y
     iny
     inx
     cpx #$06
@@ -1263,7 +1263,7 @@ loc_ABD2:                          ; 3D:ABD2
     ldy #$00
     ldx #$01
 loc_ABE0:                          ; 3D:ABE0
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $020C,x
     iny
     inx
@@ -1379,16 +1379,16 @@ loc_ACCB:                          ; 3D:ACCB
 
 sub_ACE2:                          ; 3D:ACE2
     lda $0399
-    sta $8B
+    sta ClearPtr+1
     lda $039A
-    sta $8A
+    sta ClearPtr
     lda $0396
     sta $0399
     lda $0397
     sta $039A
-    lda $8B
+    lda ClearPtr+1
     sta $0396
-    lda $8A
+    lda ClearPtr
     sta $0397
     rts
 
@@ -1465,12 +1465,12 @@ loc_AD9C:                          ; 3D:AD9C
 
 sub_ADAB:                          ; 3D:ADAB
     lda dat_B191,y
-    sta $8A
+    sta ClearPtr
     iny
     lda #$00
     sta $038B
     lda dat_B191,y
-    sta $8B
+    sta ClearPtr+1
     bpl loc_ADC2
     lda #$FF
     sta $038B
@@ -1481,7 +1481,7 @@ loc_ADC2:                          ; 3D:ADC2
     jsr sub_A6AB
     pla
     sta $85
-    lda $8B
+    lda ClearPtr+1
     clc
     rts
 
@@ -1491,8 +1491,8 @@ sub_ADD0:                          ; 3D:ADD0
     sty $87
     lda #$B1
     ldy #$51
-    sta $8B
-    sty $8A
+    sta ClearPtr+1
+    sty ClearPtr
     lda $050B,x
     asl a
     asl a
@@ -1500,20 +1500,20 @@ sub_ADD0:                          ; 3D:ADD0
     lda #$00
     sta $0399
     sta $0396
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $039B
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $039A
     bpl loc_ADFC
     lda #$FF
     sta $0399
 loc_ADFC:                          ; 3D:ADFC
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0398
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0397
     bpl loc_AE0F
     lda #$FF
@@ -2068,18 +2068,18 @@ loc_B3D3:                          ; 3D:B3D3
     lda #$00
     sta $6E
     sta $6D
-    sta $078F
+    sta VramBuf
     sta $07BB
     lda #$8F
     sta $6B
     lda #$07
     sta $6C
-    lda $8C
+    lda PpuCtrlShadow
     and #$FD
-    sta $8C
+    sta PpuCtrlShadow
     lda #$00
-    sta $8F
-    sta $90
+    sta ScrollXShadow
+    sta ScrollYShadow
     lda #$00
     sta $0723
     jsr sub_A094
@@ -2350,9 +2350,9 @@ loc_B79E:                          ; 3D:B79E
 
 
 sub_B7A5:                          ; 3D:B7A5
-    lda $8C
+    lda PpuCtrlShadow
     and #$7F
-    sta $8C
+    sta PpuCtrlShadow
     sta PPU_CTRL
     lda #$FF
     sta $0723
@@ -2367,9 +2367,9 @@ loc_B7BF:                          ; 3D:B7BF
     sta $03AF,y
     dey
     bne loc_B7BF
-    lda $8C
+    lda PpuCtrlShadow
     ora #$80
-    sta $8C
+    sta PpuCtrlShadow
     sta PPU_CTRL
     lda #$00
     sta $0723
@@ -2382,9 +2382,9 @@ sub_B7D4:                          ; 3D:B7D4
     lda #$00
     sta $88
     lda #$B8
-    sta $8B
+    sta ClearPtr+1
     lda #$2D
-    sta $8A
+    sta ClearPtr
     lda #$1E
     sta $86
 loc_B7E8:                          ; 3D:B7E8
@@ -2405,9 +2405,9 @@ loc_B7E8:                          ; 3D:B7E8
     lda #$00
     sta $88
     lda #$B8
-    sta $8B
+    sta ClearPtr+1
     lda #$2D
-    sta $8A
+    sta ClearPtr
     lda #$1E
     sta $86
 loc_B814:                          ; 3D:B814
@@ -2430,9 +2430,9 @@ loc_B814:                          ; 3D:B814
 
 sub_B84D:                          ; 3D:B84D
     lda #$04
-    sta $8B
+    sta ClearPtr+1
     lda #$27
-    sta $8A
+    sta ClearPtr
     lda #$03
     sta $87
     lda #$68
@@ -2442,17 +2442,17 @@ sub_B84D:                          ; 3D:B84D
     beq loc_B870
     lda #$00
 loc_B865:                          ; 3D:B865
-    sta ($8A),y
+    sta (ClearPtr),y
     iny
     bne loc_B865
-    inc $8B
+    inc ClearPtr+1
     dec $87
     bne loc_B865
 loc_B870:                          ; 3D:B870
     ldy $86
     beq loc_B879
 loc_B874:                          ; 3D:B874
-    sta ($8A),y
+    sta (ClearPtr),y
     dey
     bne loc_B874
 loc_B879:                          ; 3D:B879
@@ -2461,9 +2461,9 @@ loc_B879:                          ; 3D:B879
 
 sub_B87A:                          ; 3D:B87A
     lda #$B9
-    sta $8B
+    sta ClearPtr+1
     lda #$BC
-    sta $8A
+    sta ClearPtr
     jsr loc_A5B0
     ldy #$3F
 loc_B887:                          ; 3D:B887
@@ -2478,9 +2478,9 @@ loc_B892:                          ; 3D:B892
     dey
     bpl loc_B892
     lda #$B9
-    sta $8B
+    sta ClearPtr+1
     lda #$DC
-    sta $8A
+    sta ClearPtr
     lda #$23
     sta $89
     lda #$C0
@@ -2489,9 +2489,9 @@ loc_B892:                          ; 3D:B892
     sta $87
     jsr sub_3C_801B
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$1C
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$45
@@ -2500,9 +2500,9 @@ loc_B892:                          ; 3D:B892
     sta $87
     jsr sub_3C_801B
     lda #$04
-    sta $8B
+    sta ClearPtr+1
     lda #$4A
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$63
@@ -2511,9 +2511,9 @@ loc_B892:                          ; 3D:B892
     sta $87
     jsr sub_3C_801B
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$22
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$4C
@@ -2522,9 +2522,9 @@ loc_B892:                          ; 3D:B892
     sta $87
     jsr sub_3C_801B
     lda #$07
-    sta $8B
+    sta ClearPtr+1
     lda #$BF
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$6D
@@ -2540,9 +2540,9 @@ loc_B892:                          ; 3D:B892
 loc_B941:                          ; 3D:B941
     jsr sub_FE2A
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$2A
-    sta $8A
+    sta ClearPtr
     lda #$01
     sta $87
     lda #$21
@@ -2551,9 +2551,9 @@ loc_B941:                          ; 3D:B941
     sta $88
     jsr sub_3C_801B
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$2B
-    sta $8A
+    sta ClearPtr
     lda #$22
     sta $89
     lda #$0B
@@ -2562,9 +2562,9 @@ loc_B941:                          ; 3D:B941
     sta $87
     jsr sub_3C_801B
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$34
-    sta $8A
+    sta ClearPtr
     lda #$22
     sta $89
     lda #$4B
@@ -2575,9 +2575,9 @@ loc_B941:                          ; 3D:B941
     lda $07C5
     beq loc_B9A5
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$3D
-    sta $8A
+    sta ClearPtr
     lda #$22
     sta $89
     lda #$8B
@@ -2587,9 +2587,9 @@ loc_B941:                          ; 3D:B941
     jsr sub_3C_801B
 loc_B9A5:                          ; 3D:B9A5
     lda #$BA
-    sta $8B
+    sta ClearPtr+1
     lda #$45
-    sta $8A
+    sta ClearPtr
     lda #$0D
     sta $87
     lda #$23
@@ -2617,7 +2617,7 @@ sub_BA52:                          ; 3D:BA52
     sta $0385
     sta $6E
     sta $6D
-    sta $078F
+    sta VramBuf
     lda #$8F
     sta $6B
     lda #$07
@@ -2646,9 +2646,9 @@ sub_BA86:                          ; 3D:BA86
 
 sub_BA8B:                          ; 3D:BA8B
     lda $DD
-    sta $8A
+    sta ClearPtr
     lda $DE
-    sta $8B
+    sta ClearPtr+1
     lda $DF
     sta $88
     lda $E0
@@ -2673,18 +2673,18 @@ loc_BAB6:                          ; 3D:BAB6
 
 
 sub_BABD:                          ; 3D:BABD
-    lda $8C
+    lda PpuCtrlShadow
     and #$FD
-    sta $8C
+    sta PpuCtrlShadow
     lda #$00
-    sta $8F
-    sta $90
+    sta ScrollXShadow
+    sta ScrollYShadow
     jsr sub_B7A5
     jsr sub_B7D4
     lda #$BC
-    sta $8A
+    sta ClearPtr
     lda #$B9
-    sta $8B
+    sta ClearPtr+1
     jsr loc_A5B0
     ldy #$3F
     lda #$00
@@ -2693,9 +2693,9 @@ loc_BADE:                          ; 3D:BADE
     dey
     bpl loc_BADE
     lda #$B9
-    sta $8B
+    sta ClearPtr+1
     lda #$DC
-    sta $8A
+    sta ClearPtr
     lda #$23
     sta $89
     lda #$C0
@@ -2703,10 +2703,10 @@ loc_BADE:                          ; 3D:BADE
     lda #$40
     sta $87
     jsr sub_3C_801B
-    lda $8C
+    lda PpuCtrlShadow
     and #$EF
     ora #$08
-    sta $8C
+    sta PpuCtrlShadow
     jmp sub_C06C
 
 
@@ -2739,9 +2739,9 @@ loc_BB2C:                          ; 3D:BB2C
 loc_BB37:                          ; 3D:BB37
     jsr sub_BABD
     lda #$BC
-    sta $8B
+    sta ClearPtr+1
     lda #$DB
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$45
@@ -2750,9 +2750,9 @@ loc_BB37:                          ; 3D:BB37
     sta $87
     jsr sub_3C_801B
     lda #$04
-    sta $8B
+    sta ClearPtr+1
     lda #$4A
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$63
@@ -2761,9 +2761,9 @@ loc_BB37:                          ; 3D:BB37
     sta $87
     jsr sub_3C_801B
     lda #$BC
-    sta $8B
+    sta ClearPtr+1
     lda #$E1
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$4C
@@ -2772,9 +2772,9 @@ loc_BB37:                          ; 3D:BB37
     sta $87
     jsr sub_3C_801B
     lda #$07
-    sta $8B
+    sta ClearPtr+1
     lda #$BF
-    sta $8A
+    sta ClearPtr
     lda #$20
     sta $89
     lda #$6D
@@ -2827,9 +2827,9 @@ loc_BBC9:                          ; 3D:BBC9
     lda #$FF
 loc_BC18:                          ; 3D:BC18
     sta $0720
-    lda $8B
+    lda ClearPtr+1
     sta $0721
-    lda $8A
+    lda ClearPtr
     sta $0722
     lda #$07
     sta $DE
@@ -2854,9 +2854,9 @@ loc_BC18:                          ; 3D:BC18
     sta $E2
     jsr sub_BA8B
     lda #$BC
-    sta $8B
+    sta ClearPtr+1
     lda #$F9
-    sta $8A
+    sta ClearPtr
     lda #$22
     sta $89
     lda #$4B
@@ -2869,7 +2869,7 @@ loc_BC18:                          ; 3D:BC18
     lda #$00
     sta $6E
     sta $6D
-    sta $078F
+    sta VramBuf
     lda #$8F
     sta $6B
     lda #$07
@@ -2883,9 +2883,9 @@ loc_BC18:                          ; 3D:BC18
     .byte $A9,$BC,$85,$8B,$A9,$F1,$85,$8A,$4C,$A2,$BC
 loc_BC9A:                          ; 3D:BC9A
     lda #$BC
-    sta $8B
+    sta ClearPtr+1
     lda #$E9
-    sta $8A
+    sta ClearPtr
     lda #$21
     sta $89
     lda #$EC
@@ -2898,18 +2898,18 @@ loc_BC9A:                          ; 3D:BC9A
     lda #$80
     sta $86
     jsr sub_C048
-    lda $8D
+    lda PpuMaskShadow
     and #$E7
-    sta $8D
+    sta PpuMaskShadow
     jsr sub_C06C
     jsr sub_B7D4
-    lda $8C
+    lda PpuCtrlShadow
     eor #$18
-    sta $8C
+    sta PpuCtrlShadow
     jsr sub_C06C
-    lda $8D
+    lda PpuMaskShadow
     ora #$18
-    sta $8D
+    sta PpuMaskShadow
     jsr sub_C06C
     rts
 
@@ -2957,8 +2957,12 @@ loc_BD4D:                          ; 3D:BD4D
     rts                             ; [static]
 
 
-; IRQ vector (VT369 scanline / timer IRQ).
-IRQ:                               ; 3D:BD5C
+; Cold/warm start of the game proper.  Reset jumps here after the VT369 setup,
+; and the IRQ vector points here too (IRQs are never enabled, so an IRQ would
+; restart the game).  Clears RAM unless the warm-boot signature $55/$AA is found
+; at WarmBootSig, resets the PPU shadows and sprite buffer, then enters the
+; main loop at $C0B7.
+GameStart:                         ; 3D:BD5C
     sei
     cld
     ldx #$F3
@@ -2968,26 +2972,26 @@ IRQ:                               ; 3D:BD5C
 loc_BD66:                          ; 3D:BD66
     lda PPU_STATUS
     bpl loc_BD66
-    lda $07BD
+    lda WarmBootSig
     cmp #$55
     bne loc_BD79
     .byte $AD,$BE,$07,$C9,$AA,$F0,$1D
 loc_BD79:                          ; 3D:BD79
     lda #$07
-    sta $8B
+    sta ClearPtr+1
     lda #$00
-    sta $8A
+    sta ClearPtr
     lda #$00
 loc_BD83:                          ; 3D:BD83
-    sta ($8A),y
+    sta (ClearPtr),y
     iny
     bne loc_BD83
-    dec $8B
+    dec ClearPtr+1
     bne loc_BD83
     lda #$55
-    sta $07BD
+    sta WarmBootSig
     lda #$AA
-    sta $07BE
+    sta WarmBootSig+1
     lda #$00
     ldx #$00
 loc_BD9A:                          ; 3D:BD9A
@@ -2997,16 +3001,16 @@ loc_BD9A:                          ; 3D:BD9A
     lda #$06
     sta PPU_MASK
     lda #$1E
-    sta $8D
+    sta PpuMaskShadow
     lda #$10
     sta PPU_CTRL
     lda #$10
-    sta $8C
+    sta PpuCtrlShadow
     lda #$00
     sta PPU_SCROLL
-    sta $8F
+    sta ScrollXShadow
     sta PPU_SCROLL
-    sta $90
+    sta ScrollYShadow
     jsr sub_B7D4
     jsr sub_B7A5
     lda #$FF
@@ -3018,13 +3022,13 @@ loc_BDC7:                          ; 3D:BDC7
     lda #$0F
     sta APU_STATUS
     lda #$00
-    sta $D2
+    sta RowSrcPtr
     lda #$03
-    sta $D3
+    sta RowSrcPtr+1
     lda #$C0
-    sta $D0
+    sta RowVramAddr
     lda #$23
-    sta $D1
+    sta RowVramAddr+1
     jsr sub_3C_9FDB
     lda #$01
     sta $072B
@@ -3039,19 +3043,22 @@ loc_BDC7:                          ; 3D:BDC7
 
 ; NMI vector (vertical blank).
 NMI:                               ; 3D:BDFC
-    sta $63
-    stx $64
-    sty $65
-    lda $0811
+    sta NmiSaveA
+    stx NmiSaveX
+    sty NmiSaveY
+    lda NmiMode
     cmp #$01
-    bne loc_BE0C
-    jmp loc_FE1F
+    bne NMI_Game
+    jmp NMI_Alt
 
-loc_BE0C:                          ; 3D:BE0C
-    lda $8C
+
+; Normal in-game NMI: sprite DMA, VRAM update buffer, one nametable row
+; from the scroll stream, palette 0, scroll, then the per-frame tasks.
+NMI_Game:                          ; 3D:BE0C
+    lda PpuCtrlShadow
     and #$7F
     sta PPU_CTRL
-    sta $8C
+    sta PpuCtrlShadow
     lda #$03
     sta VT_412D
     lda #$00
@@ -3065,24 +3072,24 @@ loc_BE0C:                          ; 3D:BE0C
     sta OAM_DMA
     lda #$00
     sta PPU_MASK
-    lda $03AE
+    lda VramBufPending
     beq loc_BE69
     ldx #$00
     stx $CF
 loc_BE3F:                          ; 3D:BE3F
-    lda $078F,x
+    lda VramBuf,x
     beq loc_BE66
     lda PPU_STATUS
-    lda $078F,x
+    lda VramBuf,x
     sta PPU_ADDR
     inx
-    lda $078F,x
+    lda VramBuf,x
     sta PPU_ADDR
     inx
-    ldy $078F,x
+    ldy VramBuf,x
     inx
 loc_BE59:                          ; 3D:BE59
-    lda $078F,x
+    lda VramBuf,x
     sta PPU_DATA
     inx
     dey
@@ -3090,36 +3097,36 @@ loc_BE59:                          ; 3D:BE59
     jmp loc_BE3F
 
 loc_BE66:                          ; 3D:BE66
-    sta $03AE
+    sta VramBufPending
 loc_BE69:                          ; 3D:BE69
     ldy #$00
     ldx PPU_STATUS
-    lda $D1
+    lda RowVramAddr+1
     sta PPU_ADDR
-    lda $D0
+    lda RowVramAddr
     sta PPU_ADDR
     ldx #$20
 loc_BE7A:                          ; 3D:BE7A
-    lda ($D2),y
+    lda (RowSrcPtr),y
     sta PPU_DATA
     iny
     dex
     bne loc_BE7A
-    lda $D2
+    lda RowSrcPtr
     clc
     adc #$20
     and #$7F
-    sta $D2
-    lda $D0
+    sta RowSrcPtr
+    lda RowVramAddr
     clc
     adc #$20
     ora #$C0
-    sta $D0
-    lda $D1
+    sta RowVramAddr
+    lda RowVramAddr+1
     adc #$00
     cmp #$2C
     bcc loc_BEAE
-    lda $0811
+    lda NmiMode
     cmp #$00
     beq loc_BEA9
     lda #$28
@@ -3135,13 +3142,13 @@ loc_BEAE:                          ; 3D:BEAE
     bcc loc_BEB4
     lda #$2B
 loc_BEB4:                          ; 3D:BEB4
-    sta $D1
+    sta RowVramAddr+1
     lda PPU_STATUS
     lda #$3F
     sta PPU_ADDR
     lda #$00
     sta PPU_ADDR
-    lda $07FF
+    lda BackdropColor
     sta PPU_DATA
     lda #$3F
     sta PPU_ADDR
@@ -3151,19 +3158,19 @@ loc_BEB4:                          ; 3D:BEB4
     sta PPU_ADDR
     lda #$00
     sta PPU_SCROLL
-    lda $90
+    lda ScrollYShadow
     sta PPU_SCROLL
-    lda $8C
+    lda PpuCtrlShadow
     sta PPU_CTRL
-    lda $8D
+    lda PpuMaskShadow
     sta PPU_MASK
     tsx
-    stx $072C
+    stx NmiSavedSP
     ldx #$FF
     txs
     jsr sub_A0EA
     jsr sub_BFA4
-    inc $62
+    inc FrameCounter
     ldx #$00
     lda #$C0
 loc_BF00:                          ; 3D:BF00
@@ -3186,7 +3193,7 @@ loc_BF00:                          ; 3D:BF00
 loc_BF1D:                          ; 3D:BF1D
     cpx #$20
     bne loc_BF00
-    ldx $072C
+    ldx NmiSavedSP
     txs
     lda $0385
     beq loc_BF7D
@@ -3239,13 +3246,13 @@ loc_BF89:                          ; 3D:BF89
     bcc loc_BF89
 loc_BF91:                          ; 3D:BF91
     jsr sub_FED1
-    lda $8C
+    lda PpuCtrlShadow
     ora #$80
     sta PPU_CTRL
-    sta $8C
-    ldy $65
-    ldx $64
-    lda $63
+    sta PpuCtrlShadow
+    ldy NmiSaveY
+    ldx NmiSaveX
+    lda NmiSaveA
     rti
 
 

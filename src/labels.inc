@@ -337,4 +337,21 @@ VT_41FE          = $41FE
 VT_41FF          = $41FF
 
 ; ---- RAM
+FrameCounter             = $62          ; incremented every NMI
+NmiSaveA                 = $63
+NmiSaveX                 = $64
+NmiSaveY                 = $65
+ClearPtr                 = $8A          ; pointer used by the RAM clear loop
+PpuCtrlShadow            = $8C
+PpuMaskShadow            = $8D
+ScrollXShadow            = $8F
+ScrollYShadow            = $90
+RowVramAddr              = $D0          ; PPU address of the next nametable row to stream
+RowSrcPtr                = $D2          ; source of the next nametable row
+VramBufPending           = $03AE        ; non-zero: NMI copies VramBuf to the PPU
+NmiSavedSP               = $072C
+VramBuf                  = $078F        ; VRAM update list: addr hi, addr lo, count, bytes..., 0
+WarmBootSig              = $07BD        ; $55,$AA once RAM has been initialised
+BackdropColor            = $07FF        ; written to palette entry $3F00 every NMI
+NmiMode                  = $0811        ; 1 = NMI_Alt (graphics re-upload), 0 = normal
 

@@ -19,9 +19,9 @@ comment = "NMI vector (vertical blank)."
 
 [[label]]
 addr = "3D:BD5C"
-name = "IRQ"
+name = "GameStart"
 type = "sub"
-comment = "IRQ vector (VT369 scanline / timer IRQ)."
+comment = "Cold/warm start of the game proper.  Reset jumps here after the VT369 setup,\nand the IRQ vector points here too (IRQs are never enabled, so an IRQ would\nrestart the game).  Clears RAM unless the warm-boot signature $55/$AA is found\nat WarmBootSig, resets the PPU shadows and sprite buffer, then enters the\nmain loop at $C0B7."
 
 [[label]]
 addr = "3F:FFFA"
@@ -32,3 +32,53 @@ comment = "CPU vectors"
 start = "3F:FFFA"
 end = "FFFF"
 type = "ptr"
+
+[[label]]
+addr = "3A:8000"
+name = "VT369_InitHardware"
+type = "sub"
+comment = "Power-on only (bank $3A is paged in by Reset when RAM $0FFF != $55).\nWrites the VT369 configuration registers $2040-$2049 and friends."
+
+[[label]]
+addr = "3D:BE0C"
+name = "NMI_Game"
+type = "loc"
+comment = "Normal in-game NMI: sprite DMA, VRAM update buffer, one nametable row\nfrom the scroll stream, palette 0, scroll, then the per-frame tasks."
+
+[[label]]
+addr = "3F:FE1F"
+name = "NMI_Alt"
+type = "loc"
+comment = "NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics\nbank via DMA, then continues with the normal NMI."
+
+[[label]]
+addr = "3F:FE92"
+name = "DMA_UploadBank"
+type = "sub"
+comment = "Copy graphics from ROM to the PPU with the VT369 fast DMA.\nIn:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte.\nPages the source bank pair into $8000/$A000, points $2006 at Y00, sets\n$4034 = 1 (DMA target $2007) and fires $4014 twice."
+
+[[label]]
+addr = "3F:FE48"
+name = "RestoreCodeBanks"
+type = "sub"
+comment = "Page the program banks back in: $8000 = $3C, $A000 = $3D."
+
+# ------------------------------------------------------------------ RAM
+[ram]
+"0x62" = { name = "FrameCounter", comment = "incremented every NMI" }
+"0x63" = { name = "NmiSaveA" }
+"0x64" = { name = "NmiSaveX" }
+"0x65" = { name = "NmiSaveY" }
+"0x8A" = { name = "ClearPtr", size = 2, comment = "pointer used by the RAM clear loop" }
+"0x8C" = { name = "PpuCtrlShadow" }
+"0x8D" = { name = "PpuMaskShadow" }
+"0x8F" = { name = "ScrollXShadow" }
+"0x90" = { name = "ScrollYShadow" }
+"0xD0" = { name = "RowVramAddr", size = 2, comment = "PPU address of the next nametable row to stream" }
+"0xD2" = { name = "RowSrcPtr", size = 2, comment = "source of the next nametable row" }
+"0x03AE" = { name = "VramBufPending", comment = "non-zero: NMI copies VramBuf to the PPU" }
+"0x072C" = { name = "NmiSavedSP" }
+"0x078F" = { name = "VramBuf", comment = "VRAM update list: addr hi, addr lo, count, bytes..., 0" }
+"0x07BD" = { name = "WarmBootSig", size = 2, comment = "$55,$AA once RAM has been initialised" }
+"0x07FF" = { name = "BackdropColor", comment = "written to palette entry $3F00 every NMI" }
+"0x0811" = { name = "NmiMode", comment = "1 = NMI_Alt (graphics re-upload), 0 = normal" }

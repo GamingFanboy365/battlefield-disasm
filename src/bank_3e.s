@@ -158,16 +158,16 @@ loc_C0CF:                          ; 3E:C0CF
     sta $00
     ldx #$F3
     txs
-    lda $8C
+    lda PpuCtrlShadow
     ora #$80
-    sta $8C
+    sta PpuCtrlShadow
     sta PPU_CTRL
 loc_C0DF:                          ; 3E:C0DF
-    lda $62
+    lda FrameCounter
     cmp #$03
     bcc loc_C0DF
     lda #$00
-    sta $62
+    sta FrameCounter
     jmp loc_C0B7
 
 loc_C0EC:                          ; 3E:C0EC
@@ -308,15 +308,15 @@ loc_C22E:                          ; 3E:C22E
     jsr loc_C251
     ldy #$00
     lda $9E
-    sta $8A
+    sta ClearPtr
     lda $9F
-    sta $8B
+    sta ClearPtr+1
 loc_C23B:                          ; 3E:C23B
-    lda $8B
+    lda ClearPtr+1
     cmp #$03
     bcs loc_C24B
     lda #$FF
-    sta ($8A),y
+    sta (ClearPtr),y
     jsr sub_C344
     jmp loc_C23B
 
@@ -348,14 +348,14 @@ loc_C25A:                          ; 3E:C25A
     adc #$C3
     sta $89
     lda ($88),y
-    sta $8A
+    sta ClearPtr
     iny
     lda ($88),y
-    sta $8B
-    lda ($8A,x)
+    sta ClearPtr+1
+    lda (ClearPtr,x)
     sta $87
     jsr sub_C344
-    lda ($8A,x)
+    lda (ClearPtr,x)
     asl a
     adc #$05
     sta $88
@@ -385,7 +385,7 @@ loc_C25A:                          ; 3E:C25A
     sta $A1
 loc_C2BB:                          ; 3E:C2BB
     ldy #$01
-    lda ($8A,x)
+    lda (ClearPtr,x)
     cmp #$FF
     beq loc_C31D
     sta ($9E),y
@@ -405,7 +405,7 @@ loc_C2BB:                          ; 3E:C2BB
     ldy #$02
     sta ($9E),y
     jsr sub_C344
-    lda ($8A,x)
+    lda (ClearPtr,x)
     ror a
     ror a
     ror a
@@ -463,12 +463,12 @@ loc_C343:                          ; 3E:C343
 
 
 sub_C344:                          ; 3E:C344
-    inc $8A
+    inc ClearPtr
     beq loc_C349
     rts
 
 loc_C349:                          ; 3E:C349
-    inc $8B
+    inc ClearPtr+1
     rts
 
     .byte $E6,$88,$F0,$01,$60,$E6,$89,$60,$E6,$86,$F0,$01,$60,$E6,$87,$60
@@ -1542,9 +1542,9 @@ sub_D598:                          ; 3E:D598
     sta $043A
     sta $043B
     sta $043C
-    lda $8D
+    lda PpuMaskShadow
     and #$E7
-    sta $8D
+    sta PpuMaskShadow
     jsr sub_C06C
     jsr sub_E039
     lda $07BC
@@ -1558,12 +1558,12 @@ loc_D5CA:                          ; 3E:D5CA
     jsr sub_3C_8000
     jsr sub_A594
     lda #$00
-    sta $8B
-    sta $8A
+    sta ClearPtr+1
+    sta ClearPtr
     jsr sub_AA6A
-    lda $8D
+    lda PpuMaskShadow
     ora #$18
-    sta $8D
+    sta PpuMaskShadow
     jsr sub_C06C
     lda #$08
     jsr sub_BFEC

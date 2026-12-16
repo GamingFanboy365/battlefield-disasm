@@ -23,9 +23,9 @@ loc_3C_8005:                       ; 3C:8005
 
 
 sub_3C_801B:                       ; 3C:801B
-    lda $8C
+    lda PpuCtrlShadow
     and #$7F
-    sta $8C
+    sta PpuCtrlShadow
     sta PPU_CTRL
     lda #$00
     sta PPU_MASK
@@ -36,14 +36,14 @@ sub_3C_801B:                       ; 3C:801B
     sta PPU_ADDR
     ldy #$00
 loc_3C_8038:                       ; 3C:8038
-    lda ($8A),y
+    lda (ClearPtr),y
     sta PPU_DATA
     iny
     dec $87
     bne loc_3C_8038
-    lda $8C
+    lda PpuCtrlShadow
     ora #$80
-    sta $8C
+    sta PpuCtrlShadow
     sta PPU_CTRL
     rts
 
@@ -87,17 +87,17 @@ loc_3C_8098:                       ; 3C:8098
     jsr sub_3C_80DA
 loc_3C_80AB:                       ; 3C:80AB
     lda $039D
-    sta $8F
+    sta ScrollXShadow
     lda $03A0
-    sta $90
+    sta ScrollYShadow
     lda $03A1
     asl a
     and #$02
     sta $86
-    lda $8C
+    lda PpuCtrlShadow
     and #$FD
     ora $86
-    sta $8C
+    sta PpuCtrlShadow
     lda #$00
     sta $03A4
     sta $03A5
@@ -144,15 +144,15 @@ loc_3C_8112:                       ; 3C:8112
     sta $0396
     jsr sub_3C_81E6
     jsr sub_3C_826C
-    lda $8B
+    lda ClearPtr+1
     ldx #$00
-    sta $078F,x
+    sta VramBuf,x
     inx
-    lda $8A
-    sta $078F,x
+    lda ClearPtr
+    sta VramBuf,x
     inx
     lda #$00
-    sta $078F,x
+    sta VramBuf,x
     stx $87
     inx
     lda #$00
@@ -170,8 +170,8 @@ loc_3C_814C:                       ; 3C:814C
     iny
     iny
 loc_3C_8157:                       ; 3C:8157
-    lda ($8A),y
-    sta $078F,x
+    lda (ClearPtr),y
+    sta VramBuf,x
     inx
     inc $86
     inc $88
@@ -186,8 +186,8 @@ loc_3C_8167:                       ; 3C:8167
     iny
     iny
 loc_3C_8172:                       ; 3C:8172
-    lda ($8A),y
-    sta $078F,x
+    lda (ClearPtr),y
+    sta VramBuf,x
     inx
     inc $86
     inc $88
@@ -211,16 +211,16 @@ loc_3C_8172:                       ; 3C:8172
 loc_3C_81A1:                       ; 3C:81A1
     ldy $87
     lda $88
-    sta $078F,y
+    sta VramBuf,y
     lda #$00
     sta $88
     lda $078D,y
     eor #$04
-    sta $078F,x
+    sta VramBuf,x
     inx
     lda $078E,y
     and #$E0
-    sta $078F,x
+    sta VramBuf,x
     inx
     stx $87
     inx
@@ -234,12 +234,12 @@ loc_3C_81A1:                       ; 3C:81A1
 loc_3C_81D1:                       ; 3C:81D1
     jsr sub_3C_82B9
     lda #$00
-    sta $078F,x
+    sta VramBuf,x
     lda $88
     ldx $87
-    sta $078F,x
+    sta VramBuf,x
     lda #$FF
-    sta $03AE
+    sta VramBufPending
     rts
 
 
@@ -299,59 +299,59 @@ sub_3C_8246:                       ; 3C:8246
 
 sub_3C_824F:                       ; 3C:824F
     lda #$00
-    sta $8B
+    sta ClearPtr+1
     jsr sub_3C_8246
     asl a
-    rol $8B
+    rol ClearPtr+1
     asl a
-    rol $8B
-    sta $8A
+    rol ClearPtr+1
+    sta ClearPtr
     lda #$DB
     clc
-    adc $8A
-    sta $8A
+    adc ClearPtr
+    sta ClearPtr
     lda #$9A
-    adc $8B
-    sta $8B
+    adc ClearPtr+1
+    sta ClearPtr+1
     rts
 
 
 sub_3C_826C:                       ; 3C:826C
     lda #$00
-    sta $8B
+    sta ClearPtr+1
     lda $039A
     and #$F8
     asl a
-    rol $8B
+    rol ClearPtr+1
     asl a
-    rol $8B
-    sta $8A
+    rol ClearPtr+1
+    sta ClearPtr
     lda $0397
     lsr a
     lsr a
     lsr a
     clc
-    adc $8A
-    sta $8A
-    lda $8B
+    adc ClearPtr
+    sta ClearPtr
+    lda ClearPtr+1
     adc #$00
-    sta $8B
+    sta ClearPtr+1
     cmp #$03
     bne loc_3C_82A5
-    lda $8A
+    lda ClearPtr
     cmp #$C0
     bcc loc_3C_82A5
     .byte $18,$69,$20,$85,$8A,$A5,$8B,$69,$00,$29,$03,$85,$8B
 loc_3C_82A5:                       ; 3C:82A5
-    lda $8B
+    lda ClearPtr+1
     ora #$20
-    sta $8B
+    sta ClearPtr+1
     lda $0399
     and #$01
     beq loc_3C_82B8
-    lda $8B
+    lda ClearPtr+1
     ora #$08
-    sta $8B
+    sta ClearPtr+1
 loc_3C_82B8:                       ; 3C:82B8
     rts
 
@@ -368,8 +368,8 @@ loc_3C_82C6:                       ; 3C:82C6
     lda #$03
     ldy #$00
 loc_3C_82CA:                       ; 3C:82CA
-    sta $8B
-    sty $8A
+    sta ClearPtr+1
+    sty ClearPtr
     lda $03AA
     and #$0F
     lsr a
@@ -384,7 +384,7 @@ loc_3C_82CA:                       ; 3C:82CA
     lda dat_3C_9EDB,y
     sta $0734
     ldy $0732
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0733
     lda $03AA
     and #$01
@@ -419,7 +419,7 @@ loc_3C_8327:                       ; 3C:8327
 loc_3C_832D:                       ; 3C:832D
     and $0733
     ora $0734
-    sta ($8A),y
+    sta (ClearPtr),y
     rts
 
     .byte $BD,$88,$05,$8D,$97,$03,$BD,$6F,$05,$8D,$96,$03,$BD,$3D,$05,$18

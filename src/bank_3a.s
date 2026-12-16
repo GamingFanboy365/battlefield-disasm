@@ -7,7 +7,9 @@
 .segment "BANK_3A"
 
 
-sub_3A_8000:                       ; 3A:8000
+; Power-on only (bank $3A is paged in by Reset when RAM $0FFF != $55).
+; Writes the VT369 configuration registers $2040-$2049 and friends.
+VT369_InitHardware:                ; 3A:8000
     jsr sub_3A_8058
     jsr sub_3A_8011
     rts

@@ -520,11 +520,11 @@ loc_EC68:                          ; 3F:EC68
     asl a
     tay
     lda dat_EDEB,y
-    sta $8A
+    sta ClearPtr
     iny
     lda dat_EDEB,y
-    sta $8B
-    jmp ($008A)
+    sta ClearPtr+1
+    jmp (ClearPtr)
 
     lda #$00
     sta $05D3,x
@@ -1168,32 +1168,32 @@ sub_F369:                          ; 3F:F369
     lda #$FF
     sta $069B,x
     jsr sub_F4CA
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $056F,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0588,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0524,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $053D,x
     iny
     lda $0682,x
     clc
     adc #$04
     sta $0682,x
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0605,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $061E,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0637,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0650,x
     jsr sub_AF58
     jsr sub_AF12
@@ -1201,20 +1201,20 @@ sub_F369:                          ; 3F:F369
     sta $050B,x
 loc_F3B5:                          ; 3F:F3B5
     jsr sub_F4CA
-    lda ($8A),y
+    lda (ClearPtr),y
     cmp #$FF
     bne loc_F3C1
     .byte $4C,$43,$F7
 loc_F3C1:                          ; 3F:F3C1
     sta $0605,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $061E,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0637,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0650,x
     lda $0682,x
     clc
@@ -1352,10 +1352,10 @@ sub_F4CA:                          ; 3F:F4CA
     asl a
     tay
     lda dat_FAF3,y
-    sta $8A
+    sta ClearPtr
     iny
     lda dat_FAF3,y
-    sta $8B
+    sta ClearPtr+1
     ldy $0682,x
     rts
 
@@ -1383,16 +1383,16 @@ loc_F502:                          ; 3F:F502
 loc_F50C:                          ; 3F:F50C
     jsr sub_F4CA
     ldy #$02
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0524,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $053D,x
     ldy #$06
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0637,x
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $0650,x
     lda $056F,x
     sta $0605,x
@@ -1606,11 +1606,11 @@ loc_F6B9:                          ; 3F:F6B9
     and #$10
     beq loc_F738
     lda #$01
-    sta $8B
+    sta ClearPtr+1
     lda #$00
     sta $89
     sta $88
-    sta $8A
+    sta ClearPtr
     jsr sub_AA70
     dec $0717
     bne loc_F743
@@ -1623,9 +1623,9 @@ loc_F6B9:                          ; 3F:F6B9
     .byte $F7,$4C,$43,$F7
 loc_F738:                          ; 3F:F738
     lda #$05
-    sta $8A
+    sta ClearPtr
     lda #$00
-    sta $8B
+    sta ClearPtr+1
     jsr sub_AA6A
 loc_F743:                          ; 3F:F743
     lda #$00
@@ -1740,10 +1740,10 @@ loc_F800:                          ; 3F:F800
     sta $88
     iny
     lda dat_FA88,y
-    sta $8B
+    sta ClearPtr+1
     iny
     lda dat_FA88,y
-    sta $8A
+    sta ClearPtr
     jsr sub_AA70
     lda #$28
     sta $86
@@ -1904,20 +1904,20 @@ loc_F92C:                          ; 3F:F92C
     asl a
     tay
     lda dat_FAD8,y
-    sta $8A
+    sta ClearPtr
     iny
     lda dat_FAD8,y
-    sta $8B
+    sta ClearPtr+1
     ldy #$00
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $070E,y
     sta $87
     iny
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $070E,y
     iny
 loc_F953:                          ; 3F:F953
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $070E,y
     iny
     dec $87
@@ -2009,12 +2009,12 @@ loc_FA34:                          ; 3F:FA34
     asl a
     tay
     lda dat_FAD8,y
-    sta $8A
+    sta ClearPtr
     iny
     lda dat_FAD8,y
-    sta $8B
+    sta ClearPtr+1
     ldy #$01
-    lda ($8A),y
+    lda (ClearPtr),y
     sta $070E,y
     rts
 
@@ -2116,7 +2116,7 @@ Reset:                             ; 3F:FDA3
     lda $0FFF
     cmp #$55
     beq loc_FE0A
-    jsr sub_3A_8000
+    jsr VT369_InitHardware
     lda #$88
     sta VT_410B
     lda #$0D
@@ -2131,35 +2131,39 @@ loc_FE0A:                          ; 3F:FE0A
     sta $0810
     lda #$04
     jsr sub_6000
-    jmp IRQ
+    jmp GameStart
 
-loc_FE1F:                          ; 3F:FE1F
+
+; NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics
+; bank via DMA, then continues with the normal NMI.
+NMI_Alt:                           ; 3F:FE1F
     lda #$22
     sta VT_201C
     jsr sub_FEC3
-    jmp loc_BE0C
+    jmp NMI_Game
 
 
 sub_FE2A:                          ; 3F:FE2A
     jsr sub_FEC3
     jsr sub_FE36
     lda #$01
-    sta $0811
+    sta NmiMode
     rts
 
 
 sub_FE36:                          ; 3F:FE36
     ldx #$06
     ldy #$3C
-    jsr sub_FE92
+    jsr DMA_UploadBank
     ldx #$06
     ldy #$3E
-    jsr sub_FE92
-    jsr sub_FE48
+    jsr DMA_UploadBank
+    jsr RestoreCodeBanks
     rts
 
 
-sub_FE48:                          ; 3F:FE48
+; Page the program banks back in: $8000 = $3C, $A000 = $3D.
+RestoreCodeBanks:                  ; 3F:FE48
     lda #$3C
     sta VT_4107
     lda #$3D
@@ -2171,13 +2175,13 @@ sub_FE53:                          ; 3F:FE53
     lda #$22
     sta VT_201C
     lda #$00
-    sta $0811
+    sta NmiMode
     ldx #$00
     ldy #$3C
-    jsr sub_FE92
+    jsr DMA_UploadBank
     ldx #$02
     ldy #$3E
-    jsr sub_FE92
+    jsr DMA_UploadBank
     ldx #$00
     lda dat_FF09,x
     tax
@@ -2195,11 +2199,15 @@ sub_FE53:                          ; 3F:FE53
     inx
     inx
     stx VT_2017
-    jsr sub_FE48
+    jsr RestoreCodeBanks
     rts
 
 
-sub_FE92:                          ; 3F:FE92
+; Copy graphics from ROM to the PPU with the VT369 fast DMA.
+; In:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte.
+; Pages the source bank pair into $8000/$A000, points $2006 at Y00, sets
+; $4034 = 1 (DMA target $2007) and fires $4014 twice.
+DMA_UploadBank:                    ; 3F:FE92
     lda dat_FF17,x
     sta VT_4107
     clc
@@ -2403,4 +2411,4 @@ loc_FFD5:                          ; 3F:FFD5
 Vectors:                           ; 3F:FFFA
     .word NMI
     .word Reset
-    .word IRQ
+    .word GameStart
