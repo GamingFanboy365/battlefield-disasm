@@ -337,15 +337,27 @@ VT_41FE          = $41FE
 VT_41FF          = $41FF
 
 ; ---- RAM
+TaskCurrent              = $00          ; slot offset of the running task (2..$20, step 2)
+TaskStatus               = $02          ; per slot, X = slot: $80 runnable, +$40 sleeping, 0 free
+TaskSP                   = $03          ; per slot: saved stack pointer
+TaskTimer                = $22          ; per slot: 16-bit sleep counter, decremented by the NMI
+TaskSaveX                = $42          ; per slot: saved X
+TaskSaveY                = $43          ; per slot: saved Y
 FrameCounter             = $62          ; incremented every NMI
 NmiSaveA                 = $63
 NmiSaveX                 = $64
 NmiSaveY                 = $65
+TaskArg                  = $66          ; scratch: task slot passed in A
+SleepFrames              = $86          ; argument of TaskSleep
 ClearPtr                 = $8A          ; pointer used by the RAM clear loop
 PpuCtrlShadow            = $8C
 PpuMaskShadow            = $8D
 ScrollXShadow            = $8F
 ScrollYShadow            = $90
+JoyTemp                  = $94
+JoyTemp2                 = $95
+JoyHeld                  = $98          ; controller 1 buttons held (controller 2 at +2)
+JoyPressed               = $99          ; controller 1 buttons, A only on a new press (controller 2 at +2)
 RowVramAddr              = $D0          ; PPU address of the next nametable row to stream
 RowSrcPtr                = $D2          ; source of the next nametable row
 VramBufPending           = $03AE        ; non-zero: NMI copies VramBuf to the PPU

@@ -1,0 +1,102 @@
+# Cooperative task scheduler (bank $3D/$3E).  See docs/program.md.
+
+[[label]]
+addr = "3D:BFEC"
+name = "TaskStart"
+type = "sub"
+comment = "Start task A (an even slot number 2..$20) unless it is already running.\nBuilds an initial stack frame for the task in page 1 from TaskStackTop/\nTaskEntryLo/Hi and marks the slot runnable ($80).  Preserves A, X, Y and P.\nThe body continues into bank $3E at $C000."
+
+[[label]]
+addr = "3E:C027"
+name = "PullRegsReturn"
+type = "loc"
+comment = "Restore Y, X, A, P from the stack and return (shared tail of the task calls)."
+
+[[label]]
+addr = "3E:C02E"
+name = "TaskExit"
+type = "sub"
+noreturn = true
+comment = "End the current task: clear its slot and go back to the scheduler.\nNever returns; bytes after a `jsr TaskExit` are not code."
+
+[[label]]
+addr = "3E:C037"
+name = "TaskKill"
+type = "sub"
+comment = "Stop task A (slot number) from another task.  Preserves A, X, Y and P."
+
+[[label]]
+addr = "3E:C048"
+name = "TaskSleep"
+type = "sub"
+comment = "Suspend the current task for SleepFrames ($86/$87) NMIs.  Saves X/Y and\nthe stack pointer in the task slot, sets the waiting bit ($40) and switches\nto the next task.  The task resumes after the jsr."
+
+[[label]]
+addr = "3E:C06C"
+name = "TaskYield"
+type = "sub"
+comment = "Give up the CPU until the next scheduler pass.  Saves X/Y and the stack\npointer in the task slot and switches to the next task."
+
+[[label]]
+addr = "3E:C07F"
+name = "TaskResume"
+type = "sub"
+comment = "Clear bit 0 of task A's status if the task is running (never called in\nrecorded play)."
+
+[[label]]
+addr = "3E:C0B7"
+name = "Scheduler"
+type = "loc"
+comment = "Main loop.  Runs the next runnable task after slot TaskCurrent ($80 = runnable).\nWhen every slot has had its turn, waits until FrameCounter reaches 3 (the game\nlogic runs once every three frames, 20 Hz), resets the stack and starts over."
+
+[[label]]
+addr = "3E:C0EC"
+name = "Scheduler_SwitchTo"
+type = "loc"
+comment = "Switch to task X: restore its stack pointer, X and Y, then `pla / plp / rts`\nback to where it last yielded."
+
+[[label]]
+addr = "3D:BFA4"
+name = "ReadJoypads"
+type = "sub"
+comment = "Strobe and read both controllers (called from the NMI)."
+
+[[label]]
+addr = "3D:BFBE"
+name = "ReadJoypad"
+type = "sub"
+comment = "Read controller X (0/1) into JoyHeld[X*2]; JoyPressed[X*2] gets the same\nbyte, except that A is dropped if it was already held (A must be re-pressed)."
+
+[ram]
+"0x00" = { name = "TaskCurrent", comment = "slot offset of the running task (2..$20, step 2)" }
+"0x02" = { name = "TaskStatus", comment = "per slot, X = slot: $80 runnable, +$40 sleeping, 0 free" }
+"0x03" = { name = "TaskSP", comment = "per slot: saved stack pointer" }
+"0x22" = { name = "TaskTimer", size = 2, comment = "per slot: 16-bit sleep counter, decremented by the NMI" }
+"0x42" = { name = "TaskSaveX", comment = "per slot: saved X" }
+"0x43" = { name = "TaskSaveY", comment = "per slot: saved Y" }
+"0x66" = { name = "TaskArg", comment = "scratch: task slot passed in A" }
+"0x86" = { name = "SleepFrames", size = 2, comment = "argument of TaskSleep" }
+"0x94" = { name = "JoyTemp" }
+"0x95" = { name = "JoyTemp2" }
+"0x98" = { name = "JoyHeld", comment = "controller 1 buttons held (controller 2 at +2)" }
+"0x99" = { name = "JoyPressed", comment = "controller 1 buttons, A only on a new press (controller 2 at +2)" }
+
+[[label]]
+addr = "3E:C181"
+name = "TaskStackTop"
+comment = "Per task slot (indexed by slot number): low byte of the top of the task's\nstack area in page 1."
+
+[[range]]
+start = "3E:C181"
+end = "C1A0"
+type = "word"
+
+[[label]]
+addr = "3E:C1A1"
+name = "TaskEntry"
+comment = "Per task slot: entry point - 1 (tasks are started with rts).  Slot 0 unused."
+
+[[range]]
+start = "3E:C1A1"
+end = "C1C0"
+type = "rtsptr"

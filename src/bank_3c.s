@@ -16,7 +16,7 @@ loc_3C_8005:                       ; 3C:8005
     lda #$FF
     sta $03A9
     jsr sub_3C_804C
-    jsr sub_C06C
+    jsr TaskYield
     dec $038E
     bne loc_3C_8005
     rts
@@ -39,7 +39,7 @@ loc_3C_8038:                       ; 3C:8038
     lda (ClearPtr),y
     sta PPU_DATA
     iny
-    dec $87
+    dec SleepFrames+1
     bne loc_3C_8038
     lda PpuCtrlShadow
     ora #$80
@@ -70,7 +70,12 @@ sub_3C_804C:                       ; 3C:804C
     bcc loc_3C_8098
     cmp #$F8
     bcs loc_3C_808F
-    .byte $EE,$A1,$03,$18,$69,$10,$8D,$A0,$03,$4C,$98,$80
+    inc $03A1                       ; [static]
+    clc                             ; [static]
+    adc #$10                        ; [static]
+    sta $03A0                       ; [static]
+    jmp loc_3C_8098                 ; [static]
+
 loc_3C_808F:                       ; 3C:808F
     dec $03A1
     sec
@@ -79,10 +84,10 @@ loc_3C_808F:                       ; 3C:808F
 loc_3C_8098:                       ; 3C:8098
     lda $03A0
     and #$08
-    sta $86
+    sta SleepFrames
     lda $03A2
     and #$08
-    cmp $86
+    cmp SleepFrames
     beq loc_3C_80AB
     jsr sub_3C_80DA
 loc_3C_80AB:                       ; 3C:80AB
@@ -93,10 +98,10 @@ loc_3C_80AB:                       ; 3C:80AB
     lda $03A1
     asl a
     and #$02
-    sta $86
+    sta SleepFrames
     lda PpuCtrlShadow
     and #$FD
-    ora $86
+    ora SleepFrames
     sta PpuCtrlShadow
     lda #$00
     sta $03A4
@@ -110,14 +115,15 @@ loc_3C_80AB:                       ; 3C:80AB
 
 sub_3C_80DA:                       ; 3C:80DA
     lda #$04
-    sta $86
+    sta SleepFrames
     lda $03A9
     bmi loc_3C_80E7
-    .byte $A9,$EE,$85,$86
+    lda #$EE                        ; [static]
+    sta SleepFrames                 ; [static]
 loc_3C_80E7:                       ; 3C:80E7
     lda $03A0
     clc
-    adc $86
+    adc SleepFrames
     sta $039A
     bcs loc_3C_80F6
     cmp #$F0
@@ -153,10 +159,10 @@ loc_3C_8112:                       ; 3C:8112
     inx
     lda #$00
     sta VramBuf,x
-    stx $87
+    stx SleepFrames+1
     inx
     lda #$00
-    sta $86
+    sta SleepFrames
     sta $88
     jsr sub_3C_824F
     lda $0397
@@ -173,9 +179,9 @@ loc_3C_8157:                       ; 3C:8157
     lda (ClearPtr),y
     sta VramBuf,x
     inx
-    inc $86
+    inc SleepFrames
     inc $88
-    lda $86
+    lda SleepFrames
     cmp #$22
     beq loc_3C_81D1
 loc_3C_8167:                       ; 3C:8167
@@ -189,9 +195,9 @@ loc_3C_8172:                       ; 3C:8172
     lda (ClearPtr),y
     sta VramBuf,x
     inx
-    inc $86
+    inc SleepFrames
     inc $88
-    lda $86
+    lda SleepFrames
     cmp #$22
     beq loc_3C_81D1
     jsr sub_3C_82B9
@@ -209,7 +215,7 @@ loc_3C_8172:                       ; 3C:8172
     jmp loc_3C_814C
 
 loc_3C_81A1:                       ; 3C:81A1
-    ldy $87
+    ldy SleepFrames+1
     lda $88
     sta VramBuf,y
     lda #$00
@@ -222,7 +228,7 @@ loc_3C_81A1:                       ; 3C:81A1
     and #$E0
     sta VramBuf,x
     inx
-    stx $87
+    stx SleepFrames+1
     inx
     lda #$00
     sta $0397
@@ -236,7 +242,7 @@ loc_3C_81D1:                       ; 3C:81D1
     lda #$00
     sta VramBuf,x
     lda $88
-    ldx $87
+    ldx SleepFrames+1
     sta VramBuf,x
     lda #$FF
     sta VramBufPending
@@ -341,7 +347,13 @@ sub_3C_826C:                       ; 3C:826C
     lda ClearPtr
     cmp #$C0
     bcc loc_3C_82A5
-    .byte $18,$69,$20,$85,$8A,$A5,$8B,$69,$00,$29,$03,$85,$8B
+    clc                             ; [static]
+    adc #$20                        ; [static]
+    sta ClearPtr                    ; [static]
+    lda ClearPtr+1                  ; [static]
+    adc #$00                        ; [static]
+    and #$03                        ; [static]
+    sta ClearPtr+1                  ; [static]
 loc_3C_82A5:                       ; 3C:82A5
     lda ClearPtr+1
     ora #$20

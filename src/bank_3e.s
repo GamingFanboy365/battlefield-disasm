@@ -6,8 +6,8 @@
 
 .segment "BANK_3E"
 
-    sta $02,x
-    lda dat_C181,x
+    sta TaskStatus,x
+    lda TaskStackTop,x
     sec
     sbc #$02
     sta $88
@@ -17,16 +17,18 @@
     lda #$04
     sta ($88),y
     iny
-    lda dat_C1A1,x
+    lda TaskEntry,x
     sta ($88),y
     iny
-    lda dat_C1A2,x
+    lda TaskEntry+1,x
     sta ($88),y
     sec
     lda $88
     sbc #$02
-    sta $03,x
-loc_C027:                          ; 3E:C027
+    sta TaskSP,x
+
+; Restore Y, X, A, P from the stack and return (shared tail of the task calls).
+PullRegsReturn:                    ; 3E:C027
     pla
     tay
     pla
@@ -36,126 +38,140 @@ loc_C027:                          ; 3E:C027
     rts
 
 
-sub_C02E:                          ; 3E:C02E
-    ldx $00
+; End the current task: clear its slot and go back to the scheduler.
+; Never returns; bytes after a `jsr TaskExit` are not code.
+TaskExit:                          ; 3E:C02E
+    ldx TaskCurrent
     lda #$00
-    sta $02,x
-    jmp loc_C0B7
+    sta TaskStatus,x
+    jmp Scheduler
 
 
-sub_C037:                          ; 3E:C037
+; Stop task A (slot number) from another task.  Preserves A, X, Y and P.
+TaskKill:                          ; 3E:C037
     php
     pha
-    sta $66
+    sta TaskArg
     txa
     pha
     tya
     pha
-    ldx $66
+    ldx TaskArg
     lda #$00
-    sta $02,x
-    jmp loc_C027
+    sta TaskStatus,x
+    jmp PullRegsReturn
 
 
-sub_C048:                          ; 3E:C048
+; Suspend the current task for SleepFrames ($86/$87) NMIs.  Saves X/Y and
+; the stack pointer in the task slot, sets the waiting bit ($40) and switches
+; to the next task.  The task resumes after the jsr.
+TaskSleep:                         ; 3E:C048
     php
     pha
     txa
-    ldx $00
-    sta $42,x
+    ldx TaskCurrent
+    sta TaskSaveX,x
     tya
-    sta $43,x
+    sta TaskSaveY,x
     tsx
     txa
-    ldx $00
-    sta $03,x
-    lda $02,x
+    ldx TaskCurrent
+    sta TaskSP,x
+    lda TaskStatus,x
     ora #$40
-    sta $02,x
-    lda $86
-    sta $22,x
-    lda $87
-    sta $23,x
-    jmp loc_C0B7
+    sta TaskStatus,x
+    lda SleepFrames
+    sta TaskTimer,x
+    lda SleepFrames+1
+    sta TaskTimer+1,x
+    jmp Scheduler
 
     .byte $20,$6C,$C0
 
-sub_C06C:                          ; 3E:C06C
+; Give up the CPU until the next scheduler pass.  Saves X/Y and the stack
+; pointer in the task slot and switches to the next task.
+TaskYield:                         ; 3E:C06C
     php
     pha
     txa
-    ldx $00
-    sta $42,x
+    ldx TaskCurrent
+    sta TaskSaveX,x
     tya
-    sta $43,x
+    sta TaskSaveY,x
     tsx
     txa
-    ldx $00
-    sta $03,x
-    jmp loc_C0B7
+    ldx TaskCurrent
+    sta TaskSP,x
+    jmp Scheduler
 
 
-sub_C07F:                          ; 3E:C07F
+; Clear bit 0 of task A's status if the task is running (never called in
+; recorded play).
+TaskResume:                        ; 3E:C07F
     php                             ; [static]
     pha                             ; [static]
-    sta $66                         ; [static]
+    sta TaskArg                     ; [static]
     txa                             ; [static]
     pha                             ; [static]
     tya                             ; [static]
     pha                             ; [static]
-    ldx $66                         ; [static]
-    lda $02,x                       ; [static]
+    ldx TaskArg                     ; [static]
+    lda TaskStatus,x                ; [static]
     and #$80                        ; [static]
     bne loc_C092                    ; [static]
-    jmp loc_C027                    ; [static]
+    jmp PullRegsReturn              ; [static]
 
 loc_C092:                          ; 3E:C092
-    lda $02,x                       ; [static]
+    lda TaskStatus,x                ; [static]
     and #$FE                        ; [static]
-    sta $02,x                       ; [static]
-    jmp loc_C027                    ; [static]
+    sta TaskStatus,x                ; [static]
+    jmp PullRegsReturn              ; [static]
 
 
 sub_C09B:                          ; 3E:C09B
     php                             ; [static]
     pha                             ; [static]
-    sta $66                         ; [static]
+    sta TaskArg                     ; [static]
     txa                             ; [static]
     pha                             ; [static]
     tya                             ; [static]
     pha                             ; [static]
-    ldx $66                         ; [static]
-    lda $02,x                       ; [static]
+    ldx TaskArg                     ; [static]
+    lda TaskStatus,x                ; [static]
     and #$80                        ; [static]
     bne loc_C0AE                    ; [static]
-    jmp loc_C027                    ; [static]
+    jmp PullRegsReturn              ; [static]
 
 loc_C0AE:                          ; 3E:C0AE
-    lda $02,x                       ; [static]
+    lda TaskStatus,x                ; [static]
     ora #$01                        ; [static]
-    sta $02,x                       ; [static]
-    jmp loc_C027                    ; [static]
+    sta TaskStatus,x                ; [static]
+    jmp PullRegsReturn              ; [static]
 
-loc_C0B7:                          ; 3E:C0B7
-    ldx $00
+
+; Main loop.  Runs the next runnable task after slot TaskCurrent ($80 = runnable).
+; When every slot has had its turn, waits until FrameCounter reaches 3 (the game
+; logic runs once every three frames, 20 Hz), resets the stack and starts over.
+Scheduler:                         ; 3E:C0B7
+    ldx TaskCurrent
     cpx #$20
     beq loc_C0CF
     lda #$20
     sec
-    sbc $00
+    sbc TaskCurrent
     lsr a
     tay
     lda #$80
 loc_C0C6:                          ; 3E:C0C6
     inx
     inx
-    cmp $02,x
-    beq loc_C0EC
+    cmp TaskStatus,x
+    beq Scheduler_SwitchTo
     dey
     bne loc_C0C6
 loc_C0CF:                          ; 3E:C0CF
     lda #$00
-    sta $00
+    sta TaskCurrent
     ldx #$F3
     txs
     lda PpuCtrlShadow
@@ -168,17 +184,20 @@ loc_C0DF:                          ; 3E:C0DF
     bcc loc_C0DF
     lda #$00
     sta FrameCounter
-    jmp loc_C0B7
+    jmp Scheduler
 
-loc_C0EC:                          ; 3E:C0EC
-    stx $00
-    lda $03,x
+
+; Switch to task X: restore its stack pointer, X and Y, then `pla / plp / rts`
+; back to where it last yielded.
+Scheduler_SwitchTo:                ; 3E:C0EC
+    stx TaskCurrent
+    lda TaskSP,x
     tax
     txs
-    ldx $00
-    lda $43,x
+    ldx TaskCurrent
+    lda TaskSaveY,x
     tay
-    lda $42,x
+    lda TaskSaveX,x
     tax
     pla
     plp
@@ -192,7 +211,7 @@ sub_C0FD:                          ; 3E:C0FD
     sta $071D
 loc_C104:                          ; 3E:C104
     lda $071D
-    jsr sub_C037
+    jsr TaskKill
     inc $071D
     inc $071D
     lda $071D
@@ -232,19 +251,52 @@ sub_C124:                          ; 3E:C124
     rts
 
 dat_C15D:                          ; 3E:C15D
-    .byte $18,$01,$01,$28,$18,$1E,$01,$30,$18,$19,$01,$38,$18,$02,$01,$C0
-    .byte $18,$1E,$01,$C8,$18,$19,$01,$D0
+    .byte $18,$01,$01,$28,$18,$1E,$01,$30,$18,$19,$01,$38
+dat_C169:                          ; 3E:C169
+    .byte $18,$02,$01,$C0,$18,$1E,$01,$C8,$18,$19,$01,$D0
 dat_C175:                          ; 3E:C175
     .byte $D0,$27,$01,$D0,$D0,$1A,$01,$D8,$D0,$FF,$03,$E0
-dat_C181:                          ; 3E:C181
-    .byte $00,$00,$0B,$00,$1B,$00,$2B,$00,$3C,$00,$4D,$00,$5E,$00,$6F,$00
-    .byte $80,$00,$91,$00,$A2,$00,$B3,$00,$C4,$00,$D1,$00,$DE,$00,$EB,$00
-dat_C1A1:                          ; 3E:C1A1
-    .byte $00
-dat_C1A2:                          ; 3E:C1A2
-    .byte $00,$B4,$B4,$2A,$B6,$C0,$C1,$60,$CE,$04,$EA,$3D,$EA,$71,$EA,$A5
-    .byte $EA,$E9,$EA,$22,$EB,$31,$EB,$40,$EB,$2A,$B2,$5E,$B3,$DD,$B3
-loc_C1C1:                          ; 3E:C1C1
+
+; Per task slot (indexed by slot number): low byte of the top of the task's
+; stack area in page 1.
+TaskStackTop:                      ; 3E:C181
+    .word $0000
+    .word $000B
+    .word $001B
+    .word $002B
+    .word $003C
+    .word $004D
+    .word $005E
+    .word $006F
+    .word $0080
+    .word $0091
+    .word $00A2
+    .word $00B3
+    .word $00C4
+    .word $00D1
+    .word $00DE
+    .word $00EB
+
+; Per task slot: entry point - 1 (tasks are started with rts).  Slot 0 unused.
+TaskEntry:                         ; 3E:C1A1
+    .word $0000
+    .word sub_B4B5-1
+    .word sub_B62B-1
+    .word sub_C1C1-1
+    .word sub_CE61-1
+    .word sub_EA05-1
+    .word sub_EA3E-1
+    .word sub_EA72-1
+    .word sub_EAA6-1
+    .word sub_EAEA-1
+    .word sub_EB23-1
+    .word sub_EB32-1
+    .word sub_EB41-1
+    .word sub_B22B-1
+    .word sub_B35F-1
+    .word sub_B3DE-1
+
+sub_C1C1:                          ; 3E:C1C1
     ldx #$00
     ldy #$00
 loc_C1C5:                          ; 3E:C1C5
@@ -270,12 +322,12 @@ loc_C1EA:                          ; 3E:C1EA
     bne loc_C1C5
 loc_C1EF:                          ; 3E:C1EF
     lda #$04
-    sta $87
+    sta SleepFrames+1
 loc_C1F3:                          ; 3E:C1F3
     lda #$FF
     sta $03AF,y
     iny
-    dec $87
+    dec SleepFrames+1
     bne loc_C1F3
     lda #$AF
     sta $9C
@@ -305,7 +357,7 @@ loc_C226:                          ; 3E:C226
     lda #$02                        ; [static]
     sta $9F                         ; [static]
 loc_C22E:                          ; 3E:C22E
-    jsr loc_C251
+    jsr sub_C251
     ldy #$00
     lda $9E
     sta ClearPtr
@@ -321,10 +373,11 @@ loc_C23B:                          ; 3E:C23B
     jmp loc_C23B
 
 loc_C24B:                          ; 3E:C24B
-    jsr sub_C06C
-    jmp loc_C1C1
+    jsr TaskYield
+    jmp sub_C1C1
 
-loc_C251:                          ; 3E:C251
+
+sub_C251:                          ; 3E:C251
     ldy #$01
     lda ($9C),y
     cmp #$FF
@@ -353,7 +406,7 @@ loc_C25A:                          ; 3E:C25A
     lda ($88),y
     sta ClearPtr+1
     lda (ClearPtr,x)
-    sta $87
+    sta SleepFrames+1
     jsr sub_C344
     lda (ClearPtr,x)
     asl a
@@ -423,9 +476,10 @@ loc_C2BB:                          ; 3E:C2BB
     sta $9F
     cmp #$03
     bcc loc_C309
-    .byte $60
+    rts                             ; [static]
+
 loc_C309:                          ; 3E:C309
-    dec $87
+    dec SleepFrames+1
     bne loc_C2BB
     clc
     lda $9C
@@ -434,7 +488,7 @@ loc_C309:                          ; 3E:C309
     lda $9D
     adc #$00
     sta $9D
-    jmp loc_C251
+    jmp sub_C251
 
 loc_C31D:                          ; 3E:C31D
     jsr sub_C344
@@ -449,7 +503,7 @@ loc_C31D:                          ; 3E:C31D
 sub_C336:                          ; 3E:C336
     inc $A0
     bne loc_C33C
-    .byte $E6,$A1
+    inc $A1                         ; [static]
 loc_C33C:                          ; 3E:C33C
     rts
 
@@ -649,6 +703,8 @@ loc_C349:                          ; 3E:C349
     .byte $02,$02,$02,$02,$02,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03
     .byte $03,$03,$03,$03,$03,$01,$02,$02,$02,$02,$02,$02,$02,$02,$02,$02
     .byte $02,$02,$02,$02,$02
+
+sub_CE61:                          ; 3E:CE61
     ldx #$00
     lda $048E
     ora #$08
@@ -668,7 +724,13 @@ loc_C349:                          ; 3E:C349
     sta $04F2
     lda $07BC
     beq loc_CE9C
-    .byte $AD,$37,$04,$D0,$03,$4C,$52,$CF,$4C,$5C,$CF
+    lda $0437                       ; [static]
+    bne loc_CE99                    ; [static]
+    jmp loc_CF52                    ; [static]
+
+loc_CE99:                          ; 3E:CE99
+    jmp loc_CF5C                    ; [static]
+
 loc_CE9C:                          ; 3E:CE9C
     lda $0437
     beq loc_CEA4
@@ -677,7 +739,8 @@ loc_CE9C:                          ; 3E:CE9C
 loc_CEA4:                          ; 3E:CEA4
     lda #$A0
     sta $04D9
-    jsr sub_C06C
+    jsr TaskYield
+loc_CEAC:                          ; 3E:CEAC
     lda #$00
     sta $050B
     lda #$08
@@ -685,7 +748,7 @@ loc_CEA4:                          ; 3E:CEA4
 loc_CEB6:                          ; 3E:CEB6
     lda #$0A
     jsr sub_A06B
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$28
     bcc loc_CEB6
     lda #$0A
@@ -696,38 +759,38 @@ loc_CEB6:                          ; 3E:CEB6
     lda #$15
     jsr sub_A06B
 loc_CED4:                          ; 3E:CED4
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$08
     bcc loc_CED4
     inc $04D9
     lda #$00
     sta $069B
 loc_CEE3:                          ; 3E:CEE3
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$08
     bcc loc_CEE3
     inc $04D9
-    jsr sub_C06C
-    jsr sub_C06C
-    jsr sub_C06C
+    jsr TaskYield
+    jsr TaskYield
+    jsr TaskYield
     inc $04D9
     lda #$08
     sta $050B,x
     lda #$00
     sta $069B
 loc_CF03:                          ; 3E:CF03
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$0A
     bcc loc_CF03
     inc $04D9
     lda #$00
     sta $069B
 loc_CF12:                          ; 3E:CF12
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$14
     bcc loc_CF12
 loc_CF19:                          ; 3E:CF19
-    jsr loc_CF91
+    jsr sub_CF91
     lda $04A7,x
     cmp #$C0
     bcc loc_CF19
@@ -735,22 +798,23 @@ loc_CF19:                          ; 3E:CF19
     lda #$00
     sta $069B
 loc_CF2B:                          ; 3E:CF2B
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$08
     bcc loc_CF2B
     inc $04D9
-    jsr sub_C06C
-    jsr sub_C06C
-    jsr sub_C06C
+    jsr TaskYield
+    jsr TaskYield
+    jsr TaskYield
     inc $04D9
     lda #$00
     sta $050B
     lda #$00
     sta $069B
 loc_CF4B:                          ; 3E:CF4B
-    jsr loc_CF91
+    jsr sub_CF91
     cmp #$0A
     bcc loc_CF4B
+loc_CF52:                          ; 3E:CF52
     lda #$0E
     jsr sub_A06B
     lda #$16
@@ -774,14 +838,15 @@ loc_CF5C:                          ; 3E:CF5C
     lda $048E
     and #$BE
     sta $048E
-    jsr sub_C06C
+    jsr TaskYield
     jmp loc_CFA3
 
-loc_CF91:                          ; 3E:CF91
+
+sub_CF91:                          ; 3E:CF91
     lda #$08
     jsr sub_AE9E
     jsr sub_B02D
-    jsr sub_C06C
+    jsr TaskYield
     inc $069B
     lda $069B
     rts
@@ -796,7 +861,7 @@ loc_CFAC:                          ; 3E:CFAC
     inx
     cpx #$03
     bne loc_CFA5
-    jsr sub_C06C
+    jsr TaskYield
     jmp loc_CFA3
 
 loc_CFB7:                          ; 3E:CFB7
@@ -846,7 +911,8 @@ loc_D00B:                          ; 3E:D00B
     beq loc_D018
     jsr sub_B225
     beq loc_D018
-    .byte $4C,$9C,$D3
+    jmp loc_D39C                    ; [static]
+
 loc_D018:                          ; 3E:D018
     lda $0785
     and #$80
@@ -873,7 +939,8 @@ loc_D03F:                          ; 3E:D03F
     lda $0437
     cmp #$FF
     bne loc_D04F
-    .byte $4C,$35,$D4
+    jmp loc_D435                    ; [static]
+
 loc_D04F:                          ; 3E:D04F
     jmp loc_CFAC
 
@@ -882,11 +949,41 @@ sub_D052:                          ; 3E:D052
     lda $048E,x
     and #$80
     beq loc_D0A0
-    .byte $E0,$01,$D0,$23,$AD,$88,$05,$38,$E9,$15,$B0,$0F,$9D,$88,$05,$AD
-    .byte $6F,$05,$38,$E9,$01,$9D,$6F,$05,$4C,$A0,$D0,$9D,$88,$05,$AD,$6F
-    .byte $05,$9D,$6F,$05,$4C,$A0,$D0,$AD,$88,$05,$18,$69,$15,$90,$0F,$9D
-    .byte $88,$05,$AD,$6F,$05,$18,$69,$01,$9D,$6F,$05,$4C,$A0,$D0,$9D,$88
-    .byte $05,$AD,$6F,$05,$9D,$6F,$05
+    cpx #$01                        ; [static]
+    bne loc_D080                    ; [static]
+    lda $0588                       ; [static]
+    sec                             ; [static]
+    sbc #$15                        ; [static]
+    bcs loc_D074                    ; [static]
+    sta $0588,x                     ; [static]
+    lda $056F                       ; [static]
+    sec                             ; [static]
+    sbc #$01                        ; [static]
+    sta $056F,x                     ; [static]
+    jmp loc_D0A0                    ; [static]
+
+loc_D074:                          ; 3E:D074
+    sta $0588,x                     ; [static]
+    lda $056F                       ; [static]
+    sta $056F,x                     ; [static]
+    jmp loc_D0A0                    ; [static]
+
+loc_D080:                          ; 3E:D080
+    lda $0588                       ; [static]
+    clc                             ; [static]
+    adc #$15                        ; [static]
+    bcc loc_D097                    ; [static]
+    sta $0588,x                     ; [static]
+    lda $056F                       ; [static]
+    clc                             ; [static]
+    adc #$01                        ; [static]
+    sta $056F,x                     ; [static]
+    jmp loc_D0A0                    ; [static]
+
+loc_D097:                          ; 3E:D097
+    sta $0588,x                     ; [static]
+    lda $056F                       ; [static]
+    sta $056F,x                     ; [static]
 loc_D0A0:                          ; 3E:D0A0
     rts
 
@@ -936,13 +1033,13 @@ sub_D0D5:                          ; 3E:D0D5
 sub_D0EA:                          ; 3E:D0EA
     lda #$00
     sta $050B
-    jmp loc_CF91
+    jmp sub_CF91
 
 
 sub_D0F2:                          ; 3E:D0F2
     lda #$08
     sta $050B
-    jmp loc_CF91
+    jmp sub_CF91
 
 
 sub_D0FA:                          ; 3E:D0FA
@@ -1330,7 +1427,13 @@ loc_D3B3:                          ; 3E:D3B3
     lda $069B,x
     cpx #$00
     beq loc_D3C9
-    .byte $29,$0F,$C9,$04,$F0,$16,$18,$69,$80,$4C,$D3,$D3
+    and #$0F                        ; [static]
+    cmp #$04                        ; [static]
+    beq loc_D3D9                    ; [static]
+    clc                             ; [static]
+    adc #$80                        ; [static]
+    jmp loc_D3D3                    ; [static]
+
 loc_D3C9:                          ; 3E:D3C9
     lsr a
     and #$0F
@@ -1338,6 +1441,7 @@ loc_D3C9:                          ; 3E:D3C9
     beq loc_D3D9
     clc
     adc #$90
+loc_D3D3:                          ; 3E:D3D3
     sta $04D9,x
     jmp loc_CFAC
 
@@ -1346,12 +1450,12 @@ loc_D3D9:                          ; 3E:D3D9
     bne loc_D406
     lda #$8F
     sta $04D9
-    jsr sub_C06C
+    jsr TaskYield
     lda #$5A
-    sta $86
+    sta SleepFrames
     lda #$00
-    sta $87
-    jsr sub_C048
+    sta SleepFrames+1
+    jsr TaskSleep
     lda #$FF
     sta $048C
     lda #$00
@@ -1359,7 +1463,8 @@ loc_D3D9:                          ; 3E:D3D9
     sta $048F
     sta $0490
     sta $05EC
-    jsr sub_C02E
+    jsr TaskExit
+
 loc_D406:                          ; 3E:D406
     lda #$00                        ; [static]
     sta $048E,x                     ; [static]
@@ -1385,12 +1490,43 @@ loc_D42D:                          ; 3E:D42D
     sta $04D9,x                     ; [static]
     jmp loc_D42A                    ; [static]
 
-    .byte $A9,$A0,$9D,$D9,$04,$20,$6C,$C0,$A9,$01,$8D,$96,$03,$9D,$05,$06
-    .byte $A9,$00,$8D,$99,$03,$9D,$37,$06,$A9,$02,$8D,$97,$03,$9D,$1E,$06
-    .byte $A9,$D0,$8D,$9A,$03,$9D,$50,$06,$20,$12,$AF,$20,$1F,$AC,$9D,$0B
-    .byte $05,$A9,$08,$20,$9E,$AE,$20,$2D,$B0,$20,$6C,$C0,$20,$58,$AF,$20
-    .byte $12,$AF,$20,$4A,$A8,$90,$C1,$20,$6C,$C0,$AD,$37,$04,$D0,$F8,$AD
-    .byte $8E,$04,$09,$40,$8D,$8E,$04,$4C,$AC,$CE
+loc_D435:                          ; 3E:D435
+    lda #$A0                        ; [static]
+    sta $04D9,x                     ; [static]
+    jsr TaskYield                   ; [static]
+loc_D43D:                          ; 3E:D43D
+    lda #$01                        ; [static]
+    sta $0396                       ; [static]
+    sta $0605,x                     ; [static]
+    lda #$00                        ; [static]
+    sta $0399                       ; [static]
+    sta $0637,x                     ; [static]
+    lda #$02                        ; [static]
+    sta $0397                       ; [static]
+    sta $061E,x                     ; [static]
+    lda #$D0                        ; [static]
+    sta $039A                       ; [static]
+    sta $0650,x                     ; [static]
+    jsr sub_AF12                    ; [static]
+    jsr sub_AC1F                    ; [static]
+    sta $050B,x                     ; [static]
+    lda #$08                        ; [static]
+    jsr sub_AE9E                    ; [static]
+    jsr sub_B02D                    ; [static]
+    jsr TaskYield                   ; [static]
+    jsr sub_AF58                    ; [static]
+    jsr sub_AF12                    ; [static]
+    jsr sub_A84A                    ; [static]
+    bcc loc_D43D                    ; [static]
+loc_D47C:                          ; 3E:D47C
+    jsr TaskYield                   ; [static]
+    lda $0437                       ; [static]
+    bne loc_D47C                    ; [static]
+    lda $048E                       ; [static]
+    ora #$40                        ; [static]
+    sta $048E                       ; [static]
+    jmp loc_CEAC                    ; [static]
+
 loc_D48F:                          ; 3E:D48F
     lda #$FF                        ; [static]
     sta $069B,x                     ; [static]
@@ -1545,7 +1681,7 @@ sub_D598:                          ; 3E:D598
     lda PpuMaskShadow
     and #$E7
     sta PpuMaskShadow
-    jsr sub_C06C
+    jsr TaskYield
     jsr sub_E039
     lda $07BC
     bne loc_D5C4
@@ -1564,9 +1700,9 @@ loc_D5CA:                          ; 3E:D5CA
     lda PpuMaskShadow
     ora #$18
     sta PpuMaskShadow
-    jsr sub_C06C
+    jsr TaskYield
     lda #$08
-    jsr sub_BFEC
+    jsr TaskStart
     lda #$00
     sta $0433
     sec
@@ -1599,12 +1735,25 @@ loc_D61C:                          ; 3E:D61C
     lda $048E,y
     and #$08
     beq loc_D642
-    .byte $B9,$8E,$04,$29,$EF,$09,$02,$99,$8E,$04,$A9,$00,$99,$0B,$05,$C8
-    .byte $C0,$03,$90,$E5,$AD,$8E,$04,$09,$04,$8D,$8E,$04,$4C,$47,$D6
+    lda $048E,y                     ; [static]
+    and #$EF                        ; [static]
+    ora #$02                        ; [static]
+    sta $048E,y                     ; [static]
+    lda #$00                        ; [static]
+    sta $050B,y                     ; [static]
+    iny                             ; [static]
+    cpy #$03                        ; [static]
+    bcc loc_D61C                    ; [static]
+    lda $048E                       ; [static]
+    ora #$04                        ; [static]
+    sta $048E                       ; [static]
+    jmp loc_D647                    ; [static]
+
 loc_D642:                          ; 3E:D642
     iny
     cpy #$03
     bcc loc_D61C
+loc_D647:                          ; 3E:D647
     lda #$03
     sta $0436
     ldx #$0B
@@ -1615,9 +1764,9 @@ loc_D650:                          ; 3E:D650
     cpx #$0E
     bcc loc_D650
     lda #$1A
-    jsr sub_BFEC
+    jsr TaskStart
     lda #$1C
-    jsr sub_BFEC
+    jsr TaskStart
     jsr sub_BA52
     lda $0384
     bne loc_D682
@@ -1646,7 +1795,7 @@ loc_D68C:                          ; 3E:D68C
     asl a
     clc
     adc #$08
-    jsr sub_BFEC
+    jsr TaskStart
     inc $071E
     inc $071D
     lda $071D
@@ -1708,7 +1857,7 @@ loc_D6FD:                          ; 3E:D6FD
     sta $03A8
     sta $03A9
     jsr sub_3C_804C
-    jsr sub_C06C
+    jsr TaskYield
     jmp loc_D6FD
 
 loc_D71B:                          ; 3E:D71B
@@ -1724,7 +1873,7 @@ loc_D720:                          ; 3E:D720
     sta $03A8
     sta $03A9
     jsr sub_3C_804C
-    jsr sub_C06C
+    jsr TaskYield
     jmp loc_D720
 
 loc_D73D:                          ; 3E:D73D
@@ -1740,12 +1889,12 @@ loc_D742:                          ; 3E:D742
     asl a
     clc
     adc #$08
-    jsr sub_C037
+    jsr TaskKill
     inc $071D
     lda $071D
     cmp #$13
     bne loc_D742
-    jsr sub_C06C
+    jsr TaskYield
     lda #$00
     sta $078C
     lda $03A1
@@ -1818,7 +1967,8 @@ loc_D7D3:                          ; 3E:D7D3
     adc #$05
     cmp #$3C
     bcc loc_D7E5
-    .byte $4C,$78,$D8
+    jmp loc_D878                    ; [static]
+
 loc_D7E5:                          ; 3E:D7E5
     tay
     jmp loc_D7D3
@@ -1833,14 +1983,20 @@ loc_D7E9:                          ; 3E:D7E9
     bcs loc_D815
     sta $B0
     ldx #$00
+loc_D7FC:                          ; 3E:D7FC
     lda dat_E9EE,x
     cmp $B0
     beq loc_D80B
-    .byte $E8,$E0,$05,$90,$F4,$4C,$13,$D8
+    inx                             ; [static]
+    cpx #$05                        ; [static]
+    bcc loc_D7FC                    ; [static]
+    jmp loc_D813                    ; [static]
+
 loc_D80B:                          ; 3E:D80B
     lda #$00
     sta $0717
     jsr sub_DC8B
+loc_D813:                          ; 3E:D813
     lda $B0
 loc_D815:                          ; 3E:D815
     asl a
@@ -1955,7 +2111,7 @@ loc_D8CA:                          ; 3E:D8CA
     asl a
     clc
     adc #$08
-    jsr sub_BFEC
+    jsr TaskStart
     ldy $071D
     dec $071B
     bne loc_D8C2
@@ -2103,22 +2259,39 @@ loc_D9F8:                          ; 3E:D9F8
     lda $0447
     cmp #$C8
     bcc loc_DA25
-    .byte $A9,$1E,$20,$EC,$BF,$EE,$46,$04,$4C,$20,$DA
+    lda #$1E                        ; [static]
+    jsr TaskStart                   ; [static]
+    inc $0446                       ; [static]
+    jmp loc_DA20                    ; [static]
+
 loc_DA14:                          ; 3E:DA14
     lda $0447                       ; [static]
     cmp #$96                        ; [static]
     bcc loc_DA25                    ; [static]
     lda #$1E                        ; [static]
-    jsr sub_BFEC                    ; [static]
+    jsr TaskStart                   ; [static]
+loc_DA20:                          ; 3E:DA20
     lda #$00                        ; [static]
     sta $0447                       ; [static]
 loc_DA25:                          ; 3E:DA25
     lda $0384
     beq loc_DA69
-    .byte $AD,$83,$07,$D0,$0E,$AC,$84,$07,$C8,$B9,$68,$E0,$8D,$83,$07,$C8
-    .byte $8C,$84,$07,$CE,$83,$07,$AC,$84,$07,$B9,$68,$E0,$4C,$87,$DC,$A5
-    .byte $98,$CD,$85,$07,$F0,$16,$AC,$84,$07,$C8,$99,$00,$70,$AD,$83,$07
-    .byte $99,$FD,$6F,$C8,$A9,$00,$8D,$83,$07,$8C,$84,$07,$EE,$83,$07
+    lda $0783                       ; [static]
+    bne loc_DA3D                    ; [static]
+    ldy $0784                       ; [static]
+    iny                             ; [static]
+    lda dat_E068,y                  ; [static]
+    sta $0783                       ; [static]
+    iny                             ; [static]
+    sty $0784                       ; [static]
+loc_DA3D:                          ; 3E:DA3D
+    dec $0783                       ; [static]
+    ldy $0784                       ; [static]
+    lda dat_E068,y                  ; [static]
+    jmp loc_DC87                    ; [static]
+
+    .byte $A5,$98,$CD,$85,$07,$F0,$16,$AC,$84,$07,$C8,$99,$00,$70,$AD,$83
+    .byte $07,$99,$FD,$6F,$C8,$A9,$00,$8D,$83,$07,$8C,$84,$07,$EE,$83,$07
 loc_DA69:                          ; 3E:DA69
     jsr sub_DC7B
     lda $048C
@@ -2130,14 +2303,40 @@ loc_DA76:                          ; 3E:DA76
     lda $03A1
     and #$07
     bne loc_DAB4
-    .byte $AD,$A0,$03,$C9,$81,$B0,$30,$C9,$71,$90,$1F,$A0,$03,$A9,$00,$99
-    .byte $8E,$04,$C8,$C0,$0B,$90,$F8,$A0,$0E,$B9,$8E,$04,$F0,$05,$09,$01
-    .byte $99,$8E,$04,$C8,$C0,$16,$90,$F1,$B0,$0D,$20,$55,$DC,$AD,$A0,$03
-    .byte $C9,$61,$B0,$03,$4C,$96,$DC
+    lda $03A0                       ; [static]
+    cmp #$81                        ; [static]
+    bcs loc_DAB4                    ; [static]
+    cmp #$71                        ; [static]
+    bcc loc_DAA7                    ; [static]
+    ldy #$03                        ; [static]
+    lda #$00                        ; [static]
+loc_DA8C:                          ; 3E:DA8C
+    sta $048E,y                     ; [static]
+    iny                             ; [static]
+    cpy #$0B                        ; [static]
+    bcc loc_DA8C                    ; [static]
+    ldy #$0E                        ; [static]
+loc_DA96:                          ; 3E:DA96
+    lda $048E,y                     ; [static]
+    beq loc_DAA0                    ; [static]
+    ora #$01                        ; [static]
+    sta $048E,y                     ; [static]
+loc_DAA0:                          ; 3E:DAA0
+    iny                             ; [static]
+    cpy #$16                        ; [static]
+    bcc loc_DA96                    ; [static]
+    bcs loc_DAB4                    ; [static]
+loc_DAA7:                          ; 3E:DAA7
+    jsr sub_DC55                    ; [static]
+    lda $03A0                       ; [static]
+    cmp #$61                        ; [static]
+    bcs loc_DAB4                    ; [static]
+    jmp loc_DC96                    ; [static]
+
 loc_DAB4:                          ; 3E:DAB4
     lda $0384
     bne loc_DAC1
-    lda $98
+    lda JoyHeld
     lda #$00
     and #$10
     bne loc_DAC4
@@ -2168,7 +2367,7 @@ loc_DADD:                          ; 3E:DADD
     lda #$03                        ; [static]
     jsr sub_A06B                    ; [static]
 loc_DAEC:                          ; 3E:DAEC
-    jsr sub_C06C                    ; [static]
+    jsr TaskYield                   ; [static]
     ldy #$05                        ; [static]
     lda #$03                        ; [static]
 loc_DAF3:                          ; 3E:DAF3
@@ -2184,25 +2383,25 @@ loc_DAF3:                          ; 3E:DAF3
     jsr sub_A06B                    ; [static]
     jsr sub_A0D0                    ; [static]
 loc_DB0D:                          ; 3E:DB0D
-    jsr sub_C06C                    ; [static]
+    jsr TaskYield                   ; [static]
     lda #$FF                        ; [static]
     sta $038D                       ; [static]
-    lda $98                         ; [static]
+    lda JoyHeld                     ; [static]
     and #$10                        ; [static]
     bne loc_DB0D                    ; [static]
 loc_DB1B:                          ; 3E:DB1B
-    jsr sub_C06C                    ; [static]
-    lda $98                         ; [static]
+    jsr TaskYield                   ; [static]
+    lda JoyHeld                     ; [static]
     and #$10                        ; [static]
     beq loc_DB1B                    ; [static]
 loc_DB24:                          ; 3E:DB24
-    jsr sub_C06C                    ; [static]
-    lda $98                         ; [static]
+    jsr TaskYield                   ; [static]
+    lda JoyHeld                     ; [static]
     and #$10                        ; [static]
     bne loc_DB24                    ; [static]
     lda #$06                        ; [static]
 loc_DB2F:                          ; 3E:DB2F
-    jsr sub_C07F                    ; [static]
+    jsr TaskResume                  ; [static]
     clc                             ; [static]
     adc #$02                        ; [static]
     cmp #$20                        ; [static]
@@ -2227,13 +2426,15 @@ loc_DB5C:                          ; 3E:DB5C
     lda $078D
     cmp #$FF
     bne loc_DB66
-    .byte $4C,$3B,$DC
+    jmp loc_DC3B                    ; [static]
+
 loc_DB66:                          ; 3E:DB66
     cmp #$01
     beq loc_DB9A
     cmp #$02
     bne loc_DB71
-    .byte $4C,$E4,$DB
+    jmp loc_DBE4                    ; [static]
+
 loc_DB71:                          ; 3E:DB71
     ldy #$00
 loc_DB73:                          ; 3E:DB73
@@ -2265,7 +2466,7 @@ loc_DB9A:                          ; 3E:DB9A
     jmp loc_DC3B                    ; [static]
 
 loc_DBA7:                          ; 3E:DBA7
-    jsr sub_C06C                    ; [static]
+    jsr TaskYield                   ; [static]
     ldy #$0E                        ; [static]
     lda #$08                        ; [static]
     sta $048E,y                     ; [static]
@@ -2284,11 +2485,12 @@ loc_DBA7:                          ; 3E:DBA7
     lda #$40                        ; [static]
     sta $053D,y                     ; [static]
     lda #$0A                        ; [static]
-    jsr sub_BFEC                    ; [static]
+    jsr TaskStart                   ; [static]
     lda #$02                        ; [static]
     sta $078D                       ; [static]
     lda #$00                        ; [static]
     sta $078E                       ; [static]
+loc_DBE4:                          ; 3E:DBE4
     lda $078E                       ; [static]
     and #$01                        ; [static]
     bne loc_DC05                    ; [static]
@@ -2324,7 +2526,7 @@ loc_DC28:                          ; 3E:DC28
     lda $049C                       ; [static]
     ora #$08                        ; [static]
     sta $049C                       ; [static]
-    jsr sub_C06C                    ; [static]
+    jsr TaskYield                   ; [static]
     jmp loc_DA69                    ; [static]
 
     .byte $A9,$FF,$8D,$8D,$07
@@ -2335,7 +2537,7 @@ loc_DC3B:                          ; 3E:DC3B
     sta $03A8
     sta $03A9
     jsr sub_3C_804C
-    jsr sub_C06C
+    jsr TaskYield
     jmp loc_D7A9
 
 dat_DC51:                          ; 3E:DC51
@@ -2367,7 +2569,7 @@ loc_DC7A:                          ; 3E:DC7A
 sub_DC7B:                          ; 3E:DC7B
     lda $0386
     bne loc_DC85
-    lda $98
+    lda JoyHeld
     jmp loc_DC87
 
 loc_DC85:                          ; 3E:DC85
@@ -2386,6 +2588,7 @@ loc_DC8F:                          ; 3E:DC8F
     bpl loc_DC8F
     rts
 
+loc_DC96:                          ; 3E:DC96
     .byte $A9,$FF,$8D,$37,$04,$20,$6C,$C0,$20,$FD,$C0,$A2,$0B,$A9,$00,$9D
     .byte $8E,$04,$E8,$E0,$0E,$90,$F8,$20,$6C,$C0,$AD,$8C,$04,$F0,$08,$A9
     .byte $00,$8D,$37,$04,$4C,$D9,$DF,$AD,$D9,$04,$C9,$A0,$D0,$E9,$20,$04
@@ -2444,11 +2647,11 @@ loc_DFD9:                          ; 3E:DFD9
     lda #$00
     sta $078D
     jsr sub_3C_9FDB
-    jsr sub_C06C
+    jsr TaskYield
     lda #$00
     sec
     sbc $03A1
-    sta $86
+    sta SleepFrames
     and #$07
     beq loc_DFFB
     cmp #$01
@@ -2456,6 +2659,6 @@ loc_DFD9:                          ; 3E:DFD9
     cmp #$05
     bcc *+12  ; -> loc_E005
 loc_DFFB:                          ; 3E:DFFB
-    dec $86
-    lda $86
+    dec SleepFrames
+    lda SleepFrames
     .byte $29

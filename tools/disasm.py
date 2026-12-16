@@ -198,7 +198,23 @@ class Disasm:
                 o = self.resolve(s, t)
                 if o is not None:
                     seeds.append((o, False))
+        for s, e, t, it in self.ranges:
+            if t in ('ptr', 'rtsptr') and it.get('code', t == 'rtsptr'):
+                for k in range(s, e, 2):
+                    v = (self.rom[k] | self.rom[k + 1] << 8) + (1 if t == 'rtsptr' else 0)
+                    o = self.resolve(s, v)
+                    if o is not None and v != (1 if t == 'rtsptr' else 0):
+                        seeds.append((o, False))
+                        self.refs[o].add(s)
+                        self.label_kind.setdefault(o, 'sub' if t == 'rtsptr' else 'loc')
         return seeds
+
+    def range_start(self, o):
+        """Start of the annotated range strictly containing o (not at its start)."""
+        for s, e, t, _ in self.ranges:
+            if s < o < e:
+                return s
+        return None
 
     def in_annotated_data(self, o):
         for s, e, t, _ in self.ranges:
@@ -211,12 +227,13 @@ class Disasm:
         work = self.code_seeds()
         while work:
             o, executed = work.pop()
+            fallthrough = False
             while True:
                 if o in self.istart or self.bank_of(o) not in CODE_BANKS:
                     break
                 op = self.rom[o]
                 if op not in OPS:
-                    if executed:
+                    if self.cdl[o] & F_OP:
                         self.conflicts.append((o, 'executed unofficial opcode %02X' % op))
                     break
                 m, mode = OPS[op]
@@ -226,8 +243,10 @@ class Disasm:
                 ex = bool(self.cdl[o] & F_OP)
                 if not ex:
                     # static flow must not run into data the CPU read, or annotated data
+                    # (the 6502 does a dummy read of the byte after a branch or an implied
+                    # instruction, so a data flag on the first fallthrough byte means nothing)
                     bad = any((self.cdl[o + k] & (F_DATA | F_DMA | F_OAM)) and not (self.cdl[o + k] & F_OP)
-                              for k in range(size)) or self.in_annotated_data(o)
+                              for k in range(1 if fallthrough else 0, size)) or self.in_annotated_data(o)
                     if bad:
                         break
                     if any(self.kind.get(o + k) for k in range(size)):
@@ -261,6 +280,7 @@ class Disasm:
                 if m in STOP:
                     break
                 o += size
+                fallthrough = True
 
     def find_data_refs(self):
         for o, (m, mode, size, ex) in self.istart.items():
@@ -309,6 +329,9 @@ class Disasm:
         to = self.resolve(o, val) if val >= 0x6000 else None
         if to is not None and to in self.labelled:
             txt = self.name(to)
+        elif to is not None and self.range_start(to) is not None:
+            rs = self.range_start(to)
+            txt = '%s+%d' % (self.name(rs), to - rs)
         elif to is not None:
             # inside an instruction or a data label: label+n
             base = to
@@ -430,12 +453,13 @@ class Disasm:
     def emit_range(self, s, e, t, it):
         out = []
         per = it.get('per_line', 16)
-        if t in ('word', 'ptr'):
+        if t in ('word', 'ptr', 'rtsptr'):
+            adj = 1 if t == 'rtsptr' else 0
             for k in range(s, e, 2):
                 v = self.rom[k] | self.rom[k + 1] << 8
-                to = self.resolve(s, v) if t == 'ptr' else None
+                to = self.resolve(s, v + adj) if t != 'word' else None
                 if to is not None and to in self.labelled:
-                    out.append('    .word %s' % self.name(to))
+                    out.append('    .word %s%s' % (self.name(to), '-1' if adj else ''))
                 else:
                     out.append('    .word $%04X' % v)
         elif t in ('ptrlo', 'ptrhi'):
@@ -464,6 +488,9 @@ class Disasm:
         self.find_data_refs()
         # labels: referenced targets + annotated names
         self.labelled = set(o for o in self.refs if self.bank_of(o) in CODE_BANKS) | set(self.labels)
+        self.labelled = set(o for o in self.labelled if self.range_start(o) is None)
+        for s, e, t, _ in self.ranges:
+            self.labelled.add(s)
         # never emit a label inside an instruction's operand
         for o in list(self.labelled):
             if self.kind.get(o) == 'operand':
@@ -518,6 +545,34 @@ def write_labels_inc(d, path):
         f.write('\n'.join(out) + '\n')
 
 
+def load_annotations(path):
+    """data/annotations.toml plus every data/annotations/*.toml, merged."""
+    files = [path] if os.path.exists(path) else []
+    d = os.path.join(os.path.dirname(path), 'annotations')
+    if os.path.isdir(d):
+        files += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith('.toml')]
+    out = {}
+    names = {}
+    for fn in files:
+        t = tomllib.load(open(fn, 'rb'))
+        for k, v in t.items():
+            if isinstance(v, list):
+                out.setdefault(k, []).extend(v)
+            elif isinstance(v, dict):
+                tgt = out.setdefault(k, {})
+                for kk, vv in v.items():
+                    if kk in tgt and tgt[kk] != vv:
+                        sys.exit('%s: [%s] %s defined twice' % (fn, k, kk))
+                    tgt[kk] = vv
+    for item in out.get('label', []):
+        n = item.get('name')
+        if n:
+            if n in names and names[n] != item['addr']:
+                sys.exit('label name %s used for %s and %s' % (n, names[n], item['addr']))
+            names[n] = item['addr']
+    return out
+
+
 def load_cdl(path):
     if not path or not os.path.exists(path):
         return None
@@ -536,7 +591,7 @@ def main():
     raw = open(args.rom, 'rb').read()
     rom = raw[16:]
     cdl = load_cdl(args.cdl)
-    ann = tomllib.load(open(args.ann, 'rb')) if os.path.exists(args.ann) else {}
+    ann = load_annotations(args.ann)
     d = Disasm(rom, cdl, ann)
     d.run()
     for b in CODE_BANKS:

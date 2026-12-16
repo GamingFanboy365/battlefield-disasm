@@ -31,7 +31,8 @@ def bar(p, width=20):
 
 def main():
     an = json.load(open(os.path.join(ROOT, 'data', 'analysis.json')))
-    ann = tomllib.load(open(os.path.join(ROOT, 'data', 'annotations.toml'), 'rb'))
+    from disasm import load_annotations
+    ann = load_annotations(os.path.join(ROOT, 'data', 'annotations.toml'))
     cdl = gzip.decompress(open(os.path.join(ROOT, 'coverage', 'merged.cdl.gz'), 'rb').read())
     size = L.NUM_BANKS * L.BANK_SIZE
     code = set(an['code_offsets'])
