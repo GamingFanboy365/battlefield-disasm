@@ -160,7 +160,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$0C040` | `$0C63F` | 1536 |
 | `$0F400` | `$0FFBF` | 3008 |
 
-### Banks $08-$0F (gfx): graphics set B (16 KiB block, mirrored); never fetched in recorded play
+### Banks $08-$0F (gfx): never fetched: 8bpp tiles (font + art without palette), 4 copies, the 2nd partly mirrored
 
 0 of 65536 bytes fetched; 59716 non-zero bytes never fetched.
 
@@ -175,7 +175,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$1C000` | `$1DFFF` | 8192 |
 | `$1E002` | `$1FFFF` | 8190 |
 
-### Banks $10-$14 (gfx): graphics set C
+### Banks $10-$14 (gfx): 8bpp sprite tiles ($20000, mirrored copy $24000); $28000-$28CFF never fetched
 
 20288 of 40960 bytes fetched; 6430 non-zero bytes never fetched.
 
@@ -184,7 +184,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$24002` | `$24AFF` | 2814 |
 | `$28190` | `$28A7B` | 2284 |
 
-### Banks $16-$16 (gfx): graphics set C (cont.)
+### Banks $16-$16 (gfx): never fetched: mirrored copy of $28000-$28CFF
 
 0 of 8192 bytes fetched; 1841 non-zero bytes never fetched.
 
@@ -192,7 +192,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 |---|---|---:|
 | `$2C197` | `$2CA7D` | 2279 |
 
-### Banks $18-$1F (gfx): copy of graphics set B
+### Banks $18-$1F (gfx): never fetched: exact copy of banks $08-$0F
 
 0 of 65536 bytes fetched; 59716 non-zero bytes never fetched.
 
@@ -207,7 +207,7 @@ Per region, the never-fetched non-zero ranges of at least 1 KiB.
 | `$3C000` | `$3DFFF` | 8192 |
 | `$3E002` | `$3FFFF` | 8190 |
 
-### Banks $20-$20 (data): 15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002) and two never-read name tables
+### Banks $20-$20 (data): 15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002, all zero) and two never-read name tables
 
 1536 of 8192 bytes fetched; 1583 non-zero bytes never fetched.
 

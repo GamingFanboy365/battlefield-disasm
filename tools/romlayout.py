@@ -17,13 +17,13 @@ CODE = {0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F}
 # (first bank, last bank, kind, folder, description)
 REGIONS = [
     (0x00, 0x07, 'gfx',     'gfx',   '8bpp background graphics (one 16 KiB block stored four times)'),
-    (0x08, 0x0F, 'gfx',     'gfx',   'graphics set B (16 KiB block, mirrored); never fetched in recorded play'),
-    (0x10, 0x14, 'gfx',     'gfx',   'graphics set C'),
+    (0x08, 0x0F, 'gfx',     'gfx',   'never fetched: 8bpp tiles (font + art without palette), 4 copies, the 2nd partly mirrored'),
+    (0x10, 0x14, 'gfx',     'gfx',   '8bpp sprite tiles ($20000, mirrored copy $24000); $28000-$28CFF never fetched'),
     (0x15, 0x15, 'blank',   None,    'empty'),
-    (0x16, 0x16, 'gfx',     'gfx',   'graphics set C (cont.)'),
+    (0x16, 0x16, 'gfx',     'gfx',   'never fetched: mirrored copy of $28000-$28CFF'),
     (0x17, 0x17, 'blank',   None,    'empty'),
-    (0x18, 0x1F, 'gfx',     'gfx',   'copy of graphics set B'),
-    (0x20, 0x20, 'data',    'data',  '15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002) and two never-read name tables'),
+    (0x18, 0x1F, 'gfx',     'gfx',   'never fetched: exact copy of banks $08-$0F'),
+    (0x20, 0x20, 'data',    'data',  '15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002, all zero) and two never-read name tables'),
     (0x21, 0x39, 'blank',   None,    'empty'),
     (0x3A, 0x3F, 'code',    None,    '6502 program'),
     (0x40, 0x5E, 'sound',   'sound', 'VT369 ADPCM sample data'),

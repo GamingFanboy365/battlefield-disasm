@@ -38,7 +38,7 @@ colour count followed by the colours:
 
 | ROM | Count | Used for | Loaded by |
 |---|---|---|---|
-| `$40000` (colours from `$40002`) | 255 | title screen | `UploadTitlePalette`, to `$3C00` and `$3E00` |
+| `$40000` (colours from `$40002`) | 255 | title screen; every colour is `$0000` (black) | `UploadTitlePalette`, to `$3C00` and `$3E00` |
 | `$40202` (colours from `$40204`) | 250 | gameplay, background | `SetupGameVideo`, to `$3C00` |
 | `$4083C` (colours from `$4083E`) | 250 | gameplay, sprites (same colours) | `SetupGameVideo`, to `$3E00` |
 

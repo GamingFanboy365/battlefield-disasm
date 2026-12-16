@@ -8,13 +8,13 @@ the share of bytes the recorded play touched (see [coverage.md](Coverage-and-Too
 | ROM | Banks | Contents | Used |
 |---|---|---|---:|
 | `$00000-$0FFFF` | `$00-$07` | background graphics, 8 bpp; one 16 KiB block stored four times | 24% (the first copy) |
-| `$10000-$1FFFF` | `$08-$0F` | graphics, a 16 KiB block stored four times (in the second copy `$16000-$17FFF` differs) | 0% |
-| `$20000-$29FFF` | `$10-$14` | graphics (fetched: `$20000-$27FFF`) | 35% |
+| `$10000-$1FFFF` | `$08-$0F` | never fetched: 256 8 bpp tiles (a font, then art whose palette is not in the ROM) stored four times; the second copy has tiles mirrored ([unused.md](Unused-Content#graphics-never-fetched)) | 0% |
+| `$20000-$29FFF` | `$10-$14` | sprite tiles, 8 bpp: `$20000` and its mirrored copy `$24000` (fetched); `$28000-$28CFF` never fetched (52 tiles, palette not in the ROM) | 35% |
 | `$2A000-$2BFFF` | `$15` | empty (`$00`) | |
-| `$2C000-$2DFFF` | `$16` | graphics, similar in layout to bank `$14` | 0% |
+| `$2C000-$2DFFF` | `$16` | never fetched: `$28000-$28CFF` mirrored | 0% |
 | `$2E000-$2FFFF` | `$17` | empty | |
 | `$30000-$3FFFF` | `$18-$1F` | exact copy of `$10000-$1FFFF` | 0% |
-| `$40000-$41FFF` | `$20` | three 15-bit palettes uploaded by DMA (`DmaToPpu`: game `$40204`, its sprite copy `$4083E`, title `$40002`), each after a colour-count word; two never-read name tables (`$403F8`, `$40A32`) between them; see [graphics.md](Graphics-and-Extraction) | 19% |
+| `$40000-$41FFF` | `$20` | three 15-bit palettes uploaded by DMA (`DmaToPpu`: game `$40204`, its sprite copy `$4083E`, title `$40002`, all zero), each after a colour-count word; two never-read name tables (`$403F8`, `$40A32`) between them; see [graphics.md](Graphics-and-Extraction) | 19% |
 | `$42000-$73FFF` | `$21-$39` | empty | |
 | `$74000-$75FFF` | `$3A` | code: power-on VT369 setup (rest of the bank is `$00`) | |
 | `$76000-$77FFF` | `$3B` | code at `$6000`: ADPCM sample player and the sound-CPU program it uploads | |

@@ -195,9 +195,33 @@ samples too).
 
 ## Graphics never fetched
 
-The graphics blocks at `$10000`-`$1FFFF` (and their copy at `$30000`) and bank
-`$16` (`$2C000`) are not fetched even in the recorded play of all 32 stages.
-They have not been examined yet.
+Three blocks of tiles are never fetched, even in the recorded play of all 32
+stages, and the program cannot fetch them: the tile base registers are fixed
+(`$2012 = 0`, `$2016 = 4`), nothing writes `$2020-$2023`, and the attribute
+byte the NMI builds for sprites never sets the tile bit that would reach
+`$28000`.  All three are 8 bpp tiles (64 bytes, one byte per pixel) like the
+graphics the game does use, and each comes with a copy in which tiles are
+mirrored left-right, the same scheme as the used sprites (`$24000` is the
+mirrored copy of `$20000`; the hardware picks the copy through the H-flip
+bit).  Their palettes are not in the ROM, so what most of them show is not
+known.  `tools/render_gfx.py --bpp 8` draws them in raw index colours.
+
+| ROM | What it is |
+|---|---|
+| `$10000-$13FFF` | 256 tiles.  Tiles 0-38 are a complete font (0-9, A-Z, two dashes, `=`): the same glyphs in the same order as the sprite font at `$20000`, and 24 of them are pixel-identical to the background font with the same greys.  Tiles 39-255 are many-coloured art (205 colour numbers, up to 253) that matches no tile anywhere in the ROM. |
+| `$14000-$17FFF` | that block again, with 94 of tiles 128-250 mirrored (88 exactly, 6 with small edits) and 34 non-symmetric tiles left as they were: a hand-made mirrored set, unlike the sprite copies where every tile is mirrored |
+| `$18000-$1FFFF` | two more exact copies of `$10000-$13FFF` |
+| `$28000-$28CFF` | 52 tiles with transparent (colour 0) borders, so probably sprites.  Their colour numbers first appear in strictly increasing order (0-237), i.e. they were converted with a 238-colour palette of their own, which is not in the ROM.  They match nothing else in the ROM. |
+| `$2C000-$2CCFF` | `$28000` mirrored: 39 tiles mirrored exactly, the other 13 symmetric or empty |
+| `$30000-$3FFFF` | exact copy of `$10000-$1FFFF` |
+
+The font ties `$10000` to Battle Field's own development rather than to the
+other game's data at `$C0000`, which shares no tile with it.  Drawing the
+game's own maps with these tiles gives garbage, so it is not an older version
+of the stage graphics.
+
+The title palette block (`$40000`, used by `UploadTitlePalette`) is all zero:
+restored, the title screen draws everything in black.
 
 ## Not reached in play
 

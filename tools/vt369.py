@@ -10,9 +10,13 @@ Facts used here (see docs/graphics.md for the evidence):
 * Background tiles are 8 bpp (one byte per pixel = colour index), 64 bytes per
   8x8 tile.  The tile's address is attr*$4000 + tile*64 + $2012*$8000, where
   attr is the tile's 2-bit attribute field.
-* Sprite tiles are 4 bpp packed (low nibble = left pixel), 16x8 pixels, 64
-  bytes per tile, at $20000 + tile*64.  A sprite's colour is palette*16 +
-  pixel, colour 0 transparent.
+* Sprite tiles are also 8 bpp 8x8, 64 bytes per tile, at $20000 + tile*64
+  (read them with tile8).  Pixel byte b != 0 is sprite colour 256 + b (PPU
+  $3E00 + 2b); 0 is transparent; there is no sprite palette number.  Tiles
+  $100-$1FF are horizontally mirrored copies of $000-$0FF: the game's H flip
+  selects tile + $100.  Colours 384-399 (b = $80-$8F) are overwritten by the
+  32-byte NES-style palette LoadPalette writes to $3F00.  Details and the
+  emulator check are in tools/extract_sprites.py.
 """
 import hashlib, os
 
@@ -45,7 +49,7 @@ def read_palette(prg, offset, count=256):
 PALETTES = {
     'game': (0x40204, 250, 'gameplay, DMA set 0 to PPU $3C00 (background)'),
     'game_spr': (0x4083E, 250, 'gameplay, DMA set 2 to PPU $3E00 (sprites); same colours as game'),
-    'title': (0x40002, 255, 'title screen, DMA set 6 to $3C00 and $3E00 (EnterTitlePalette)'),
+    'title': (0x40002, 255, 'title screen, DMA set 6 to $3C00 and $3E00 (EnterTitlePalette); all colours are 0'),
 }
 
 
@@ -60,7 +64,9 @@ def tile8(prg, addr):
 
 
 def tile4w(prg, addr):
-    """16x8 sprite tile, 4 bpp packed (low nibble left): 8 rows of 16 indexes."""
+    """16x8 tile, 4 bpp packed (low nibble left): 8 rows of 16 indexes.
+
+    Not the format of this game's sprites (those are 8 bpp, see tile8)."""
     rows = []
     for y in range(8):
         r = []

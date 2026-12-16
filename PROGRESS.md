@@ -29,13 +29,13 @@ Instructions: 7976 (7283 seen executing in the emulator, 693 found only by stati
 | Banks | ROM | Kind | Notes |
 |---|---|---|---|
 | $00-$07 | $00000-$0FFFF | gfx | 8bpp background graphics (one 16 KiB block stored four times) |
-| $08-$0F | $10000-$1FFFF | gfx | graphics set B (16 KiB block, mirrored); never fetched in recorded play |
-| $10-$14 | $20000-$29FFF | gfx | graphics set C |
+| $08-$0F | $10000-$1FFFF | gfx | never fetched: 8bpp tiles (font + art without palette), 4 copies, the 2nd partly mirrored |
+| $10-$14 | $20000-$29FFF | gfx | 8bpp sprite tiles ($20000, mirrored copy $24000); $28000-$28CFF never fetched |
 | $15-$15 | $2A000-$2BFFF | blank | empty |
-| $16-$16 | $2C000-$2DFFF | gfx | graphics set C (cont.) |
+| $16-$16 | $2C000-$2DFFF | gfx | never fetched: mirrored copy of $28000-$28CFF |
 | $17-$17 | $2E000-$2FFFF | blank | empty |
-| $18-$1F | $30000-$3FFFF | gfx | copy of graphics set B |
-| $20-$20 | $40000-$41FFF | data | 15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002) and two never-read name tables |
+| $18-$1F | $30000-$3FFFF | gfx | never fetched: exact copy of banks $08-$0F |
+| $20-$20 | $40000-$41FFF | data | 15-bit palettes read by DMA (game $40204, sprite copy $4083E, title $40002, all zero) and two never-read name tables |
 | $21-$39 | $42000-$73FFF | blank | empty |
 | $3A-$3F | $74000-$7FFFF | code | 6502 program |
 | $40-$5E | $80000-$BDFFF | sound | VT369 ADPCM sample data |
