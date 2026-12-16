@@ -57,6 +57,27 @@ gzip -9 -c merged.cdl > coverage/merged.cdl.gz
 
 then `make disasm && make && make progress`.
 
+## Dummy reads
+
+The 6502 reads some bytes it does not use, and the log records them as data
+(flag `$02`):
+
+* the byte after a 1-byte instruction or a branch, and the byte before an
+  `rts` target (`tools/disasm.py` ignores these when it traces);
+* for an indexed load (`abs,X`, `abs,Y`, `(zp),Y`) that crosses a page, the
+  address with the carry left out: high byte of the base, low byte of
+  base + index.
+
+The second kind explains the reads of `3C:8400`-`844A`, the tail of the
+uncalled routine `Unused_StepByDirection`.  `lda StageScreenTable,y` at
+`3C:81F1` (table at `$844B`) crosses into the next page for Y = `$B5`-`$FF`,
+the map screens of stages 23-32.  The CPU then reads `$8400 + (Y - $B5)`
+before the real byte at `$8500 + (Y - $B5)`.  That gives exactly 75 bytes, never
+`$83FF`, and only in runs that get past stage 22.  It was confirmed in the
+emulator: at map screen `$FB` the load reads `$8546` and the log gains `$8446`.
+Those bytes are kept as code with a `[[coderange]]` annotation
+(`data/annotations/coderanges.toml`).
+
 ## What the current log covers
 
 * eight 30,000-frame random-play sessions (about 8 minutes each) and a short

@@ -6,7 +6,9 @@
 start = "3D:A73B"
 end = "A827"
 
-# Read as map data by Map_BuildRowUpdate in the long runs (see docs/bugs.md).
+# Dummy reads, not data: lda StageScreenTable,y at 3C:81F1 crosses a page for
+# Y >= $B5 (map screens of stages 23-32), and the 6502 first reads
+# $8400 + (Y - $B5) without the carry (see docs/coverage.md).
 [[coderange]]
 start = "3C:8400"
 end = "844A"

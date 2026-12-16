@@ -297,7 +297,7 @@ Map_SetRowScreen:                  ; 3C:81E6
 Map_SetScreen:                     ; 3C:81EE
     sta MapScreenNum
     tay
-    lda StageScreenTable,y
+    lda StageScreenTable,y          ; Y >= $B5 crosses a page: dummy read at $8400+(Y-$B5)
     sta MapScreenLayout
     clc
     adc #$85

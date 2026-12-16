@@ -186,3 +186,7 @@ name = "Adpcm_UploadProgram_Vectors"
 [[label]]
 addr = "3B:65F0"
 name = "SndProgramPadding"
+
+[[comment]]
+addr = "3C:81F1"
+text = "Y >= $B5 crosses a page: dummy read at $8400+(Y-$B5)"
