@@ -91,11 +91,13 @@ comment = "16-bit increment of SprListPtr.  Unused: nothing calls it."
 addr = "3E:C336"
 name = "IncSprPalPtr"
 type = "sub"
+comment = "16-bit increment of SprPalPtr (DrawMetasprites)."
 
 [[label]]
 addr = "3E:C33D"
 name = "IncSprOffsPtr"
 type = "sub"
+comment = "16-bit increment of SprOffsPtr (DrawMetasprites)."
 
 [[label]]
 addr = "3E:C344"
@@ -242,11 +244,13 @@ comment = "During a loop: keep the side fighters beside the player, then joypad\
 addr = "3E:D0EA"
 name = "PlayerLoopStepUp"
 type = "sub"
+comment = "One step of the loop-the-loop moving up: ObjDir = 0, PlayerTakeoffStep."
 
 [[label]]
 addr = "3E:D0F2"
 name = "PlayerLoopStepDown"
 type = "sub"
+comment = "One step of the loop-the-loop moving down: ObjDir = 8, PlayerTakeoffStep."
 
 [[label]]
 addr = "3E:D0FA"
@@ -473,6 +477,7 @@ comment = "ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playin
 addr = "3E:DC8B"
 name = "ClearSpawnQueue"
 type = "sub"
+comment = "Fill SpawnQueue (61 bytes) with $FF (empty)."
 
 [[label]]
 addr = "3E:DC96"
@@ -649,36 +654,43 @@ comment = "Tasks $0A..$18 (EnemyTask0..7) drive objects $0E..$15.  On the READY\
 addr = "3F:EA3E"
 name = "EnemyTask1"
 type = "sub"
+comment = "Object $0F; see EnemyTask0.  Ends itself (EnemyCancel) when BossState = $FF."
 
 [[label]]
 addr = "3F:EA72"
 name = "EnemyTask2"
 type = "sub"
+comment = "Object $10; see EnemyTask0."
 
 [[label]]
 addr = "3F:EAA6"
 name = "EnemyTask3"
 type = "sub"
+comment = "Object $11; see EnemyTask0."
 
 [[label]]
 addr = "3F:EAEA"
 name = "EnemyTask4"
 type = "sub"
+comment = "Object $12; see EnemyTask0."
 
 [[label]]
 addr = "3F:EB23"
 name = "EnemyTask5"
 type = "sub"
+comment = "Object $13; see EnemyTask0."
 
 [[label]]
 addr = "3F:EB32"
 name = "EnemyTask6"
 type = "sub"
+comment = "Object $14; see EnemyTask0."
 
 [[label]]
 addr = "3F:EB41"
 name = "EnemyTask7"
 type = "sub"
+comment = "Object $15; see EnemyTask0."
 
 [[label]]
 addr = "3F:EB50"
@@ -873,6 +885,7 @@ comment = "Turn towards the player's side (direction 6 or $0A), speed +2, and fl
 addr = "3F:F300"
 name = "EnemyDiveAnim"
 type = "sub"
+comment = "Banking animation of a diving enemy (X): frames $2C..$2F ($28.. when\nheading straight up) from ObjTimer, stopping after 6 steps; then TaskYield.\nType 7 takes a separate [static] path (frames $48/$4C)."
 
 [[label]]
 addr = "3F:F349"
@@ -1067,6 +1080,7 @@ comment = "Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E0
 addr = "3F:FE36"
 name = "UploadAltGraphics"
 type = "sub"
+comment = "DMA the graphics set at source index 6 to PPU $3C00 and $3E00\n(DMA_UploadBank), then page the code banks back in."
 
 [[label]]
 addr = "3F:FE53"

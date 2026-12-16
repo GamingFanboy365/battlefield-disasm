@@ -1015,6 +1015,7 @@ loc_EA31:                          ; 3F:EA31
     jmp EnemyTask_ShowWord          ; [static]
 
 
+; Object $0F; see EnemyTask0.  Ends itself (EnemyCancel) when BossState = $FF.
 EnemyTask1:                        ; 3F:EA3E
     ldx #$0F
     lda ScreenMode
@@ -1045,6 +1046,7 @@ loc_EA65:                          ; 3F:EA65
     jmp EnemyTask_ShowWord          ; [static]
 
 
+; Object $10; see EnemyTask0.
 EnemyTask2:                        ; 3F:EA72
     ldx #$10
     lda ScreenMode
@@ -1075,6 +1077,7 @@ loc_EA99:                          ; 3F:EA99
     jmp EnemyTask_ShowWord          ; [static]
 
 
+; Object $11; see EnemyTask0.
 EnemyTask3:                        ; 3F:EAA6
     ldx #$11
     lda ScreenMode
@@ -1112,6 +1115,7 @@ loc_EAD8:                          ; 3F:EAD8
     jmp loc_EB55                    ; [static]
 
 
+; Object $12; see EnemyTask0.
 EnemyTask4:                        ; 3F:EAEA
     ldx #$12
     lda ScreenMode
@@ -1144,6 +1148,7 @@ loc_EB16:                          ; 3F:EB16
     jmp EnemyTask_ShowWord          ; [static]
 
 
+; Object $13; see EnemyTask0.
 EnemyTask5:                        ; 3F:EB23
     ldx #$13
     lda BossState
@@ -1155,6 +1160,7 @@ loc_EB2F:                          ; 3F:EB2F
     jmp EnemyCancel                 ; [static]
 
 
+; Object $14; see EnemyTask0.
 EnemyTask6:                        ; 3F:EB32
     ldx #$14
     lda BossState
@@ -1166,6 +1172,7 @@ loc_EB3E:                          ; 3F:EB3E
     jmp EnemyCancel                 ; [static]
 
 
+; Object $15; see EnemyTask0.
 EnemyTask7:                        ; 3F:EB41
     ldx #$15
     lda BossState
@@ -2222,6 +2229,9 @@ loc_F2FA:                          ; 3F:F2FA
     jmp loc_F2DF
 
 
+; Banking animation of a diving enemy (X): frames $2C..$2F ($28.. when
+; heading straight up) from ObjTimer, stopping after 6 steps; then TaskYield.
+; Type 7 takes a separate [static] path (frames $48/$4C).
 EnemyDiveAnim:                     ; 3F:F300
     lda ObjType,x
     cmp #$07
@@ -3684,6 +3694,8 @@ EnterAltGraphics:                  ; 3F:FE2A
     rts
 
 
+; DMA the graphics set at source index 6 to PPU $3C00 and $3E00
+; (DMA_UploadBank), then page the code banks back in.
 UploadAltGraphics:                 ; 3F:FE36
     ldx #$06
     ldy #$3C

@@ -546,6 +546,7 @@ loc_C335:                          ; 3E:C335
     rts                             ; [static]
 
 
+; 16-bit increment of SprPalPtr (DrawMetasprites).
 IncSprPalPtr:                      ; 3E:C336
     inc SprPalPtr
     bne loc_C33C
@@ -554,6 +555,7 @@ loc_C33C:                          ; 3E:C33C
     rts
 
 
+; 16-bit increment of SprOffsPtr (DrawMetasprites).
 IncSprOffsPtr:                     ; 3E:C33D
     inc SprOffsPtr
     bne loc_C343
@@ -2022,12 +2024,14 @@ PlayerLoopUpdate:                  ; 3E:D0D5
     jmp PlayerMoveJoypad
 
 
+; One step of the loop-the-loop moving up: ObjDir = 0, PlayerTakeoffStep.
 PlayerLoopStepUp:                  ; 3E:D0EA
     lda #$00
     sta ObjDir
     jmp PlayerTakeoffStep
 
 
+; One step of the loop-the-loop moving down: ObjDir = 8, PlayerTakeoffStep.
 PlayerLoopStepDown:                ; 3E:D0F2
     lda #$08
     sta ObjDir
@@ -3679,6 +3683,7 @@ loc_DC87:                          ; 3E:DC87
     rts
 
 
+; Fill SpawnQueue (61 bytes) with $FF (empty).
 ClearSpawnQueue:                   ; 3E:DC8B
     ldx #$3C
     lda #$FF

@@ -58,18 +58,21 @@ Adpcm_StopCh0:                     ; 3B:6034
     rts                             ; [static]
 
 
+; Stop sample channel 1 (X = 1, Adpcm_StopChannel).  Never called.
 Adpcm_StopCh1:                     ; 3B:603A
     ldx #$01                        ; [static]
     jsr Adpcm_StopChannel           ; [static]
     rts                             ; [static]
 
 
+; Stop sample channel 2.  Never called.
 Adpcm_StopCh2:                     ; 3B:6040
     ldx #$02                        ; [static]
     jsr Adpcm_StopChannel           ; [static]
     rts                             ; [static]
 
 
+; Stop sample channel 3.  Never called.
 Adpcm_StopCh3:                     ; 3B:6046
     ldx #$03                        ; [static]
     jsr Adpcm_StopChannel           ; [static]

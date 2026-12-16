@@ -24,6 +24,9 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3B:601A` | `Adpcm_PlayOnCh2` | Play ADPCM sample A on channel 2 at full volume. |
 | `3B:6027` | `Adpcm_PlayOnCh3` | Play ADPCM sample A on channel 3 at full volume. |
 | `3B:6034` | `Adpcm_StopCh0` | Stop sample channel 0.  This and the next three wrappers are never called (no reference anywhere in the program). |
+| `3B:603A` | `Adpcm_StopCh1` | Stop sample channel 1 (X = 1, Adpcm_StopChannel).  Never called. |
+| `3B:6040` | `Adpcm_StopCh2` | Stop sample channel 2.  Never called. |
+| `3B:6046` | `Adpcm_StopCh3` | Stop sample channel 3.  Never called. |
 | `3B:604C` | `Adpcm_StartSample` | Start sample A on channel X (0-3). Waits for the next sound-CPU timer tick (SndTickCount changes), then sets the channel's current and restart ROM address from SampleTable[A], clears its decoder history, sets the nibble position to $30 (= fetch a new frame header first) and copies the table's loop flag to SndChLoop.  Finally raises the channel's bit in SndStartMask and spins until the sound CPU reports the channel active in SndActiveMask, then drops the request bit. Clobbers A, X, Y. |
 | `3B:60BA` | `Adpcm_StopChannel` | Stop channel X: clear its loop flag, raise its bit in SndStopMask, wait until the sound CPU drops it from SndActiveMask, then clear the request. Only reached from the unused Adpcm_StopChN wrappers. |
 | `3B:60DB` | `Adpcm_IsPlaying` | A = non-zero if channel X is playing (SndChBit[X] & SndActiveMask). Never called. |
@@ -221,6 +224,8 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:C1C1` | `SpriteTask` | Task $06: builds the sprite buffer at $0200 every scheduler pass. Collects every object whose ObjFlags bit 7 is set into SpriteList as (ObjScreenY, ObjFrame, ObjPalette, ObjScreenX), at most 29 entries, ends the list with $FF, then draws the metasprites with DrawMetasprites starting at $0230 ($0240 on the READY screen, $0264 on the results screen; the first sprites are kept for HUD/text sprites) and hides the rest of the page ($FF) up to $02FF.  Yields and loops forever. |
 | `3E:C251` | `DrawMetasprites` | Expand the SpriteList entries at (SprListPtr) into hardware sprites at (OamWritePtr).  For each entry: MetaspriteTable[frame] gives a definition (count, offset set, then count x (tile, flip bits)); SprOffsetTable[offset set] gives an (X, Y) offset per tile and SprPaletteTable[ObjPalette] a palette per tile.  Tile $FF = no sprite (slot skipped).  Flip bits 0/1 become attribute bits 6/7 (H/V flip).  Stops at the $FF terminator or when the page is full. |
 | `3E:C32F` | `IncSprListPtr` | 16-bit increment of SprListPtr.  Unused: nothing calls it. |
+| `3E:C336` | `IncSprPalPtr` | 16-bit increment of SprPalPtr (DrawMetasprites). |
+| `3E:C33D` | `IncSprOffsPtr` | 16-bit increment of SprOffsPtr (DrawMetasprites). |
 | `3E:C344` | `IncSprSrcPtr` | 16-bit increment of ClearPtr (metasprite definition pointer). |
 | `3E:C34C` | `UnusedIncPtr88` | Unused code, never referenced: two more 16-bit increment helpers (inc $88/$89; rts and inc $86/$87; rts). |
 | `3E:C35C` | `MetaspriteTable` | Metasprite definition per frame number (ObjFrame), $00..$C6. Frame summary (from the code that sets ObjFrame; partly inferred): $00 player plane, $01 side fighter, $02-$06 results screen words, $07 enemy bullet, $08-$0F player shots, $10-$5F small enemy planes (direction and turn frames), $60-$67 larger planes (types $20/$21), $68-$74 big planes ($72 = 15-tile big plane), $75-$7F bonus items, $80-$8D explosions, $8E/$8F blank, $90-$97 player explosion, $98-$9F enemy loop animation, $A0 tiles $FE (carrier deck), $A1-$A8 player loop / take-off animation, $AA-$AF READY screen words, $B0-$C6 score pop-ups. |
@@ -415,6 +420,8 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:D052` | `SideFighterFollow` | If side fighter X is visible, put it $15 pixels left (X = 1) or right (X = 2) of the player. |
 | `3E:D0A1` | `PlayerCheckFire` | B button: fire at once when newly pressed, then every 10 passes while held (AutoFireTimer).  Uses bit 4 of PlayerButtonLatch as the held flag. |
 | `3E:D0D5` | `PlayerLoopUpdate` | During a loop: keep the side fighters beside the player, then joypad movement for the player. |
+| `3E:D0EA` | `PlayerLoopStepUp` | One step of the loop-the-loop moving up: ObjDir = 0, PlayerTakeoffStep. |
+| `3E:D0F2` | `PlayerLoopStepDown` | One step of the loop-the-loop moving down: ObjDir = 8, PlayerTakeoffStep. |
 | `3E:D0FA` | `PlayerLoopTheLoop` | Loop-the-loop (A button) if Loops > 0: decrements Loops, sets the player's bit 4 (not hit-tested while set), sound $15, frames $A1..$A7 moving up then down, then frame 0 again.  Returns when the loop is over. |
 | `3E:D1B0` | `PlayerFireShot` | Start one player shot in the first free object of $0B..$0D: position from PlayerShotSetPos, frame 8 (9 with the power shot, player bit 1; wide shots $0A..$0F while side fighters are in use, never seen), palette 1, sound $14. |
 | `3E:D269` | `PlayerMoveJoypad` | Turn the D-pad bits of ControlInput into a direction (PlayerSetDirection) and move object X with PlayerMoveStep, keeping the plane inside screen X $1C..$E4 and Y $30..$C0 (no move while looping / out of bounds). |
@@ -447,6 +454,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3E:DC51` | `BossStagePositions` | ScrollScreen values that trigger a boss (stage index $19, $11, $09, $01, screen 2). |
 | `3E:DC55` | `SideFightersLeave` | Set bit 4 (leaving) on the side fighters in use and clear the player's bit 2. |
 | `3E:DC7B` | `ReadControlInput` | ControlInput = JoyHeld, or controller 2 ($9A) when player 2 is playing ($0386). |
+| `3E:DC8B` | `ClearSpawnQueue` | Fill SpawnQueue (61 bytes) with $FF (empty). |
 | `3E:DC96` | `StageClear` | End of a stage (never reached in recorded play).  StageState = $FF (enemies explode, PlayerTask lands the plane), wait for the landing (frame $A0) or a death, then the results screen: hit rate (3D:A704) as ResultPercent with the percentage bonus (HitRateBonusLow/High, $0A00 for 100%), a bonus per loop left (3D:A66C), words "%", "BONUS", "PTS"... (frames 2..6 in enemy objects), ScreenMode = $80 for 60 passes.  Then the next stage (RunStage_Start) or, after the last one, "CONGRATULATION" (TextCongratulation) and PlayerLost. Note: the first instruction (lda #$FF) is shown as bytes because the code/ data log marks $DC96 as read (dummy read of the RTS just before it), which stops the tracer; StageClear_Body is only a tracing anchor. |
 | `3E:DD51` | `HitRateBonusLow` | Bonus digits (thousands, hundreds, tens, ones of the score, then 4 digits shown) for hit rate tens digit 5..9 when the ones digit is < 5. |
 | `3E:DDB7` | `HitRateBonusHigh` | Same, when the hit rate ones digit is >= 5. |
@@ -497,6 +505,13 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:E9D6` | `StageTimerTable` | StageTimer reload values (words, read with a stride of 4 bytes). |
 | `3F:E9EE` | `BigFormationIds` | Formations that flush the spawn queue when they appear (only the first 6 entries; the rest is $FF padding). |
 | `3F:EA05` | `EnemyTask0` | Tasks $0A..$18 (EnemyTask0..7) drive objects $0E..$15.  On the READY screen (ScreenMode $FF) and the results screen ($80) they just show a word (frame set by the caller) at a fixed place.  Otherwise EnemyTaskMain runs; EnemyTask0 (object $0E) also runs the boss when BossState = 2, and the others explode at once when BossState = $FF. |
+| `3F:EA3E` | `EnemyTask1` | Object $0F; see EnemyTask0.  Ends itself (EnemyCancel) when BossState = $FF. |
+| `3F:EA72` | `EnemyTask2` | Object $10; see EnemyTask0. |
+| `3F:EAA6` | `EnemyTask3` | Object $11; see EnemyTask0. |
+| `3F:EAEA` | `EnemyTask4` | Object $12; see EnemyTask0. |
+| `3F:EB23` | `EnemyTask5` | Object $13; see EnemyTask0. |
+| `3F:EB32` | `EnemyTask6` | Object $14; see EnemyTask0. |
+| `3F:EB41` | `EnemyTask7` | Object $15; see EnemyTask0. |
 | `3F:EB50` | `EnemyTask_ShowWord` | Palette 2, visible + in use, then idle until killed. |
 | `3F:EB60` | `BossTask` | Boss AI (type $FF, object $0E; never seen in recorded play): waits until visible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns six planes (type $A9 flags, positions BossDebrisX) while exploding, then awards points index $13 and ends. |
 | `3F:EC23` | `BossDebrisX` | World X (hi, lo) of the planes released by the destroyed boss. |
@@ -522,6 +537,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:F1E5` | `CurveStartPos` | World X hi, X lo, Y hi, Y lo. |
 | `3F:F225` | `EnemyMoveWait` | Start at DiveStartPos[SpawnVariant & 7] flying down, and fly on until the player is within $40 lines below and $50 pixels sideways. |
 | `3F:F2B3` | `EnemyMoveDive` | Turn towards the player's side (direction 6 or $0A), speed +2, and fly on with the banking animation (EnemyDiveAnim) until off screen. |
+| `3F:F300` | `EnemyDiveAnim` | Banking animation of a diving enemy (X): frames $2C..$2F ($28.. when heading straight up) from ObjTimer, stopping after 6 steps; then TaskYield. Type 7 takes a separate [static] path (frames $48/$4C). |
 | `3F:F349` | `DiveStartPos` | World X hi, X lo, Y hi, Y lo. |
 | `3F:F369` | `EnemyMovePath` | Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints (4 bytes each, $FF = end).  ObjTargetXLo/Y = current waypoint, ObjPathIndex = offset in the path; the direction turns one step per pass towards the waypoint (a reversal plays a loop animation). |
 | `3F:F4CA` | `EnemyGetPath` | ClearPtr = EnemyPathTable[ObjType - $0A], Y = ObjPathIndex. |
@@ -567,6 +583,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:FDA3` | `Reset` | RESET vector.  Disables Cube Tech opcode scrambling first ($4169 = 1), then sets up the VT369 and jumps into the game. |
 | `3F:FE1F` | `NMI_Alt` | NMI used while NmiMode = 1 (screen transitions): re-uploads the graphics bank via DMA, then continues with the normal NMI. |
 | `3F:FE2A` | `EnterAltGraphics` | Hide all sprites, upload the DMA set 6 graphics to PPU $3C00 and $3E00 (UploadAltGraphics) and switch the NMI to NMI_Alt (NmiMode = 1). |
+| `3F:FE36` | `UploadAltGraphics` | DMA the graphics set at source index 6 to PPU $3C00 and $3E00 (DMA_UploadBank), then page the code banks back in. |
 | `3F:FE48` | `RestoreCodeBanks` | Page the program banks back in: $8000 = $3C, $A000 = $3D. |
 | `3F:FE53` | `UploadGameGraphics` | NmiMode = 0, DMA sets 0 and 2 to PPU $3C00/$3E00, then the VT369 sprite / background bank registers $2012-$2017 from DmaChrBank / DmaChrBankSpr. |
 | `3F:FE92` | `DMA_UploadBank` | Copy graphics from ROM to the PPU with the VT369 fast DMA. In:  X = index into the DMA source tables (FF0F/FF17), Y = PPU address high byte. Pages the source bank pair into $8000/$A000, points $2006 at Y00, sets $4034 = 1 (DMA target $2007) and fires $4014 twice. |

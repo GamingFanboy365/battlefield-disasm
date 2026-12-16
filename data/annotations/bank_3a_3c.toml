@@ -93,16 +93,19 @@ comment = "Stop sample channel 0.  This and the next three wrappers are never ca
 addr = "3B:603A"
 name = "Adpcm_StopCh1"
 type = "sub"
+comment = "Stop sample channel 1 (X = 1, Adpcm_StopChannel).  Never called."
 
 [[label]]
 addr = "3B:6040"
 name = "Adpcm_StopCh2"
 type = "sub"
+comment = "Stop sample channel 2.  Never called."
 
 [[label]]
 addr = "3B:6046"
 name = "Adpcm_StopCh3"
 type = "sub"
+comment = "Stop sample channel 3.  Never called."
 
 [[label]]
 addr = "3B:604C"
