@@ -146,7 +146,7 @@ page `$0A` is the sprite buffer copied to OAM by DMA every NMI.
 | `$05A1` | 25 | `ObjXFrac` | per object: world X fraction |
 | `$05BA` | 25 | `ObjSpeed` | per object: speed passed to Obj_Move |
 | `$05D3` | 25 | `ObjType` | per object: enemy type $00-$30 ($FF boss); also the toughness class (< $20 one hit, < $30 five, else ten) |
-| `$05EC` | 25 | `ObjVar` | per object: enemies' curve index / animation base; hit counter for tough enemies |
+| `$05EC` | 25 | `ObjVar` | per object: enemies' curve index / animation base; hit counter for tough enemies; for the player (ObjVar+0) the number of big planes destroyed, which raises their score |
 | `$0605` | 25 | `ObjTargetXHi` | per object: point the object steers to |
 | `$061E` | 25 | `ObjTargetXLo` | per object |
 | `$0637` | 25 | `ObjTargetYHi` | per object |

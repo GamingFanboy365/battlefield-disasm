@@ -28,7 +28,7 @@
 "0x05A1" = { name = "ObjXFrac", size = 25, comment = "per object: world X fraction" }
 "0x05BA" = { name = "ObjSpeed", size = 25, comment = "per object: speed passed to Obj_Move" }
 "0x05D3" = { name = "ObjType", size = 25, comment = "per object: enemy type $00-$30 ($FF boss); also the toughness class (< $20 one hit, < $30 five, else ten)" }
-"0x05EC" = { name = "ObjVar", size = 25, comment = "per object: enemies' curve index / animation base; hit counter for tough enemies" }
+"0x05EC" = { name = "ObjVar", size = 25, comment = "per object: enemies' curve index / animation base; hit counter for tough enemies; for the player (ObjVar+0) the number of big planes destroyed, which raises their score" }
 "0x0605" = { name = "ObjTargetXHi", size = 25, comment = "per object: point the object steers to" }
 "0x061E" = { name = "ObjTargetXLo", size = 25, comment = "per object" }
 "0x0637" = { name = "ObjTargetYHi", size = 25, comment = "per object" }

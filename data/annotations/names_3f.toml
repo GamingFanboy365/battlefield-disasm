@@ -1,0 +1,1137 @@
+# Bank $3F: names for the remaining branch targets (enemy tasks, enemy AI,
+# reset/DMA helpers, sample dispatch).
+
+[[label]]
+addr = "3F:E005"
+name = "PlayerLost_Back2Screens"
+type = "loc"
+comment = "Round the checkpoint back: E005 = two screens back, E007 = one screen back, then ScrollScreen = CheckpointPos = -SleepFrames."
+
+[[label]]
+addr = "3F:E007"
+name = "PlayerLost_Back1Screen"
+type = "loc"
+
+[[label]]
+addr = "3F:E030"
+name = "AddLoop_Wrap"
+type = "loc"
+
+[[label]]
+addr = "3F:E03D"
+name = "ClearObjectFlags_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:EA1C"
+name = "EnemyTask0_Boss"
+type = "loc"
+
+[[label]]
+addr = "3F:EA24"
+name = "EnemyTask0_Ready"
+type = "loc"
+
+[[label]]
+addr = "3F:EA31"
+name = "EnemyTask0_Results"
+type = "loc"
+
+[[label]]
+addr = "3F:EA55"
+name = "EnemyTask1_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EA58"
+name = "EnemyTask1_Ready"
+type = "loc"
+
+[[label]]
+addr = "3F:EA65"
+name = "EnemyTask1_Results"
+type = "loc"
+
+[[label]]
+addr = "3F:EA89"
+name = "EnemyTask2_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EA8C"
+name = "EnemyTask2_Ready"
+type = "loc"
+
+[[label]]
+addr = "3F:EA99"
+name = "EnemyTask2_Results"
+type = "loc"
+
+[[label]]
+addr = "3F:EABD"
+name = "EnemyTask3_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EAC0"
+name = "EnemyTask3_Ready"
+type = "loc"
+comment = "READY screen word; frame + 2 when CurrentPlayer = 1 (player 2)."
+
+[[label]]
+addr = "3F:EAD5"
+name = "EnemyTask3_Show"
+type = "loc"
+
+[[label]]
+addr = "3F:EAD8"
+name = "EnemyTask3_Results"
+type = "loc"
+
+[[label]]
+addr = "3F:EB01"
+name = "EnemyTask4_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EB04"
+name = "EnemyTask4_Ready"
+type = "loc"
+
+[[label]]
+addr = "3F:EB16"
+name = "EnemyTask4_Results"
+type = "loc"
+
+[[label]]
+addr = "3F:EB2F"
+name = "EnemyTask5_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EB3E"
+name = "EnemyTask6_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EB4D"
+name = "EnemyTask7_Cancel"
+type = "loc"
+
+[[label]]
+addr = "3F:EB55"
+name = "EnemyTask_ShowKeepPalette"
+type = "loc"
+comment = "Same as EnemyTask_ShowWord with the palette already set by the caller."
+
+[[label]]
+addr = "3F:EB5A"
+name = "EnemyTask_Idle"
+type = "loc"
+
+[[label]]
+addr = "3F:EB6B"
+name = "BossTask_Fight"
+type = "loc"
+
+[[label]]
+addr = "3F:EB7F"
+name = "BossTask_Destroyed"
+type = "loc"
+
+[[label]]
+addr = "3F:EB96"
+name = "BossTask_DebrisLoop"
+type = "loc"
+comment = "One plane per pass at BossDebrisX[ObjPathIndex] (cycling through 6) while the boss explodes."
+
+[[label]]
+addr = "3F:EBA8"
+name = "BossTask_FindSlot"
+type = "loc"
+
+[[label]]
+addr = "3F:EBB5"
+name = "BossTask_SpawnDebris"
+type = "loc"
+
+[[label]]
+addr = "3F:EBFE"
+name = "BossTask_Explode"
+type = "loc"
+
+[[label]]
+addr = "3F:EC09"
+name = "BossTask_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:EC34"
+name = "EnemyCancel_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:EC55"
+name = "EnemyCancel_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:EC60"
+name = "EnemyTaskMain_CountTotal"
+type = "loc"
+
+[[label]]
+addr = "3F:EC68"
+name = "EnemyTaskMain_Dispatch"
+type = "loc"
+
+[[label]]
+addr = "3F:ED74"
+name = "EnemyType17_Init"
+type = "loc"
+
+[[label]]
+addr = "3F:ED76"
+name = "EnemyType17_SetSpeed"
+type = "loc"
+comment = "Speed = A, path from the start, ObjVar = 0, then EnemyMovePath."
+
+[[label]]
+addr = "3F:ED87"
+name = "EnemyType21"
+type = "loc"
+
+[[label]]
+addr = "3F:ED8A"
+name = "EnemyPathSlow_Frame71"
+type = "loc"
+comment = "Types $22..$28: frame $70 or $71, speed 6, then the type $17 path code (may shoot)."
+
+[[label]]
+addr = "3F:ED8F"
+name = "EnemyPathSlow_Frame70"
+type = "loc"
+
+[[label]]
+addr = "3F:ED91"
+name = "EnemyPathSlow_SetFrame"
+type = "loc"
+
+[[label]]
+addr = "3F:ED99"
+name = "EnemyType22"
+type = "loc"
+
+[[label]]
+addr = "3F:EDA6"
+name = "EnemyType23"
+type = "loc"
+
+[[label]]
+addr = "3F:EDAE"
+name = "EnemyType24"
+type = "loc"
+
+[[label]]
+addr = "3F:EDB6"
+name = "EnemyType25"
+type = "loc"
+comment = "Types $25 and $28."
+
+[[label]]
+addr = "3F:EDBE"
+name = "EnemyType26"
+type = "loc"
+
+[[label]]
+addr = "3F:EDC6"
+name = "EnemyType27"
+type = "loc"
+
+[[label]]
+addr = "3F:EE86"
+name = "EnemyMoveSwoop_WaitVisible"
+type = "loc"
+
+[[label]]
+addr = "3F:EE91"
+name = "EnemyMoveSwoop_Fly"
+type = "loc"
+
+[[label]]
+addr = "3F:EE9C"
+name = "EnemyMoveSwoop_CheckBelow"
+type = "loc"
+
+[[label]]
+addr = "3F:EEA7"
+name = "EnemyMoveSwoop_CheckRam"
+type = "loc"
+
+[[label]]
+addr = "3F:EEAF"
+name = "EnemyMoveSwoop_Next"
+type = "loc"
+
+[[label]]
+addr = "3F:EEBA"
+name = "EnemyMoveSwoop_TurnAround"
+type = "loc"
+
+[[label]]
+addr = "3F:EECF"
+name = "EnemyFlyTurnAtTop_Fly"
+type = "loc"
+
+[[label]]
+addr = "3F:EEE1"
+name = "EnemyFlyTurnAtTop_Next"
+type = "loc"
+
+[[label]]
+addr = "3F:EEEC"
+name = "EnemyFlyTurnAtTop_Turn"
+type = "loc"
+
+[[label]]
+addr = "3F:EEF6"
+name = "EnemyTurnAnim"
+type = "loc"
+comment = "Turn-around animation shared by EnemyMoveSwoop and EnemyFlyTurnAtTop: frames ObjVar+0..3, then the direction from SwoopReverseDir."
+
+[[label]]
+addr = "3F:EF15"
+name = "EnemyTurnAnim_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:EF63"
+name = "EnemyFlyOn_Next"
+type = "loc"
+
+[[label]]
+addr = "3F:EF6E"
+name = "EnemyFlyOn_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:EFA4"
+name = "EnemyCurve_PlayerLeft"
+type = "loc"
+
+[[label]]
+addr = "3F:EFAE"
+name = "EnemyCurve_PlayerTopRight"
+type = "loc"
+
+[[label]]
+addr = "3F:EFB3"
+name = "EnemyCurve_PlayerTopLeft"
+type = "loc"
+
+[[label]]
+addr = "3F:EFB5"
+name = "EnemyCurve_SetIndex"
+type = "loc"
+
+[[label]]
+addr = "3F:EFC4"
+name = "EnemyCurve_Start"
+type = "loc"
+comment = "Target = curve start point (CurveParams[ObjVar], Y moved up by ObjCurveParam)."
+
+[[label]]
+addr = "3F:EFF4"
+name = "EnemyCurve_StartSamePage"
+type = "loc"
+
+[[label]]
+addr = "3F:EFFE"
+name = "EnemyCurve_Approach"
+type = "loc"
+
+[[label]]
+addr = "3F:F02C"
+name = "EnemyCurve_BonusTouched"
+type = "loc"
+comment = "Object $18 (bonus item) touched a plane: clear that plane's hit bit and return."
+
+[[label]]
+addr = "3F:F035"
+name = "EnemyCurve_ApproachNext"
+type = "loc"
+
+[[label]]
+addr = "3F:F044"
+name = "EnemyCurve_ApproachHidden"
+type = "loc"
+
+[[label]]
+addr = "3F:F04A"
+name = "EnemyCurve_BeginCircle"
+type = "loc"
+comment = "ObjTurn = 1 (clockwise) or $0F with ObjFlags bit 2 set (anticlockwise) by the current heading."
+
+[[label]]
+addr = "3F:F063"
+name = "EnemyCurve_Anticlockwise"
+type = "loc"
+
+[[label]]
+addr = "3F:F070"
+name = "EnemyCurve_NextPoint"
+type = "loc"
+
+[[label]]
+addr = "3F:F07F"
+name = "EnemyCurve_CalcPoint"
+type = "loc"
+
+[[label]]
+addr = "3F:F0C2"
+name = "EnemyCurve_Circle"
+type = "loc"
+
+[[label]]
+addr = "3F:F0E5"
+name = "EnemyCurve_CircleNext"
+type = "loc"
+
+[[label]]
+addr = "3F:F0F4"
+name = "EnemyCurve_CheckPoint"
+type = "loc"
+
+[[label]]
+addr = "3F:F109"
+name = "EnemyCurve_Step"
+type = "loc"
+
+[[label]]
+addr = "3F:F11F"
+name = "EnemyCurve_StepAnticlockwise"
+type = "loc"
+
+[[label]]
+addr = "3F:F12B"
+name = "EnemyCurve_Continue"
+type = "loc"
+
+[[label]]
+addr = "3F:F131"
+name = "EnemyCurve_CircleJmp"
+type = "loc"
+
+[[label]]
+addr = "3F:F134"
+name = "EnemyCurve_ExitRight"
+type = "loc"
+comment = "Curve done: leave in direction 6 (clockwise) or $0A (anticlockwise)."
+
+[[label]]
+addr = "3F:F139"
+name = "EnemyCurve_ExitLeft"
+type = "loc"
+
+[[label]]
+addr = "3F:F13B"
+name = "EnemyCurve_Exit"
+type = "loc"
+
+[[label]]
+addr = "3F:F177"
+name = "EnemyMoveCurve4_Right"
+type = "loc"
+
+[[label]]
+addr = "3F:F179"
+name = "EnemyMoveCurve4_SetCurve"
+type = "loc"
+
+[[label]]
+addr = "3F:F19C"
+name = "EnemySetFrameDir_Base10"
+type = "loc"
+
+[[label]]
+addr = "3F:F19E"
+name = "EnemySetFrameDir_Set"
+type = "loc"
+
+[[label]]
+addr = "3F:F1AF"
+name = "EnemySetFrameDir_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:F1B0"
+name = "EnemySetFrameDir_Type07"
+type = "loc"
+
+[[label]]
+addr = "3F:F1BE"
+name = "EnemySetFrameDir_Base40"
+type = "loc"
+
+[[label]]
+addr = "3F:F1C3"
+name = "EnemySetFrameDir_Type01"
+type = "loc"
+
+[[label]]
+addr = "3F:F1D1"
+name = "EnemySetFrameDir_Base50"
+type = "loc"
+
+[[label]]
+addr = "3F:F1D6"
+name = "EnemySetFrameDir_Bonus"
+type = "loc"
+comment = "Object $18 (bonus item): frames $10..$17 cycling with ObjTimer."
+
+[[label]]
+addr = "3F:F250"
+name = "EnemyMoveWait_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:F260"
+name = "EnemyMoveWait_Visible"
+type = "loc"
+
+[[label]]
+addr = "3F:F272"
+name = "EnemyMoveWait_CheckNear"
+type = "loc"
+
+[[label]]
+addr = "3F:F27D"
+name = "EnemyMoveWait_FlyOn"
+type = "loc"
+
+[[label]]
+addr = "3F:F285"
+name = "EnemyMoveWait_Next"
+type = "loc"
+
+[[label]]
+addr = "3F:F290"
+name = "EnemyMoveWait_CheckX"
+type = "loc"
+
+[[label]]
+addr = "3F:F2A2"
+name = "EnemyMoveWait_CheckRight"
+type = "loc"
+
+[[label]]
+addr = "3F:F2B2"
+name = "EnemyMoveWait_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:F2CF"
+name = "EnemyMoveDive_Right"
+type = "loc"
+
+[[label]]
+addr = "3F:F2D1"
+name = "EnemyMoveDive_SetDir"
+type = "loc"
+
+[[label]]
+addr = "3F:F2DF"
+name = "EnemyMoveDive_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:F2EF"
+name = "EnemyMoveDive_Anim"
+type = "loc"
+
+[[label]]
+addr = "3F:F2FA"
+name = "EnemyMoveDive_Hidden"
+type = "loc"
+
+[[label]]
+addr = "3F:F313"
+name = "EnemyDiveAnim_Bank"
+type = "loc"
+
+[[label]]
+addr = "3F:F315"
+name = "EnemyDiveAnim_SetBase"
+type = "loc"
+
+[[label]]
+addr = "3F:F32D"
+name = "EnemyDiveAnim_Yield"
+type = "loc"
+
+[[label]]
+addr = "3F:F331"
+name = "EnemyDiveAnim_Type07"
+type = "loc"
+comment = "Type 7: the bcs tests the carry of the cmp #$07 (always set), so the base is always $48; continues in EnemySetFramePath's EnemyDiveAnim_Type07Frame."
+
+[[label]]
+addr = "3F:F33D"
+name = "EnemyDiveAnim_Type07Base48"
+type = "loc"
+
+[[label]]
+addr = "3F:F33F"
+name = "EnemyDiveAnim_Type07SetBase"
+type = "loc"
+
+[[label]]
+addr = "3F:F3B5"
+name = "EnemyMovePath_NextWaypoint"
+type = "loc"
+
+[[label]]
+addr = "3F:F3C1"
+name = "EnemyMovePath_SetWaypoint"
+type = "loc"
+
+[[label]]
+addr = "3F:F3DF"
+name = "EnemyMovePath_Steer"
+type = "loc"
+
+[[label]]
+addr = "3F:F406"
+name = "EnemyMovePath_TurnLeft"
+type = "loc"
+
+[[label]]
+addr = "3F:F409"
+name = "EnemyMovePath_SetDir"
+type = "loc"
+
+[[label]]
+addr = "3F:F41C"
+name = "EnemyMovePath_Move"
+type = "loc"
+
+[[label]]
+addr = "3F:F42E"
+name = "EnemyMovePath_BigFire"
+type = "loc"
+
+[[label]]
+addr = "3F:F436"
+name = "EnemyMovePath_CheckWaypoint"
+type = "loc"
+
+[[label]]
+addr = "3F:F444"
+name = "EnemyMovePath_Next"
+type = "loc"
+
+[[label]]
+addr = "3F:F451"
+name = "EnemyMovePath_Destroyed"
+type = "loc"
+
+[[label]]
+addr = "3F:F454"
+name = "EnemyMovePath_Hidden"
+type = "loc"
+
+[[label]]
+addr = "3F:F45A"
+name = "EnemyMovePath_Reverse"
+type = "loc"
+comment = "Waypoint straight behind: loop animation, frames ObjVar+0..3 ($24 heading up, $20 down, $98 right side, $9B left side)."
+
+[[label]]
+addr = "3F:F46B"
+name = "EnemyMovePath_ReverseVertical"
+type = "loc"
+
+[[label]]
+addr = "3F:F47A"
+name = "EnemyMovePath_ReverseFromDown"
+type = "loc"
+
+[[label]]
+addr = "3F:F482"
+name = "EnemyMovePath_ReverseFromRight"
+type = "loc"
+
+[[label]]
+addr = "3F:F48A"
+name = "EnemyMovePath_ReverseFromLeft"
+type = "loc"
+
+[[label]]
+addr = "3F:F48F"
+name = "EnemyMovePath_LoopStart"
+type = "loc"
+
+[[label]]
+addr = "3F:F494"
+name = "EnemyMovePath_LoopAnim"
+type = "loc"
+
+[[label]]
+addr = "3F:F4B0"
+name = "EnemyMovePath_LoopCheckHit"
+type = "loc"
+
+[[label]]
+addr = "3F:F4B8"
+name = "EnemyMovePath_LoopNext"
+type = "loc"
+
+[[label]]
+addr = "3F:F4BE"
+name = "EnemyMovePath_LoopDone"
+type = "loc"
+
+[[label]]
+addr = "3F:F502"
+name = "EnemyMoveBigPlane_Right"
+type = "loc"
+
+[[label]]
+addr = "3F:F50C"
+name = "EnemyMoveBigPlane_Enter"
+type = "loc"
+
+[[label]]
+addr = "3F:F53A"
+name = "EnemyMoveBigPlane_EnterLoop"
+type = "loc"
+comment = "Fly to the first waypoint's Y without shooting; once there clear bit 1 and follow the path."
+
+[[label]]
+addr = "3F:F558"
+name = "EnemyMoveBigPlane_CheckRam"
+type = "loc"
+
+[[label]]
+addr = "3F:F560"
+name = "EnemyMoveBigPlane_CheckHit"
+type = "loc"
+
+[[label]]
+addr = "3F:F568"
+name = "EnemyMoveBigPlane_Hidden"
+type = "loc"
+
+[[label]]
+addr = "3F:F585"
+name = "EnemySetFramePath_Type20"
+type = "loc"
+
+[[label]]
+addr = "3F:F58F"
+name = "EnemySetFramePath_Base60"
+type = "loc"
+
+[[label]]
+addr = "3F:F591"
+name = "EnemySetFramePath_SetBase"
+type = "loc"
+
+[[label]]
+addr = "3F:F5A2"
+name = "EnemySetFramePath_BigPlane"
+type = "loc"
+
+[[label]]
+addr = "3F:F5A4"
+name = "EnemySetFramePath_Set"
+type = "loc"
+
+[[label]]
+addr = "3F:F5A7"
+name = "EnemySetFramePath_Yield"
+type = "loc"
+
+[[label]]
+addr = "3F:F5AA"
+name = "EnemyDiveAnim_Type07Frame"
+type = "loc"
+comment = "Type 7 banking frame BoxTemp + timer/2.  Bug: increments ObjTimer of object 0 (the player), not ObjTimer,x."
+
+[[label]]
+addr = "3F:F5C2"
+name = "EnemySetDir_Store"
+type = "loc"
+
+[[label]]
+addr = "3F:F5EF"
+name = "EnemyUpdate_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:F5F7"
+name = "EnemyHitPlayer_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:F609"
+name = "EnemyHitPlayer_Check"
+type = "loc"
+
+[[label]]
+addr = "3F:F62E"
+name = "EnemyHitPlayer_Next"
+type = "loc"
+
+[[label]]
+addr = "3F:F633"
+name = "EnemyHitPlayer_None"
+type = "loc"
+
+[[label]]
+addr = "3F:F640"
+name = "EnemyDestroyed_CountTotal"
+type = "loc"
+
+[[label]]
+addr = "3F:F648"
+name = "EnemyDestroyed_CountDigits"
+type = "loc"
+
+[[label]]
+addr = "3F:F64A"
+name = "EnemyDestroyed_DigitLoop"
+type = "loc"
+
+[[label]]
+addr = "3F:F65A"
+name = "EnemyDestroyed_DigitCarry"
+type = "loc"
+
+[[label]]
+addr = "3F:F662"
+name = "EnemyDestroyed_Explode"
+type = "loc"
+
+[[label]]
+addr = "3F:F683"
+name = "EnemyDestroyed_NotBig"
+type = "loc"
+
+[[label]]
+addr = "3F:F692"
+name = "EnemyDestroyed_Small"
+type = "loc"
+
+[[label]]
+addr = "3F:F69E"
+name = "EnemyDestroyed_SmallAnim"
+type = "loc"
+
+[[label]]
+addr = "3F:F6F2"
+name = "FormationBonus_SetItem"
+type = "loc"
+
+[[label]]
+addr = "3F:F702"
+name = "FormationBonus_Wait"
+type = "loc"
+
+[[label]]
+addr = "3F:F722"
+name = "FormationBonus_Collect"
+type = "loc"
+
+[[label]]
+addr = "3F:F738"
+name = "EnemyDestroyed_SmallScore"
+type = "loc"
+
+[[label]]
+addr = "3F:F75A"
+name = "EnemyExplodeMedium_Anim"
+type = "loc"
+
+[[label]]
+addr = "3F:F776"
+name = "EnemyExplodeMedium_Points"
+type = "loc"
+
+[[label]]
+addr = "3F:F787"
+name = "EnemyExplodeMedium_Pal0"
+type = "loc"
+
+[[label]]
+addr = "3F:F789"
+name = "EnemyExplodeMedium_Award"
+type = "loc"
+
+[[label]]
+addr = "3F:F78F"
+name = "EnemyExplodeBig_Points"
+type = "loc"
+comment = "Big plane: points index ObjVar[0] + 3 (max $11), then ObjVar[0] + 1 -- the player's ObjVar counts big planes destroyed, so each one is worth more."
+
+[[label]]
+addr = "3F:F79B"
+name = "EnemyExplodeBig_Award"
+type = "loc"
+
+[[label]]
+addr = "3F:F7B0"
+name = "EnemyExplodeBig_Anim"
+type = "loc"
+
+[[label]]
+addr = "3F:F7CD"
+name = "EnemyExplodeBig_Medium"
+type = "loc"
+
+[[label]]
+addr = "3F:F7FC"
+name = "EnemyAwardPoints_Big"
+type = "loc"
+
+[[label]]
+addr = "3F:F800"
+name = "EnemyAwardPoints_Add"
+type = "loc"
+
+[[label]]
+addr = "3F:F83B"
+name = "EnemyAimedFire_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:F83C"
+name = "EnemyAimedFire_CheckRate"
+type = "loc"
+
+[[label]]
+addr = "3F:F868"
+name = "EnemyAimedFire_InRange"
+type = "loc"
+
+[[label]]
+addr = "3F:F882"
+name = "EnemyAimedFire_NotTooClose"
+type = "loc"
+
+[[label]]
+addr = "3F:F892"
+name = "EnemyAimedFire_CheckDirMax"
+type = "loc"
+
+[[label]]
+addr = "3F:F897"
+name = "EnemyAimedFire_CheckHeading"
+type = "loc"
+
+[[label]]
+addr = "3F:F8AD"
+name = "EnemyAimedFire_CheckHeadingMax"
+type = "loc"
+
+[[label]]
+addr = "3F:F8B8"
+name = "EnemyAimedFire_FindSlot"
+type = "loc"
+
+[[label]]
+addr = "3F:F8BA"
+name = "EnemyAimedFire_SlotLoop"
+type = "loc"
+
+[[label]]
+addr = "3F:F8C7"
+name = "EnemyAimedFire_Fire"
+type = "loc"
+
+[[label]]
+addr = "3F:F90B"
+name = "EnemySpreadFire_Done"
+type = "loc"
+
+[[label]]
+addr = "3F:F90C"
+name = "EnemySpreadFire_CheckRate"
+type = "loc"
+
+[[label]]
+addr = "3F:F92C"
+name = "EnemySpreadFire_ByStage"
+type = "loc"
+comment = "Pattern 0 (3-way), or 1 (5-way) once 128 or more screens have been played; the boss uses pattern 2 (7-way)."
+
+[[label]]
+addr = "3F:F936"
+name = "EnemySpreadFire_LoadPattern"
+type = "loc"
+
+[[label]]
+addr = "3F:F953"
+name = "EnemySpreadFire_CopyDirs"
+type = "loc"
+
+[[label]]
+addr = "3F:F971"
+name = "EnemySpreadFire_AimLoop"
+type = "loc"
+
+[[label]]
+addr = "3F:F985"
+name = "EnemySpreadFire_FireNext"
+type = "loc"
+
+[[label]]
+addr = "3F:F98F"
+name = "EnemySpreadFire_FindDir"
+type = "loc"
+
+[[label]]
+addr = "3F:F9A1"
+name = "EnemySpreadFire_Fire"
+type = "loc"
+
+[[label]]
+addr = "3F:F9A8"
+name = "EnemySpreadFire_SlotLoop"
+type = "loc"
+
+[[label]]
+addr = "3F:F9B7"
+name = "EnemySpreadFire_Spawn"
+type = "loc"
+
+[[label]]
+addr = "3F:FA20"
+name = "EnemySpreadFire_MarkFired"
+type = "loc"
+
+[[label]]
+addr = "3F:FA28"
+name = "EnemySpreadFire_ReloadDelay"
+type = "loc"
+comment = "Next delay from pattern ObjType - $30 (boss: 2), which is 0 for type $30 even when pattern 1 was loaded."
+
+[[label]]
+addr = "3F:FA34"
+name = "EnemySpreadFire_DelayByType"
+type = "loc"
+
+[[label]]
+addr = "3F:FA37"
+name = "EnemySpreadFire_SetDelay"
+type = "loc"
+
+[[label]]
+addr = "3F:FE0A"
+name = "Reset_WarmBoot"
+type = "loc"
+
+[[label]]
+addr = "3F:FEC7"
+name = "HideAllSprites_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:FED3"
+name = "CopyOamToDmaPage_Loop"
+type = "loc"
+
+[[label]]
+addr = "3F:FF2B"
+name = "ClearRam3000_Page0"
+type = "loc"
+
+[[label]]
+addr = "3F:FF31"
+name = "ClearRam3000_Page1"
+type = "loc"
+
+[[label]]
+addr = "3F:FF37"
+name = "ClearRam3000_Page2"
+type = "loc"
+
+[[label]]
+addr = "3F:FF3D"
+name = "ClearRam3000_Page3"
+type = "loc"
+
+[[label]]
+addr = "3F:FF44"
+name = "PlaySoundSample_00"
+type = "loc"
+
+[[label]]
+addr = "3F:FF4A"
+name = "PlaySoundSample_01"
+type = "loc"
+
+[[label]]
+addr = "3F:FF50"
+name = "PlaySoundSample_02"
+type = "loc"
+
+[[label]]
+addr = "3F:FF56"
+name = "PlaySoundSample_03"
+type = "loc"
+
+[[label]]
+addr = "3F:FF5C"
+name = "PlaySoundSample_04"
+type = "loc"
+
+[[label]]
+addr = "3F:FF62"
+name = "PlaySoundSample_05"
+type = "loc"
+
+[[label]]
+addr = "3F:FF68"
+name = "PlaySoundSample_06"
+type = "loc"
+
+[[label]]
+addr = "3F:FF6E"
+name = "PlaySoundSample_07"
+type = "loc"
+
+[[label]]
+addr = "3F:FFB1"
+name = "PlaySoundSample_08"
+type = "loc"
+
+[[label]]
+addr = "3F:FFB7"
+name = "PlaySoundSample_09"
+type = "loc"
+
+[[label]]
+addr = "3F:FFBD"
+name = "PlaySoundSample_0A"
+type = "loc"
+
+[[label]]
+addr = "3F:FFC3"
+name = "PlaySoundSample_0B"
+type = "loc"
+
+[[label]]
+addr = "3F:FFC9"
+name = "PlaySoundSample_0C"
+type = "loc"
+
+[[label]]
+addr = "3F:FFCF"
+name = "PlaySoundSample_0D"
+type = "loc"
+
+[[label]]
+addr = "3F:FFD5"
+name = "PlaySoundSample_0E"
+type = "loc"

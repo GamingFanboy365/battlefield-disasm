@@ -4102,9 +4102,9 @@ PlayerLost:                        ; 3E:DFD9
     and #$07
     beq PlayerLost_RoundCheckpoint
     cmp #$01
-    beq *+18  ; -> loc_E007
+    beq *+18  ; -> PlayerLost_Back1Screen
     cmp #$05
-    bcc *+12  ; -> loc_E005
+    bcc *+12  ; -> PlayerLost_Back2Screens
 PlayerLost_RoundCheckpoint:        ; 3E:DFFB
     dec SleepFrames
     lda SleepFrames

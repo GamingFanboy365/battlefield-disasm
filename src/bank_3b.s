@@ -156,10 +156,10 @@ Adpcm_StopChannel:                 ; 3B:60BA
     pha                             ; [static]
     ora SndStopMask                 ; [static]
     sta SndStopMask                 ; [static]
-loc_60C9:                          ; 3B:60C9
+Adpcm_StopChannel_Wait:            ; 3B:60C9
     lda SndActiveMask               ; [static]
     and SndChBit,x                  ; [static]
-    bne loc_60C9                    ; [static]
+    bne Adpcm_StopChannel_Wait      ; [static]
     pla                             ; [static]
     eor #$0F                        ; [static]
     and SndStopMask                 ; [static]
@@ -243,7 +243,7 @@ Adpcm_SetVolume:                   ; 3B:6131
 Adpcm_UploadProgram:               ; 3B:6142
     ldx #$00
     ldy #$00
-loc_6146:                          ; 3B:6146
+Adpcm_UploadProgram_Loop:          ; 3B:6146
     lda SndProgram,y
     sta SndProgramBuf,x
     lda SndCpu_TimerIrq+96,y        ; SndProgram+$100
@@ -254,25 +254,25 @@ loc_6146:                          ; 3B:6146
     sta $4C00,x
     inx
     iny
-    bne loc_6146
+    bne Adpcm_UploadProgram_Loop
     ldx #$00
     ldy #$00
-loc_6166:                          ; 3B:6166
+Adpcm_UploadProgram_Loader:        ; 3B:6166
     lda SndCpuLoader,y
     sta SndLoaderBuf,x
     inx
     iny
     cpx #$A0
-    bne loc_6166
+    bne Adpcm_UploadProgram_Loader
     ldx #$00
     ldy #$00
-loc_6176:                          ; 3B:6176
+Adpcm_UploadProgram_Vectors:       ; 3B:6176
     lda SndCpuVectors,y
     sta SndVectorBuf,x
     inx
     iny
     cpx #$0C
-    bne loc_6176
+    bne Adpcm_UploadProgram_Vectors
     rts
 
 
@@ -459,7 +459,7 @@ SndCpu_MainLoop:                   ; 3B:659F
     .byte $05
 
 ; Sound $05C5-$05FF: zero padding of the uploaded program.
-dat_65F0:                          ; 3B:65F0
+SndProgramPadding:                 ; 3B:65F0
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00

@@ -1,0 +1,188 @@
+# Bank $3C: names for the remaining branch targets (map row builder,
+# attribute shadow, unused direction stepper).
+
+[[label]]
+addr = "3C:8038"
+name = "WritePpuBlock_Loop"
+type = "loc"
+
+[[label]]
+addr = "3C:80E7"
+name = "Map_BuildRowUpdate_CalcY"
+type = "loc"
+
+[[label]]
+addr = "3C:80F6"
+name = "Map_BuildRowUpdate_NextScreen"
+type = "loc"
+comment = "Row Y past the bottom of the 240-line screen: skip the 16 attribute lines and use the next screen."
+
+[[label]]
+addr = "3C:810C"
+name = "Map_BuildRowUpdate_SameScreen"
+type = "loc"
+
+[[label]]
+addr = "3C:8112"
+name = "Map_BuildRowUpdate_CalcX"
+type = "loc"
+
+[[label]]
+addr = "3C:8157"
+name = "Map_BuildRowUpdate_StoreLeft"
+type = "loc"
+
+[[label]]
+addr = "3C:8172"
+name = "Map_BuildRowUpdate_StoreRight"
+type = "loc"
+
+[[label]]
+addr = "3C:82A5"
+name = "Map_CalcRowVramAddr_SetNametable"
+type = "loc"
+
+[[label]]
+addr = "3C:82B8"
+name = "Map_CalcRowVramAddr_Done"
+type = "loc"
+
+[[label]]
+addr = "3C:82C6"
+name = "Map_UpdateAttribute_EvenScreen"
+type = "loc"
+
+[[label]]
+addr = "3C:82CA"
+name = "Map_UpdateAttribute_SetPtr"
+type = "loc"
+
+[[label]]
+addr = "3C:8308"
+name = "Map_UpdateAttribute_BottomLeft"
+type = "loc"
+
+[[label]]
+addr = "3C:830D"
+name = "Map_UpdateAttribute_RightColumn"
+type = "loc"
+
+[[label]]
+addr = "3C:8319"
+name = "Map_UpdateAttribute_BottomRight"
+type = "loc"
+
+[[label]]
+addr = "3C:8321"
+name = "Map_UpdateAttribute_Shift4"
+type = "loc"
+
+[[label]]
+addr = "3C:8327"
+name = "Map_UpdateAttribute_Shift2"
+type = "loc"
+
+[[label]]
+addr = "3C:832D"
+name = "Map_UpdateAttribute_Merge"
+type = "loc"
+
+[[label]]
+addr = "3C:83C5"
+name = "Unused_StepByDirection_Not1"
+type = "loc"
+
+[[label]]
+addr = "3C:83CC"
+name = "Unused_StepByDirection_Not2"
+type = "loc"
+
+[[label]]
+addr = "3C:83D3"
+name = "Unused_StepByDirection_Not4"
+type = "loc"
+
+[[label]]
+addr = "3C:83DA"
+name = "Unused_StepByDirection_Not5"
+type = "loc"
+
+[[label]]
+addr = "3C:83E1"
+name = "Unused_StepByDirection_Not6"
+type = "loc"
+
+[[label]]
+addr = "3C:83E8"
+name = "Unused_StepByDirection_Not8"
+type = "loc"
+
+[[label]]
+addr = "3C:83EF"
+name = "Unused_StepByDirection_UpRight"
+type = "loc"
+
+[[label]]
+addr = "3C:83FD"
+name = "Unused_StepByDirection_UpLeft"
+type = "loc"
+
+[[label]]
+addr = "3C:8408"
+name = "Unused_StepByDirection_Up"
+type = "loc"
+
+[[label]]
+addr = "3C:8410"
+name = "Unused_StepByDirection_DownLeft"
+type = "loc"
+
+[[label]]
+addr = "3C:841E"
+name = "Unused_StepByDirection_DownRight"
+type = "loc"
+
+[[label]]
+addr = "3C:8429"
+name = "Unused_StepByDirection_Down"
+type = "loc"
+
+[[label]]
+addr = "3C:8438"
+name = "Unused_StepByDirection_RightStep"
+type = "loc"
+
+[[label]]
+addr = "3C:843E"
+name = "Unused_StepByDirection_Left"
+type = "loc"
+
+[[label]]
+addr = "3C:8445"
+name = "Unused_StepByDirection_LeftStep"
+type = "loc"
+
+# banks $3A / $3B
+[[label]]
+addr = "3A:80A6"
+name = "VT369_InitIo_SendSecond"
+
+[[label]]
+addr = "3B:60C9"
+name = "Adpcm_StopChannel_Wait"
+
+[[label]]
+addr = "3B:6146"
+name = "Adpcm_UploadProgram_Loop"
+
+[[label]]
+addr = "3B:6166"
+name = "Adpcm_UploadProgram_Loader"
+
+[[label]]
+addr = "3B:6176"
+name = "Adpcm_UploadProgram_Vectors"
+
+[[label]]
+addr = "3B:65F0"
+name = "SndProgramPadding"

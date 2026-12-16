@@ -56,6 +56,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3C:801B` | `WritePpuBlock` | Copy bytes straight to the PPU (outside the NMI). In: $89/$88 = PPU address (hi/lo), ClearPtr = source,     SleepFrames+1 ($87) = byte count (0 = 256). Disables the NMI and writes PPU_MASK = 0 (rendering off; not restored here), then re-enables the NMI.  Used for palette and attribute uploads. |
 | `3C:804C` | `Scroll_Update` | Apply this frame's scroll deltas and clear them. X: ScrollXFrac/ScrollXPixel += ScrollDX (8.8). Y: ScrollYFrac/ScrollYPixel += ScrollDY (8.8); the pixel value is kept in 0..$EF; going above the top decrements ScrollScreen (going below the bottom would increment it, never seen).  The previous Y is kept in PrevScrollY/PrevScrollScreen.  When Y crosses an 8-pixel boundary a new tile row is queued with Map_BuildRowUpdate.  Finally sets ScrollXShadow, ScrollYShadow and the vertical nametable bit (PpuCtrlShadow bit 1 = ScrollScreen bit 0). |
 | `3C:80DA` | `Map_BuildRowUpdate` | Queue one row of 34 background tiles in VramBuf. The row is at Y+4 (top edge) when scrolling up (ScrollDY+2 negative), else at Y-18, i.e. the bottom edge (never seen).  Row screen/Y go to $0399/$039A, row start X (ScrollXPixel - 8) to $0397.  Looks up the map screen (Map_SetRowScreen), the PPU address (Map_CalcRowVramAddr) and writes [addr hi, addr lo, count, tiles...] entries, starting a second entry in the horizontally adjacent nametable (addr hi xor 4) when the row crosses the 256-pixel edge.  Each metatile also updates the attribute shadow (Map_UpdateAttribute).  Sets VramBufPending = $FF. Scratch: SleepFrames/SleepFrames+1 (tile count / index of the count byte), $88 (tiles in the current entry), MapCursor, MapMetatile. |
+| `3C:80F6` | `Map_BuildRowUpdate_NextScreen` | Row Y past the bottom of the 240-line screen: skip the 16 attribute lines and use the next screen. |
 | `3C:81E6` | `Map_SetRowScreen` | A = -$0399 (map screen number of the row being built), then falls into Map_SetScreen. |
 | `3C:81EE` | `Map_SetScreen` | Select map screen A: MapScreenNum = A, MapScreenLayout = StageScreenTable[A], MapScreenPtr = MapScreen00 + layout*240; MapCursor = ($039A & $F0) + ($0397 >> 4) (metatile row/column of the row being built), then falls into Map_ReadMetatile.  Scratch: $038B/$038C. |
 | `3C:8246` | `Map_ReadMetatile` | MapMetatile = A = (MapScreenPtr)[MapCursor]. |
@@ -485,6 +486,7 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 
 | Address | Name | Description |
 |---|---|---|
+| `3F:E005` | `PlayerLost_Back2Screens` | Round the checkpoint back: E005 = two screens back, E007 = one screen back, then ScrollScreen = CheckpointPos = -SleepFrames. |
 | `3F:E022` | `AddLoop` | POW effect 3: Loops + 1; at 10 Loops wraps to 0 and StageState is incremented (looks like a bug or a tens digit that is never shown).  Only reached from StageLoop_PowerUp.  The first instruction is shown as bytes (CDL dummy read after an RTS); AddLoop_Body is a tracing anchor. |
 | `3F:E039` | `ClearObjectFlags` | ObjFlags = 0 for all 25 objects. |
 | `3F:E044` | `PauseSprites` | "PAUSE" sprite template (Y, tile, attr, X), used by the dead pause code. |
@@ -524,12 +526,15 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:EA3E` | `EnemyTask1` | Object $0F; see EnemyTask0.  Ends itself (EnemyCancel) when BossState = $FF. |
 | `3F:EA72` | `EnemyTask2` | Object $10; see EnemyTask0. |
 | `3F:EAA6` | `EnemyTask3` | Object $11; see EnemyTask0. |
+| `3F:EAC0` | `EnemyTask3_Ready` | READY screen word; frame + 2 when CurrentPlayer = 1 (player 2). |
 | `3F:EAEA` | `EnemyTask4` | Object $12; see EnemyTask0. |
 | `3F:EB23` | `EnemyTask5` | Object $13; see EnemyTask0. |
 | `3F:EB32` | `EnemyTask6` | Object $14; see EnemyTask0. |
 | `3F:EB41` | `EnemyTask7` | Object $15; see EnemyTask0. |
 | `3F:EB50` | `EnemyTask_ShowWord` | Palette 2, visible + in use, then idle until killed. |
+| `3F:EB55` | `EnemyTask_ShowKeepPalette` | Same as EnemyTask_ShowWord with the palette already set by the caller. |
 | `3F:EB60` | `BossTask` | Boss AI (type $FF, object $0E; never seen in recorded play): waits until visible, fires spreads (EnemySpreadFire) until hit; when destroyed spawns six planes (type $A9 flags, positions BossDebrisX) while exploding, then awards points index $13 and ends. |
+| `3F:EB96` | `BossTask_DebrisLoop` | One plane per pass at BossDebrisX[ObjPathIndex] (cycling through 6) while the boss explodes. |
 | `3F:EC23` | `BossDebrisX` | World X (hi, lo) of the planes released by the destroyed boss. |
 | `3F:EC2F` | `EnemyCancel` | Explode at once (frames $80..$83, sound $13) and end, without points. |
 | `3F:EC58` | `EnemyTaskMain` | Count the enemy (StageEnemies, TotalEnemies), mark the object in use + visible and jump through EnemyTypeHandlers[ObjType]. |
@@ -539,35 +544,51 @@ Named and documented labels, by bank.  The full code is in `src/bank_*.s`.
 | `3F:ED2E` | `EnemyType08_Body` | Tracing anchor (CDL read flags on the operand of the sta before it). |
 | `3F:ED42` | `EnemyType09` | Types $09..$16: formation member (bit 4, counted in FormationLeft) on a waypoint path (EnemyMovePath). |
 | `3F:ED67` | `EnemyType17` | Types $17..$21: path follower that does not shoot (bit 1). |
+| `3F:ED76` | `EnemyType17_SetSpeed` | Speed = A, path from the start, ObjVar = 0, then EnemyMovePath. |
+| `3F:ED8A` | `EnemyPathSlow_Frame71` | Types $22..$28: frame $70 or $71, speed 6, then the type $17 path code (may shoot). |
+| `3F:EDB6` | `EnemyType25` | Types $25 and $28. |
 | `3F:EDD3` | `EnemyType29` | Types $29..$30: big plane (EnemyMoveBigPlane). |
 | `3F:EDEB` | `EnemyTypeHandlers` | Per enemy type ObjType $00..$30: set speed/palette, then the movement routine.  Types $0B..$16 and $21 only jump to the type $09 / $17 code. |
 | `3F:EE4D` | `EnemyMoveSwoop` | Start at one of 8 places (SwoopStartPos[SpawnVariant & 7]), aim at the player and fly straight, firing (EnemyAimedFire), until near the player or below him; then a turn-around animation and fly back the mirrored way (SwoopReverseDir). |
 | `3F:EEC7` | `EnemyFlyTurnAtTop` | Types 4 and 8, after EnemyMoveSwoop: fly on (firing) until near the top of the screen (Y < $30), then turn around again (SwoopReverseDir) and return. Leaves through EnemyRemove when it goes off screen. |
+| `3F:EEF6` | `EnemyTurnAnim` | Turn-around animation shared by EnemyMoveSwoop and EnemyFlyTurnAtTop: frames ObjVar+0..3, then the direction from SwoopReverseDir. |
 | `3F:EF27` | `SwoopStartPos` | World X hi, X lo, Y hi, Y lo. |
 | `3F:EF43` | `SwoopReverseDir` | New direction per old direction (0..$0F) after the turn-around. |
 | `3F:EF53` | `EnemyFlyOn` | Keep flying in the current direction (moving, firing, checking hits) until off screen, then return. |
 | `3F:EF6F` | `EnemyMoveCurve` | Start at CurveStartPos[SpawnVariant & $0F], then EnemyCurve. |
 | `3F:EF95` | `EnemyCurve` | Pick a curve (CurveParams by the player's quadrant and SpawnVariant), fly to its start point, then circle (3D:AD46) turning one direction step at a time until the curve is done, then fly straight on.  ObjVar = curve index, ObjTurn = turn counter/direction, ObjCurveParam = radius offset. |
+| `3F:EFC4` | `EnemyCurve_Start` | Target = curve start point (CurveParams[ObjVar], Y moved up by ObjCurveParam). |
+| `3F:F02C` | `EnemyCurve_BonusTouched` | Object $18 (bonus item) touched a plane: clear that plane's hit bit and return. |
+| `3F:F04A` | `EnemyCurve_BeginCircle` | ObjTurn = 1 (clockwise) or $0F with ObjFlags bit 2 set (anticlockwise) by the current heading. |
+| `3F:F134` | `EnemyCurve_ExitRight` | Curve done: leave in direction 6 (clockwise) or $0A (anticlockwise). |
 | `3F:F145` | `EnemyMoveCurve4` | Types 1 and 7: start at CurveStartPos[SpawnVariant & 3], curve set $0C or $2C by side, then continue in EnemyCurve. |
 | `3F:F17F` | `EnemySetFrameDir` | ObjFrame = $10 (type 7: $40, type 1: $50) + ObjDir/2, unless the object is visible and its direction is odd. |
+| `3F:F1D6` | `EnemySetFrameDir_Bonus` | Object $18 (bonus item): frames $10..$17 cycling with ObjTimer. |
 | `3F:F1E5` | `CurveStartPos` | World X hi, X lo, Y hi, Y lo. |
 | `3F:F225` | `EnemyMoveWait` | Start at DiveStartPos[SpawnVariant & 7] flying down, and fly on until the player is within $40 lines below and $50 pixels sideways. |
 | `3F:F2B3` | `EnemyMoveDive` | Turn towards the player's side (direction 6 or $0A), speed +2, and fly on with the banking animation (EnemyDiveAnim) until off screen. |
 | `3F:F300` | `EnemyDiveAnim` | Banking animation of a diving enemy (X): frames $2C..$2F ($28.. when heading straight up) from ObjTimer, stopping after 6 steps; then TaskYield. Type 7 takes a separate [static] path (frames $48/$4C). |
+| `3F:F331` | `EnemyDiveAnim_Type07` | Type 7: the bcs tests the carry of the cmp #$07 (always set), so the base is always $48; continues in EnemySetFramePath's EnemyDiveAnim_Type07Frame. |
 | `3F:F349` | `DiveStartPos` | World X hi, X lo, Y hi, Y lo. |
 | `3F:F369` | `EnemyMovePath` | Follow EnemyPathTable[ObjType - $0A]: start position, then waypoints (4 bytes each, $FF = end).  ObjTargetXLo/Y = current waypoint, ObjPathIndex = offset in the path; the direction turns one step per pass towards the waypoint (a reversal plays a loop animation). |
+| `3F:F45A` | `EnemyMovePath_Reverse` | Waypoint straight behind: loop animation, frames ObjVar+0..3 ($24 heading up, $20 down, $98 right side, $9B left side). |
 | `3F:F4CA` | `EnemyGetPath` | ClearPtr = EnemyPathTable[ObjType - $0A], Y = ObjPathIndex. |
 | `3F:F4E1` | `EnemyMoveBigPlane` | Big plane: enters from the side away from the player (world X $00C0 or $0140), then EnemyMovePath. |
+| `3F:F53A` | `EnemyMoveBigPlane_EnterLoop` | Fly to the first waypoint's Y without shooting; once there clear bit 1 and follow the path. |
 | `3F:F56E` | `EnemySetFramePath` | ObjFrame from type and direction (base $10, $60 for types $20/$21, $72 for big planes), then yield. |
+| `3F:F5AA` | `EnemyDiveAnim_Type07Frame` | Type 7 banking frame BoxTemp + timer/2.  Bug: increments ObjTimer of object 0 (the player), not ObjTimer,x. |
 | `3F:F5BC` | `EnemySetDir` | ObjDir[X] = A. |
 | `3F:F5C6` | `EnemyUpdate` | Per-pass update of enemy X: if StageState = $FF it is destroyed (EnemyDestroyed).  Moves it by ObjSpeed in ObjDir, updates its screen position and visibility (3D:B1D1); once it is gone (not in use) and its type is not $FF, frees the object and ends the task. Out: A = ObjFlags & $80 (Z set = not visible). |
 | `3F:F5F5` | `EnemyHitPlayer` | Test enemy X against the player and the side fighters (3D:A8B7), skipping those looping or exploding.  On contact: sets the hit bit of that plane and bit 6 of the enemy, carry set. |
 | `3F:F635` | `EnemyDestroyed` | Enemy X shot down (never returns: ends the task).  Counts the kill (KillsSinceItem, StageKills, TotalKills, the 5 decimal ShotDownDigits), sets the exploding flag, explosion animation by size (small < $20, medium < $30, big), then points: formation member +10 and, for the last of the formation, its POW item; other small planes +5 (in score units; probably 100 and 50 points, see PointsTable); medium/big EnemyAwardPoints. |
 | `3F:F6D4` | `FormationBonus` | Last formation member: points index 0, then the plane becomes a POW item (FormationItemFrames by type) that waits to be touched by the player or a side fighter: sound $0F, PowerUpPending = frame - $7A, points index 1. Never seen in recorded play.  The lda at $F6F5 is shown as bytes because the CDL marks its operand as read; FormationBonus_Item is a tracing anchor. |
 | `3F:F743` | `EnemyRemove` | Free object X (ClearObject) and end the task. |
+| `3F:F78F` | `EnemyExplodeBig_Points` | Big plane: points index ObjVar[0] + 3 (max $11), then ObjVar[0] + 1 -- the player's ObjVar counts big planes destroyed, so each one is worth more. |
 | `3F:F7DA` | `EnemyAwardPoints` | Show the score pop-up frame $B0+A (palette 3) and add PointsTable[A] to the score (3D:AA70).  An enemy that crashed into the player (bit 6) gives index 9 (big planes $12) instead.  Then sleeps $28 frames. |
 | `3F:F82B` | `EnemyAimedFire` | Maybe fire one bullet at the player from enemy X.  Not in stages where (StagesCleared & 3) = 3 and not for enemies with bit 1.  Rate: AimedFireTimer must exceed ScrollScreen/4 (more shots later in each stage group).  Two window tests against the player's position (3D:A856), then the aim direction must be between 6 and $0A (downwards) and near the enemy's heading.  The bullet takes the first free object 3..$0A (speed $14, palette 1). |
 | `3F:F8F9` | `EnemySpreadFire` | Spread fire for big planes and the boss: loads a pattern from SpreadPatternTable into SpreadFire (count, delay, direction offsets relative to the aim at the player) and fires one bullet per direction when the delay runs out (SpreadFireActive). |
+| `3F:F92C` | `EnemySpreadFire_ByStage` | Pattern 0 (3-way), or 1 (5-way) once 128 or more screens have been played; the boss uses pattern 2 (7-way). |
+| `3F:FA28` | `EnemySpreadFire_ReloadDelay` | Next delay from pattern ObjType - $30 (boss: 2), which is 0 for type $30 even when pattern 1 was loaded. |
 | `3F:FA4C` | `CurveParams` | Curve definitions for EnemyCurve: start point and centre, 4 bytes each (X hi, X lo, Y hi, Y lo) indexed by ObjVar. |
 | `3F:FA7C` | `FormationItemFrames` | POW item frame and palette left by a destroyed formation (by enemy type group).  PowerUpPending = frame - $7A. |
 | `3F:FA88` | `PointsTable` | Points per award index: 4 score digits (passed in $89, $88, $8B, $8A to 3D:AA70).  Index n < $12 adds (n+1)*5 to the second-lowest digit, $12 / $13 add 1 / 2 to the highest.  The pop-up frames ($B0+n) show 500, 1000 ... 9000, 10000, 20000, so the lowest score digit counts tens (the display adds a 0). |

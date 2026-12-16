@@ -93,10 +93,10 @@ VT369_InitIo_SendPair:             ; 3A:8098
     lda SerialInitBytes,y
     sta VT_4189
     iny
-loc_3A_80A6:                       ; 3A:80A6
+VT369_InitIo_SendSecond:           ; 3A:80A6
     lda VT_418A
     and #$04
-    beq loc_3A_80A6
+    beq VT369_InitIo_SendSecond
     lda SerialInitBytes,y
     sta VT_4189
     iny

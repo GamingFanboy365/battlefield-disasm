@@ -103,19 +103,19 @@ Instruction runs reached only by static flow analysis.
 | `3E:DD79` | `3E:DDB4` | 32 | `StageClear_BonusHigh` |
 | `3E:DDDF` | `3E:DF02` | 139 | `StageClear_NoBonus` |
 | `3F:E022` | `3F:E038` | 11 | `AddLoop` |
-| `3F:EA1C` | `3F:EA21` | 3 | `loc_EA1C` |
-| `3F:EA31` | `3F:EA3B` | 5 | `loc_EA31` |
-| `3F:EA55` | `3F:EA55` | 1 | `loc_EA55` |
-| `3F:EA65` | `3F:EA6F` | 5 | `loc_EA65` |
-| `3F:EA89` | `3F:EA89` | 1 | `loc_EA89` |
-| `3F:EA99` | `3F:EAA3` | 5 | `loc_EA99` |
-| `3F:EABD` | `3F:EABD` | 1 | `loc_EABD` |
-| `3F:EAD8` | `3F:EAE7` | 7 | `loc_EAD8` |
-| `3F:EB01` | `3F:EB01` | 1 | `loc_EB01` |
-| `3F:EB16` | `3F:EB20` | 5 | `loc_EB16` |
-| `3F:EB2F` | `3F:EB2F` | 1 | `loc_EB2F` |
-| `3F:EB3E` | `3F:EB3E` | 1 | `loc_EB3E` |
-| `3F:EB4D` | `3F:EB4D` | 1 | `loc_EB4D` |
+| `3F:EA1C` | `3F:EA21` | 3 | `EnemyTask0_Boss` |
+| `3F:EA31` | `3F:EA3B` | 5 | `EnemyTask0_Results` |
+| `3F:EA55` | `3F:EA55` | 1 | `EnemyTask1_Cancel` |
+| `3F:EA65` | `3F:EA6F` | 5 | `EnemyTask1_Results` |
+| `3F:EA89` | `3F:EA89` | 1 | `EnemyTask2_Cancel` |
+| `3F:EA99` | `3F:EAA3` | 5 | `EnemyTask2_Results` |
+| `3F:EABD` | `3F:EABD` | 1 | `EnemyTask3_Cancel` |
+| `3F:EAD8` | `3F:EAE7` | 7 | `EnemyTask3_Results` |
+| `3F:EB01` | `3F:EB01` | 1 | `EnemyTask4_Cancel` |
+| `3F:EB16` | `3F:EB20` | 5 | `EnemyTask4_Results` |
+| `3F:EB2F` | `3F:EB2F` | 1 | `EnemyTask5_Cancel` |
+| `3F:EB3E` | `3F:EB3E` | 1 | `EnemyTask6_Cancel` |
+| `3F:EB4D` | `3F:EB4D` | 1 | `EnemyTask7_Cancel` |
 | `3F:EB60` | `3F:EC20` | 80 | `BossTask` |
 | `3F:EC2F` | `3F:EC55` | 17 | `EnemyCancel` |
 | `3F:EC5D` | `3F:EC5D` | 1 |  |
@@ -128,30 +128,30 @@ Instruction runs reached only by static flow analysis.
 | `3F:EDE8` | `3F:EDE8` | 1 |  |
 | `3F:EEAC` | `3F:EEAC` | 1 |  |
 | `3F:EEC7` | `3F:EEF3` | 18 | `EnemyFlyTurnAtTop` |
-| `3F:F02C` | `3F:F034` | 4 | `loc_F02C` |
+| `3F:F02C` | `3F:F034` | 4 | `EnemyCurve_BonusTouched` |
 | `3F:F077` | `3F:F07E` | 4 |  |
 | `3F:F145` | `3F:F17C` | 25 | `EnemyMoveCurve4` |
-| `3F:F1B0` | `3F:F1E4` | 23 | `loc_F1B0` |
+| `3F:F1B0` | `3F:F1E4` | 23 | `EnemySetFrameDir_Type07` |
 | `3F:F282` | `3F:F282` | 1 |  |
 | `3F:F30E` | `3F:F310` | 2 |  |
-| `3F:F331` | `3F:F346` | 10 | `loc_F331` |
+| `3F:F331` | `3F:F346` | 10 | `EnemyDiveAnim_Type07` |
 | `3F:F3BE` | `3F:F3BE` | 1 |  |
-| `3F:F45A` | `3F:F4C7` | 44 | `loc_F45A` |
+| `3F:F45A` | `3F:F4C7` | 44 | `EnemyMovePath_Reverse` |
 | `3F:F565` | `3F:F565` | 1 |  |
 | `3F:F58C` | `3F:F58C` | 1 |  |
-| `3F:F5AA` | `3F:F5BB` | 8 | `loc_F5AA` |
+| `3F:F5AA` | `3F:F5BB` | 8 | `EnemyDiveAnim_Type07Frame` |
 | `3F:F602` | `3F:F607` | 3 |  |
 | `3F:F63D` | `3F:F63D` | 1 |  |
 | `3F:F6E2` | `3F:F6F1` | 10 |  |
-| `3F:F787` | `3F:F787` | 1 | `loc_F787` |
+| `3F:F787` | `3F:F787` | 1 | `EnemyExplodeMedium_Pal0` |
 | `3F:F799` | `3F:F799` | 1 |  |
 | `3F:F8C6` | `3F:F8C6` | 1 |  |
 | `3F:F927` | `3F:F929` | 2 |  |
 | `3F:F9B4` | `3F:F9B4` | 1 |  |
 | `3F:F9EA` | `3F:FA1D` | 22 |  |
 | `3F:FA2F` | `3F:FA31` | 2 |  |
-| `3F:FF44` | `3F:FF49` | 3 | `loc_FF44` |
-| `3F:FF68` | `3F:FF73` | 6 | `loc_FF68` |
+| `3F:FF44` | `3F:FF49` | 3 | `PlaySoundSample_00` |
+| `3F:FF68` | `3F:FF73` | 6 | `PlaySoundSample_06` |
 
 1812 instructions in 141 blocks.
 

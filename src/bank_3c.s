@@ -44,12 +44,12 @@ WritePpuBlock:                     ; 3C:801B
     lda VramAddr
     sta PPU_ADDR
     ldy #$00
-loc_3C_8038:                       ; 3C:8038
+WritePpuBlock_Loop:                ; 3C:8038
     lda (ClearPtr),y
     sta PPU_DATA
     iny
     dec SleepFrames+1
-    bne loc_3C_8038
+    bne WritePpuBlock_Loop
     lda PpuCtrlShadow
     ora #$80
     sta PpuCtrlShadow
@@ -146,33 +146,35 @@ Map_BuildRowUpdate:                ; 3C:80DA
     lda #$04
     sta SleepFrames
     lda ScrollDY+2
-    bmi loc_3C_80E7
+    bmi Map_BuildRowUpdate_CalcY
     lda #$EE                        ; [static]
     sta SleepFrames                 ; [static]
-loc_3C_80E7:                       ; 3C:80E7
+Map_BuildRowUpdate_CalcY:          ; 3C:80E7
     lda ScrollYPixel
     clc
     adc SleepFrames
     sta PosBY
-    bcs loc_3C_80F6
+    bcs Map_BuildRowUpdate_NextScreen
     cmp #$F0
-    bcc loc_3C_810C
-loc_3C_80F6:                       ; 3C:80F6
+    bcc Map_BuildRowUpdate_SameScreen
+
+; Row Y past the bottom of the 240-line screen: skip the 16 attribute lines and use the next screen.
+Map_BuildRowUpdate_NextScreen:     ; 3C:80F6
     clc
     adc #$10
     sta PosBY
     ldy ScrollScreen
     iny
     sty PosBYHi
-    jmp loc_3C_8112
+    jmp Map_BuildRowUpdate_CalcX
 
 
 ; Unreachable (jumped over): lda ScrollYPixel / sta $039A.
     .byte $AD,$A0,$03,$8D,$9A,$03
-loc_3C_810C:                       ; 3C:810C
+Map_BuildRowUpdate_SameScreen:     ; 3C:810C
     lda ScrollScreen
     sta PosBYHi
-loc_3C_8112:                       ; 3C:8112
+Map_BuildRowUpdate_CalcX:          ; 3C:8112
     lda ScrollXPixel
     sec
     sbc #$08
@@ -203,10 +205,10 @@ Map_BuildRowUpdate_LeftTile:       ; 3C:814C
     ldy #$00
     lda PosBY
     and #$08
-    beq loc_3C_8157
+    beq Map_BuildRowUpdate_StoreLeft
     iny
     iny
-loc_3C_8157:                       ; 3C:8157
+Map_BuildRowUpdate_StoreLeft:      ; 3C:8157
     lda (ClearPtr),y
     sta VramBuf,x
     inx
@@ -219,10 +221,10 @@ Map_BuildRowUpdate_RightTile:      ; 3C:8167
     ldy #$01
     lda PosBY
     and #$08
-    beq loc_3C_8172
+    beq Map_BuildRowUpdate_StoreRight
     iny
     iny
-loc_3C_8172:                       ; 3C:8172
+Map_BuildRowUpdate_StoreRight:     ; 3C:8172
     lda (ClearPtr),y
     sta VramBuf,x
     inx
@@ -386,10 +388,10 @@ Map_CalcRowVramAddr:               ; 3C:826C
     adc #$00
     sta ClearPtr+1
     cmp #$03
-    bne loc_3C_82A5
+    bne Map_CalcRowVramAddr_SetNametable
     lda ClearPtr
     cmp #$C0
-    bcc loc_3C_82A5
+    bcc Map_CalcRowVramAddr_SetNametable
     clc                             ; [static]
     adc #$20                        ; [static]
     sta ClearPtr                    ; [static]
@@ -397,17 +399,17 @@ Map_CalcRowVramAddr:               ; 3C:826C
     adc #$00                        ; [static]
     and #$03                        ; [static]
     sta ClearPtr+1                  ; [static]
-loc_3C_82A5:                       ; 3C:82A5
+Map_CalcRowVramAddr_SetNametable:  ; 3C:82A5
     lda ClearPtr+1
     ora #$20
     sta ClearPtr+1
     lda PosBYHi
     and #$01
-    beq loc_3C_82B8
+    beq Map_CalcRowVramAddr_Done
     lda ClearPtr+1
     ora #$08
     sta ClearPtr+1
-loc_3C_82B8:                       ; 3C:82B8
+Map_CalcRowVramAddr_Done:          ; 3C:82B8
     rts
 
 
@@ -418,15 +420,15 @@ loc_3C_82B8:                       ; 3C:82B8
 Map_UpdateAttribute:               ; 3C:82B9
     lda MapScreenNum
     and #$01
-    beq loc_3C_82C6
+    beq Map_UpdateAttribute_EvenScreen
     lda #$03
     ldy #$40
-    jmp loc_3C_82CA
+    jmp Map_UpdateAttribute_SetPtr
 
-loc_3C_82C6:                       ; 3C:82C6
+Map_UpdateAttribute_EvenScreen:    ; 3C:82C6
     lda #$03
     ldy #$00
-loc_3C_82CA:                       ; 3C:82CA
+Map_UpdateAttribute_SetPtr:        ; 3C:82CA
     sta ClearPtr+1
     sty ClearPtr
     lda MapCursor
@@ -447,35 +449,35 @@ loc_3C_82CA:                       ; 3C:82CA
     sta Scratch0731+2
     lda MapCursor
     and #$01
-    bne loc_3C_830D
+    bne Map_UpdateAttribute_RightColumn
     lda MapCursor
     and #$10
-    bne loc_3C_8308
+    bne Map_UpdateAttribute_BottomLeft
     lda #$FC
-    jmp loc_3C_832D
+    jmp Map_UpdateAttribute_Merge
 
-loc_3C_8308:                       ; 3C:8308
+Map_UpdateAttribute_BottomLeft:    ; 3C:8308
     lda #$CF
-    jmp loc_3C_8321
+    jmp Map_UpdateAttribute_Shift4
 
-loc_3C_830D:                       ; 3C:830D
+Map_UpdateAttribute_RightColumn:   ; 3C:830D
     lda MapCursor
     and #$10
-    bne loc_3C_8319
+    bne Map_UpdateAttribute_BottomRight
     lda #$F3
-    jmp loc_3C_8327
+    jmp Map_UpdateAttribute_Shift2
 
-loc_3C_8319:                       ; 3C:8319
+Map_UpdateAttribute_BottomRight:   ; 3C:8319
     lda #$3F
     asl Scratch0731+3
     asl Scratch0731+3
-loc_3C_8321:                       ; 3C:8321
+Map_UpdateAttribute_Shift4:        ; 3C:8321
     asl Scratch0731+3
     asl Scratch0731+3
-loc_3C_8327:                       ; 3C:8327
+Map_UpdateAttribute_Shift2:        ; 3C:8327
     asl Scratch0731+3
     asl Scratch0731+3
-loc_3C_832D:                       ; 3C:832D
+Map_UpdateAttribute_Merge:         ; 3C:832D
     and Scratch0731+2
     ora Scratch0731+3
     sta (ClearPtr),y
@@ -558,79 +560,79 @@ Unused_StepByDirection:            ; 3C:83AE
     lda VramAddr+1                  ; [static]
     and #$0F                        ; [static]
     cmp #$01                        ; [static]
-    bne loc_3C_83C5                 ; [static]
+    bne Unused_StepByDirection_Not1 ; [static]
     jmp a:$0004                     ; [static] bug: should probably be jmp $8431
 
-loc_3C_83C5:                       ; 3C:83C5
+Unused_StepByDirection_Not1:       ; 3C:83C5
     cmp #$02                        ; [static]
-    bne loc_3C_83CC                 ; [static]
-    jmp loc_3C_843E                 ; [static]
+    bne Unused_StepByDirection_Not2 ; [static]
+    jmp Unused_StepByDirection_Left ; [static]
 
-loc_3C_83CC:                       ; 3C:83CC
+Unused_StepByDirection_Not2:       ; 3C:83CC
     cmp #$04                        ; [static]
-    bne loc_3C_83D3                 ; [static]
-    jmp loc_3C_8429                 ; [static]
+    bne Unused_StepByDirection_Not4 ; [static]
+    jmp Unused_StepByDirection_Down ; [static]
 
-loc_3C_83D3:                       ; 3C:83D3
+Unused_StepByDirection_Not4:       ; 3C:83D3
     cmp #$05                        ; [static]
-    bne loc_3C_83DA                 ; [static]
-    jmp loc_3C_841E                 ; [static]
+    bne Unused_StepByDirection_Not5 ; [static]
+    jmp Unused_StepByDirection_DownRight; [static]
 
-loc_3C_83DA:                       ; 3C:83DA
+Unused_StepByDirection_Not5:       ; 3C:83DA
     cmp #$06                        ; [static]
-    bne loc_3C_83E1                 ; [static]
-    jmp loc_3C_8410                 ; [static]
+    bne Unused_StepByDirection_Not6 ; [static]
+    jmp Unused_StepByDirection_DownLeft; [static]
 
-loc_3C_83E1:                       ; 3C:83E1
+Unused_StepByDirection_Not6:       ; 3C:83E1
     cmp #$08                        ; [static]
-    bne loc_3C_83E8                 ; [static]
-    jmp loc_3C_8408                 ; [static]
+    bne Unused_StepByDirection_Not8 ; [static]
+    jmp Unused_StepByDirection_Up   ; [static]
 
-loc_3C_83E8:                       ; 3C:83E8
+Unused_StepByDirection_Not8:       ; 3C:83E8
     cmp #$09                        ; [static]
-    bne loc_3C_83FD                 ; [static]
-    jmp loc_3C_83EF                 ; [static]
+    bne Unused_StepByDirection_UpLeft; [static]
+    jmp Unused_StepByDirection_UpRight; [static]
 
-loc_3C_83EF:                       ; 3C:83EF
+Unused_StepByDirection_UpRight:    ; 3C:83EF
     lda SleepFrames+1               ; [static]
     cmp #$08                        ; [static]
-    bcc loc_3C_8408                 ; [static]
+    bcc Unused_StepByDirection_Up   ; [static]
     sec                             ; [static]
     sbc #$08                        ; [static]
     sta SleepFrames+1               ; [static]
-    jmp loc_3C_8408                 ; [static]
+    jmp Unused_StepByDirection_Up   ; [static]
 
-loc_3C_83FD:                       ; 3C:83FD
+Unused_StepByDirection_UpLeft:     ; 3C:83FD
     lda SleepFrames+1               ; [static]
     cmp #$F8                        ; [static]
-    bcs loc_3C_8408                 ; [static]
+    bcs Unused_StepByDirection_Up   ; [static]
     clc                             ; [static]
     adc #$08                        ; [static]
     sta SleepFrames+1               ; [static]
-loc_3C_8408:                       ; 3C:8408
+Unused_StepByDirection_Up:         ; 3C:8408
     lda SleepFrames                 ; [static]
     sec                             ; [static]
     sbc #$08                        ; [static]
     sta SleepFrames                 ; [static]
     rts                             ; [static]
 
-loc_3C_8410:                       ; 3C:8410
+Unused_StepByDirection_DownLeft:   ; 3C:8410
     lda SleepFrames+1               ; [static]
     cmp #$08                        ; [static]
-    bcc loc_3C_8429                 ; [static]
+    bcc Unused_StepByDirection_Down ; [static]
     sec                             ; [static]
     sbc #$08                        ; [static]
     sta SleepFrames+1               ; [static]
-    jmp loc_3C_8429                 ; [static]
+    jmp Unused_StepByDirection_Down ; [static]
 
-loc_3C_841E:                       ; 3C:841E
+Unused_StepByDirection_DownRight:  ; 3C:841E
     lda SleepFrames+1               ; [static]
     cmp #$F8                        ; [static]
-    bcs loc_3C_8429                 ; [static]
+    bcs Unused_StepByDirection_Down ; [static]
     clc                             ; [static]
     adc #$08                        ; [static]
     sta SleepFrames+1               ; [static]
-loc_3C_8429:                       ; 3C:8429
+Unused_StepByDirection_Down:       ; 3C:8429
     lda SleepFrames                 ; [static]
     sec                             ; [static]
     sbc #$08                        ; [static]
@@ -642,22 +644,22 @@ loc_3C_8429:                       ; 3C:8429
 ; above was presumably meant to reach).
     lda SleepFrames+1               ; [static]
     cmp #$F8                        ; [static]
-    bcc loc_3C_8438                 ; [static]
+    bcc Unused_StepByDirection_RightStep; [static]
     rts                             ; [static]
 
-loc_3C_8438:                       ; 3C:8438
+Unused_StepByDirection_RightStep:  ; 3C:8438
     clc                             ; [static]
     adc #$08                        ; [static]
     sta SleepFrames+1               ; [static]
     rts                             ; [static]
 
-loc_3C_843E:                       ; 3C:843E
+Unused_StepByDirection_Left:       ; 3C:843E
     lda SleepFrames+1               ; [static]
     cmp #$08                        ; [static]
-    bcs loc_3C_8445                 ; [static]
+    bcs Unused_StepByDirection_LeftStep; [static]
     rts                             ; [static]
 
-loc_3C_8445:                       ; 3C:8445
+Unused_StepByDirection_LeftStep:   ; 3C:8445
     sec                             ; [static]
     sbc #$08                        ; [static]
     sta SleepFrames+1               ; [static]
